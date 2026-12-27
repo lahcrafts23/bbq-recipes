@@ -22,7 +22,7 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [rec('a', 'Brisket', '
   await p.reload(); await p.goto('http://localhost:8129/#recipes'); await p.waitForSelector('.section'); n = await home(p); a.equal(n['Not in a section'], '1'); a.equal(n.Oven, undefined); a.equal(n['All recipes'], '4');
   // the same file again must not undo any of it, and a backup carries it to another phone
   await up(p, file); await p.waitForSelector('text=Updated 4 recipes'); a.deepEqual(await home(p), n);
-  await p.click('nav >> text=Back up'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("Save a backup")')]); const bk = JSON.parse(fs.readFileSync(await dl.path())); a.ok(!bk.mine.some(m => m.id === '_app'));
+  await p.click('#menu'); await p.click('#drawer >> text=Add recipes and back up'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("Save a backup")')]); const bk = JSON.parse(fs.readFileSync(await dl.path())); a.ok(!bk.mine.some(m => m.id === '_app'));
   const p2 = await open(); await up(p2, bk); await p2.waitForSelector('.section'); a.deepEqual(await home(p2), n);
   await p2.fill('#find', 'brow'); await p2.waitForSelector('h2 >> text=Search'); a.equal(await p2.locator('.item').count(), 1); a.ok(await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   a.deepEqual(errs, []); console.log('sections ok'); await b.close(); srv.close();

@@ -440,7 +440,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['A menu with all your sections. Tap the three lines at the top left.', 'The search box stays at the top of every screen.', 'This Updates page.']],
+  ['This version', ['The buttons along the bottom are gone. Everything is in the menu: tap the three lines at the top left.', 'The search box stays at the top of every screen.', 'This Updates page.']],
   ['Before that', ['The app is now called What\u2019s Cooking, with sections you can add, rename and move.', 'Changing a recipe also works out new cook times for each step.', 'Ask Claude about changing a recipe, and save your own version.', 'Say when you want to eat, and see when to start each step.']],
 ];
 const DOWNLOADS = 'https://github.com/lahcrafts23/bbq-recipes/releases/tag/android-latest';
@@ -527,13 +527,10 @@ addEventListener('popstate', () => { if (drawer.open) drawer.close(); });
 $('find').addEventListener('input', e => { find = e.target.value; if (location.hash === '#search') draw(); else if (find.trim()) location.hash = 'search'; });
 $('find').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });      // puts the keyboard away
 
-let from = 'recipes';
 function draw() {
-  const hash = location.hash.slice(1), r = recipes.get(hash), sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = r ? from : VIEWS[hash] ? hash : 'recipes', moved = hash !== lastHash;
-  if (!r) from = tab;
+  const hash = location.hash.slice(1), r = recipes.get(hash), sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = VIEWS[hash] ? hash : 'recipes', moved = hash !== lastHash;
   if (!r && hash !== 'search' && find) { find = ''; $('find').value = ''; }
   const open = moved ? [] : [...document.querySelectorAll('#view details')].map(d => d.open), focus = !moved && document.activeElement?.id, chips = document.querySelector('.chips')?.scrollLeft;
-  $('tabs').replaceChildren(...Object.entries(VIEWS).map(([k, [t]]) => h('a', {href: '#' + k, 'aria-current': k === tab ? 'page' : null}, t)));
   $('view').replaceChildren(...[r ? viewRecipe(r) : sec ? viewSection(sec) : hash === 'search' && recipes.size ? viewSearch() : hash === 'sections' && !WEB ? viewSections() : hash === 'updates' && !WEB ? viewUpdates() : VIEWS[tab][1]()].flat(9).filter(Boolean));
   if (r?.ingredients.length) amounts(r);
   document.querySelectorAll('#view details').forEach((d, i) => { if (open[i]) d.open = true; });

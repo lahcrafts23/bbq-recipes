@@ -16,6 +16,6 @@ const rec = (id, name, type, step) => ({id, name, type, ingredients: [{item: 'sa
   await p.click('.section >> text=Charcoal'); await p.click('.item >> text=Brisket'); await p.waitForSelector('#ing li'); await p.evaluate(() => scrollTo(0, 9999)); a.ok(await p.evaluate(() => document.getElementById('find').getBoundingClientRect().top < 40));
   await p.click('#find'); await p.keyboard.type('chook', {delay: 15}); await p.waitForSelector('.item >> text=Roast chook'); a.equal(await p.inputValue('#find'), 'chook'); a.equal(await p.evaluate(() => document.activeElement.id), 'find'); await shot('13-search');
   await p.click('.item >> text=Roast chook'); await p.waitForSelector('#ing li'); await p.goBack(); await p.waitForSelector('.item >> text=Roast chook'); a.equal(await p.inputValue('#find'), 'chook');
-  await p.fill('#find', 'zzz'); await p.waitForSelector('text=Nothing matches that'); await p.click('nav >> text=Rubs'); await p.waitForFunction(() => document.getElementById('find').value === '');
+  await p.fill('#find', 'zzz'); await p.waitForSelector('text=Nothing matches that'); await p.click('#menu'); await p.click('#drawer >> text=Rubs for your container'); await p.waitForFunction(() => document.getElementById('find').value === '');
   a.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); a.deepEqual(errs, []); console.log('menu ok'); await b.close(); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });
