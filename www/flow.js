@@ -154,21 +154,71 @@
     if (early) items.forEach(x => { x.off += early; if (x.checks) x.checks = x.checks.map(c => c + early); });
     return {...p, items: sort(items), total: p.total + all + early, on: p.on + early, off: p.off + all + early};
   }
+  /* ---------- what can be done the day before ---------- */
+  const MEAT = ['Beef', 'Pork', 'Lamb', 'Chicken', 'Game'];
+  const SAFE = /^(?:suggestion: |optional: |rub: )?(?:trim|remove|cut|slice|separate|score|flip|open up|expose|spatchcock|lay|mix|combine|put all the|rub|coat|season|sprinkle|spray|spritz|lightly moisten|prepare the|take the \w+ ?\w* out of its|make the|cover the bowl)\b/i;
+  const NOT_SAFE = /\b(mince|patt(?:y|ies)|egg|prawns?|fish|skewers?|rotisserie|lemon juice|lime|vinegar|yoghurt|brine|pan|caul|from the fridge)\b/i;
+  const RUBBED = /^(?:rub|season|coat)\b/i, SERVE = /^(?:to serve|serve|spoon|drizzle|pour the chilled|add the ginger ale|float|take the jar|pour out)\b/i;
+  // Steps in a rub or marinade that tell you to put it on some meat. In a meal the meat has its own steps for that.
+  const USE = /^(?:rub (?:the meat|generously)|for best results, rub|amount to use|optional: once the meat|use as a|brush the marinade|take the jar|pour out the portion|grill the|rest the steak)\b/i;
+  // Made before the meat is touched, as it goes on the meat.
+  const goesOn = d => d.type === 'Rubs' || d.type === 'Sauces and marinades' && /\b(marinade|glaze|baste|mop)\b/i.test(d.name);
+  function without(p, gone) {
+    const left = p.items.filter(x => !gone.has(x)), z = left.length ? Math.min(...left.map(x => x.off)) : 0, end = Math.max(0, ...left.map(x => x.off + x.mins)), cut = p.on === null ? end : p.total;
+    return {...p, items: left.map(x => ({...x, off: x.off - z, ...(x.checks ? {checks: x.checks.map(c => c - z)} : {})})), total: left.length ? cut - z : 0, on: p.on === null ? null : p.on - z, off: p.off === null ? null : p.off - z};
+  }
+  const forMeal = (p, d) => { if (!goesOn(d)) return p; const gone = new Set(p.items.filter(x => USE.test(x.text))); return gone.size && gone.size < p.items.length ? {...without(p, gone), notes: [...p.notes, ...[...gone].map(x => x.text)]} : p; };
+  // "Rub it all over, then leave it on the bench for 30 minutes": the second half belongs to the day itself.
+  const rubOnly = t => t.replace(/(?:^| )[^.]*\bovernight\b[^.]*\bnot part\b[^.]*\./i, '').replace(/ about \d+ to \d+ minutes before [^.,]*/i, '').replace(/(?:,? and|,? then|\.)? ?\b(?:leave|let|set|place|put) (?:it|them|the [\w ]+?)\b(?=[^.]*\b(?:bench|sweat|board|minutes)\b)[^.]*\./gi, '.').replace(/\.{2,}/g, '.').trim();
+  // Takes the jobs that keep overnight out of a plan and puts them in eve. null when there is nothing worth doing early.
+  function split(p, d) {
+    const head = p.items.filter(x => x.kind !== 'fire' && (p.on === null || x.off < p.on)).sort((x, y) => x.off - y.off), all = p.items.map(x => x.text).join(' ');
+    let early = [], store = 'Then cover it and keep it in the fridge.', meat = false;
+    if (d.type === 'Rubs') { early = p.items.filter(x => !USE.test(x.text)); store = 'Then keep it in a sealed jar.'; }
+    else if (d.type === 'Sauces and marinades' || /\b(punch|lemon drink|lemonade|cordial)\b/i.test(d.name)) {
+      if (d.type === 'Sauces and marinades' && /\bwarm\b/i.test(all)) return null;
+      const n = head.findIndex(x => SERVE.test(x.text) || USE.test(x.text)); early = n < 0 ? head : head.slice(0, n);
+    } else if (d.type === 'Bread and sweets') {
+      if (/bread|bun|roti|focaccia|scone|pizza/i.test(d.name) || d.cooker && d.cooker !== 'oven') return null;
+      early = p.items.filter(x => !SERVE.test(x.text)); store = 'Once it is cool, cover it.';
+    } else if (MEAT.includes(d.type) && p.on !== null) {
+      const night = head.findLastIndex(x => x.kind === 'wait' && /\bovernight\b/i.test(x.text) && (x.mins >= 100 || /marinat/i.test(x.text) && !/\bbench\b/i.test(x.text)));
+      if (night >= 0) { early = head.slice(0, night + 1); store = ''; }
+      else if (!head.some(x => x.kind === 'wait' && x.mins >= 100)) { for (const x of head) { if (!SAFE.test(x.text) || NOT_SAFE.test(x.text) || x.kind === 'wait' && !RUBBED.test(x.text)) break; early.push(x); if (x.kind === 'wait') break; } meat = true; }
+    }
+    if (!early.length || early.reduce((n, x) => n + x.mins, 0) < 5) return null;
+    const last = early.at(-1), z = Math.min(...early.map(x => x.off)), bench = meat && last.kind === 'wait'; if (/refrigerat|fridge|airtight/i.test(meat ? rubOnly(last.text) : last.text)) store = '';
+    const eve = early.map(x => ({...x, key: x.key + 'e', off: x.off - z, on: false, eve: true, checks: [], ...(x === last && store ? {store} : {}), ...(x === last && meat ? {text: rubOnly(x.text)} : {}), ...(x === last && bench ? {mins: 10, kind: ''} : {})}));
+    const rest = without(bench ? {...p, items: p.items.map(x => x === last ? {...x, text: 'Take the meat out of the fridge and leave it on the bench while the heat settles.'} : x)} : p, new Set(bench ? early.slice(0, -1) : early));
+    if (meat && !bench && early.some(x => !/^(?:make|mix|cover|combine)\b/i.test(x.text))) {
+      const next = rest.items.filter(x => x.kind !== 'fire' && (x.off < rest.on || rest.on < 5)).sort((x, y) => x.off - y.off)[0], m = Math.min(20, rest.on);
+      if (next) next.text = 'Take the meat out of the fridge. ' + next.text; else if (m >= 5) rest.items.push({key: 'out', text: 'Take the meat out of the fridge.', off: rest.on - m, mins: m, kind: '', n: -1, checks: []});
+      sort(rest.items);
+    }
+    return {...rest, eve};
+  }
+  // The last time the clock says `mod` (minutes after midnight) on a day before eating that leaves room for it all.
+  function eveAt(first, need, mod, eat) {
+    const d = new Date(first), day = new Date(eat).setHours(0, 0, 0, 0); d.setHours(0, mod, 0, 0);
+    while (d.getTime() >= day || d.getTime() > first - need * M) d.setDate(d.getDate() - 1);
+    return d.getTime();
+  }
   const sort = l => l.sort((x, y) => (x.at ?? x.off) - (y.at ?? y.off) || (y.kind === 'fire') - (x.kind === 'fire') || (x.dish || 0) - (y.dish || 0) || x.n - y.n);
   // How long you are free for once a hands-off job is going: until the next job of any kind.
   function free(items, ready) { items.forEach((y, n) => { const next = items.slice(n + 1).find(z => z.at > y.at)?.at ?? ready; y.free = y.kind === 'wait' && next - y.at >= 15 * M ? next : 0; }); return items; }
   // Puts clock times on one dish. Once a job has been started, whatever comes after it moves with it; a job tucked inside another moves on its own.
-  function times(p, eat, spare, began) {
+  function times(p, eat, spare, began, mod = 1080) {
     const zero = eat - (spare + p.total) * M, items = p.items.map(x => ({...x, at: zero + x.off * M, checks: (x.checks || []).map(c => zero + c * M)})); let ready = zero + p.total * M;
     const x = began && items.find(y => String(y.key) === String(began.step));
     if (x) { const by = began.at - x.at, move = y => { y.at += by; y.checks = y.checks.map(c => c + by); }; if (x.kind === 'inside') move(x); else { items.filter(y => y.off > x.off || y === x || y.off === x.off && y.n > x.n).forEach(move); ready += by; } }
+    if (p.eve) { const first = items.length ? Math.min(...items.map(x => x.at)) : zero, at = eveAt(first, Math.max(...p.eve.map(x => x.off + x.mins)), mod, eat); items.push(...p.eve.map(x => ({...x, at: at + x.off * M}))); }
     return {items: free(sort(items), ready), ready, total: p.total, notes: p.notes};
   }
 
   /* ---------- a whole meal ---------- */
   // dishes: {plan, before, cooker, tempC, type, name}. The cooking itself is counted back from eating. Preparation moves earlier when
   // something else needs you, and food that keeps (sweets, sauces, drinks) is made in a quiet spell.
-  function meal(dishes, eat, spare) {
+  function meal(dishes, eat, spare, mod = 1080) {
     const busy = [], ovens = [], all = [], hands = x => x.kind === 'wait' || x.kind === 'fire' ? Math.min(5, x.mins) : x.mins;
     const clash = (list, by) => list.reduce((n, x) => n + busy.reduce((m, [s, e]) => m + Math.max(0, Math.min(e, x.t - by + hands(x)) - Math.max(s, x.t - by)), 0), 0);
     const take = list => list.forEach(x => { if (hands(x)) busy.push([x.t, x.t + hands(x)]); });
@@ -176,12 +226,12 @@
     const best = (from, to, score) => { let b = from, s = Infinity; for (let by = from; by <= to; by += 5) { const v = score(by); if (v < s - .001) { s = v; b = by; } } return b; };
     const list = dishes.map((d, n) => {
       const end = -(d.before || 0) - spare, warm = /bread|bun|roti|focaccia/i.test(d.name) || d.plan.items.some(x => /\bwarm\b/i.test(x.text) && x.off > d.plan.total - 15);
-      return {...d, n, keeps: COLD.includes(d.type), least: !COLD.includes(d.type) || d.before || warm ? 0 : 60, items: d.plan.items.map(x => ({...x, dish: n, t: end - d.plan.total + x.off, checks: (x.checks || []).map(c => end - d.plan.total + c)})),
+      return {...d, n, rub: goesOn(d) && dishes.some(y => !goesOn(y)), keeps: COLD.includes(d.type), least: !COLD.includes(d.type) || d.before || warm ? 0 : 60, items: d.plan.items.map(x => ({...x, dish: n, t: end - d.plan.total + x.off, checks: (x.checks || []).map(c => end - d.plan.total + c)})),
         use: d.cooker && d.plan.on !== null && d.tempC ? {n, cooker: d.cooker, tempC: d.tempC, from: end - d.plan.total + d.plan.on, to: end - d.plan.total + d.plan.off} : null};
     }).sort((x, y) => x.keeps - y.keeps || y.plan.total - x.plan.total);
     const move = (items, by) => items.forEach(x => { x.t -= by; x.checks = x.checks.map(c => c - by); });
     // 1. the cooking and serving of everything eaten hot
-    for (const d of list) if (!d.keeps) {
+    for (const d of list) if (!d.keeps && d.items.length) {
       const cook = d.items.filter(x => x.kind === 'fire' || d.plan.on === null || x.off >= d.plan.on), by = best(0, 15, by => clash(cook, by) * 3 + by * .4 + (d.use ? fight(d.use, by) * .5 : 0));
       move(d.items, by); if (d.use) { d.use.from -= by; d.use.to -= by; ovens.push(d.use); } take(cook); d.head = d.items.filter(x => !cook.includes(x));
     }
@@ -189,10 +239,13 @@
     for (const d of list) if (d.head?.length) { const by = best(0, 150, by => clash(d.head, by) * 3 + by * .1); move(d.head, by); d.early = by; take(d.head); }
     // 3. what keeps goes in a quiet spell, but not before everything else starts if that can be helped
     const start = Math.min(...busy.map(b => b[0]));
-    for (const d of list) if (d.keeps) {
+    for (const d of list) if (d.keeps && !d.rub && d.items.length) {
       const first = Math.min(...d.items.map(x => x.t)), by = best(d.least, 720, by => clash(d.items, by) * 3 + by * .02 + (d.use ? fight(d.use, by) * 2 : 0) + (isFinite(start) ? Math.max(0, start - first + by) * .5 : 0));
       move(d.items, by); if (d.use) { d.use.from -= by; d.use.to -= by; ovens.push(d.use); } take(d.items);
     }
+    // 4. a rub or marinade is made before anything else, as the meat needs it
+    let top = Math.min(...list.filter(d => !d.rub).flatMap(d => d.items.map(x => x.t))); if (!isFinite(top)) top = -spare;
+    for (const d of list) if (d.rub && d.items.length) { const end = Math.max(...d.items.map(x => x.t + x.mins)); move(d.items, end - top); top = Math.min(...d.items.map(x => x.t)); }
     // one fire or oven for several dishes: only the first one lights it
     const notices = [], name = o => dishes[o.n].name; ovens.sort((x, y) => x.from - y.from);
     ovens.forEach((o, i) => {
@@ -207,6 +260,13 @@
       d.items.push({...first, text, how: fire.map(x => x.text), t: o.cooker === 'charcoal' ? first.t : o.from - Math.min(long, 10), mins: Math.min(long, 40)});
     });
     for (const d of list) all.push(...d.items.map(x => ({...x, at: eat + x.t * M, checks: x.checks.map(c => eat + c * M), step: x.key, keep: d.early > 20 && x === d.head.at(-1)})));
+    // The day before, one dish after another: rubs first, then the meat, then the rest.
+    const eves = list.filter(d => d.plan.eve).sort((x, y) => (y.rub - x.rub) || (x.keeps - y.keeps)); let from = 0, need = 0; const early = [];
+    for (const d of eves) {
+      const l = d.plan.eve, end = Math.max(...l.map(x => x.off + x.mins)); need = Math.max(need, from + end); early.push(...l.map(x => ({...x, t: from + x.off, dish: d.n, step: x.key})));
+      from += Math.max(...l.map(x => x.off + hands(x)));
+    }
+    if (early.length) { const at = eveAt(all.length ? Math.min(...all.map(x => x.at)) : eat, need, mod, eat); all.push(...early.map(x => ({...x, at: at + x.t * M}))); }
     return {items: free(sort(all), eat), notices, notes: dishes.map(d => d.plan.notes)};
   }
   // Short jobs for one dish, straight after each other, read better as one. Hands-off jobs and the fire stay on their own.
@@ -219,6 +279,6 @@
     }
     return out;
   }
-  const api = {plan, stretch, heat, times, meal, bundle, known, fix, isLight, longest, spritzes};
+  const api = {plan, stretch, heat, split, forMeal, times, meal, bundle, known, fix, isLight, longest, spritzes};
   if (typeof module !== 'undefined') module.exports = api; else root.Flow = api;
 })(typeof window === 'undefined' ? globalThis : window);

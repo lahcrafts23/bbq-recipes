@@ -174,13 +174,16 @@ window.More = a => {
   /* ---------- 4. a whole meal ---------- */
   const meal = () => app().meal || {eat: 0, spare: 0, remind: false, ids: [], items: [], done: []};
   const dishes = m => arr(m.items).map(x => ({...x, r: recipes.get(x.id)})).filter(x => x.r).map(x => { const c = x.c !== 'photo' && x.r.versions[x.c] ? x.c : 'photo'; const flow = a.flowOf(x.r, c, x.meat); return {...x, c, flow, none: !flow}; });
-  const line = m => { const d = dishes(m), on = d.filter(x => x.flow), f = Flow.meal(on.map(x => ({plan: x.flow, before: x.before || 0, cooker: a.heatOf(x.r, x.c), tempC: x.r.versions[x.c]?.tempC || x.r.cookTempC || 0, type: x.r.type, name: x.r.name})), m.eat, m.spare);
+  // The plan for one dish of a meal, with what keeps overnight taken out when that is done the day before.
+  const planned = (x, ahead, others) => { const f = others ? Flow.forMeal(x.flow, x.r) : x.flow; return ahead && a.splitOf(x.r, x.c, f) || f; };
+  const aheadFor = m => { const at = a.aheadTime(), l = m.eat && line({...m, ahead: at}); return l && l.cards[0]?.items[0].eve && l.cards[0].at > Date.now() ? at : 0; };
+  const line = m => { const d = dishes(m), on = d.filter(x => x.flow), f = Flow.meal(on.map(x => ({plan: planned(x, m.ahead, on.length > 1), before: x.before || 0, cooker: a.heatOf(x.r, x.c), tempC: x.r.versions[x.c]?.tempC || x.r.cookTempC || 0, type: x.r.type, name: x.r.name})), m.eat, m.spare, m.ahead || undefined);
     return {d, ...f, items: f.items.map(x => ({...x, r: on[x.dish].r, key: on[x.dish].id + x.step})), cards: Flow.bundle(f.items).map(g => ({at: g.at, r: on[g.dish].r, id: on[g.dish].id, items: g.items, keys: g.items.map(x => on[g.dish].id + x.step)})), notes: on.map((x, i) => [x.r.name, f.notes[i]]).filter(x => x[1].length)}; };
   const isDone = (m, card) => card.keys.every(k => m.done.includes(k));
   let mealing = Promise.resolve(), mealName = null;
   const saved = () => arr(app().meals);
   const nameFor = m => { const n = dishes(m).map(x => x.r.name.split(/ [\u2013-] |\(/)[0].trim()); return n.slice(0, 2).join(', ') + (n.length > 2 ? ` and ${n.length - 2} more` : ''); };
-  const keepMeal = (m, name) => { const x = {id: id(), name: str(name) || nameFor(m), items: m.items, eat: m.eat, spare: m.spare, done: m.done}; return a.setApp({meals: [x, ...saved()], meal: {...m, saved: x.id}}).then(ok => ok && x); };
+  const keepMeal = (m, name) => { const x = {id: id(), name: str(name) || nameFor(m), items: m.items, eat: m.eat, spare: m.spare, ahead: m.ahead, done: m.done}; return a.setApp({meals: [x, ...saved()], meal: {...m, saved: x.id}}).then(ok => ok && x); };
   const saveMeal = name => { mealName = null; mealing = mealing.then(async () => { const m = meal(), x = m.items.length && await keepMeal(m, name); if (x) say(`Saved as ${x.name}.`); }).catch(e => { console.error(e); say('That did not save. Try again.'); }); };
   // Opening a saved meal puts away the one that is open, and saves it first if it was not. A meal whose day has gone moves to the same time on the next day there is time for.
   const openMeal = async x => {
@@ -189,10 +192,10 @@ window.More = a => {
     await mealing; const old = meal(); if (dishes(old).length && !old.saved) { say('The meal you have open did not save, so it was left as it is.'); return; }
     let {eat, done} = x;
     if (!(eat > Date.now())) {
-      const t = new Date(eat || new Date().setHours(18, 0, 0, 0)), d = new Date(), l = line({...x, eat: 1e12, done: []}), need = l.cards.length ? 1e12 - l.cards[0].at : 0;
+      const t = new Date(eat || new Date().setHours(18, 0, 0, 0)), d = new Date(), l = line({...x, eat: 1e12, ahead: 0, done: []}), need = l.cards.length ? 1e12 - l.cards[0].at : 0;
       d.setHours(t.getHours(), t.getMinutes(), 0, 0); while (d.getTime() - need < Date.now()) d.setDate(d.getDate() + 1); eat = d.getTime(); done = [];
     }
-    await setMeal({items: x.items, spare: x.spare, eat, done, remind: false, saved: x.id}); scrollTo(0, 0);
+    await setMeal({items: x.items, spare: x.spare, eat, done, remind: false, saved: x.id, ahead: eat === x.eat ? x.ahead || 0 : aheadFor({...x, eat})}); scrollTo(0, 0);
     say(`Opened ${x.name}.` + (kept ? ` Your other meal is saved as ${kept.name}.` : '') + (old.remind ? ' Reminders are off, so turn them on for this one if you want them.' : ''));
   };
   const savedMeals = m => { const list = saved().filter(x => x.id !== m.saved); const all = list.length ? h('ul', {class: 'list', id: 'saved'}, list.map(x => h('li', {class: 'buy'},
@@ -204,8 +207,9 @@ window.More = a => {
     const old = meal(), m = {...old, ...(typeof patch === 'function' ? patch(old) : patch), ids: []}, N = plug()?.LocalNotifications;
     if (N && arr(old.ids).length) await N.cancel({notifications: old.ids.map(n => ({id: n}))}).catch(e => console.error(e));
     if (!m.items.length) m.saved = null;
+    if (patch.ahead === undefined && (m.eat !== old.eat || m.items.length > arr(old.items).length)) m.ahead = m.eat === old.eat && old.ahead || aheadFor(m);
     // A saved meal follows the changes made to it while it is open.
-    const meals = m.saved && saved().some(x => x.id === m.saved) ? {meals: saved().map(x => x.id === m.saved ? {...x, items: m.items, eat: m.eat, spare: m.spare, done: m.done} : x)} : {};
+    const meals = m.saved && saved().some(x => x.id === m.saved) ? {meals: saved().map(x => x.id === m.saved ? {...x, items: m.items, eat: m.eat, spare: m.spare, ahead: m.ahead, done: m.done} : x)} : {};
     if (!await a.setApp({meal: m, ...meals}) || !m.remind || !N || !m.items.length) return;
     const l = line(m), d = l.d, base = 1000000000 + Math.floor(Date.now() / 1000) % 1000000 * 100, list = [];
     const add = (at, title, body) => { if (at <= Date.now() || list.length > 90) return; const same = list.find(n => n.schedule.at.getTime() === at); if (same) same.body += '. ' + body; else list.push({id: base + list.length, title, body, channelId: 'steps', smallIcon: 'ic_stat_bbq', schedule: {at: new Date(at), allowWhileIdle: true}, extra: {to: 'meal'}}); };
@@ -226,8 +230,8 @@ window.More = a => {
     return {items, eat, ...(m.items.length ? {} : {done: []})};
   });
   function viewMeal() {
-    const m = meal(), l = line(m), d = l.d, cards = l.cards, now = Date.now(), todo = cards.filter(x => !isDone(m, x)), first = cards[0], late = first && !m.done.length && first.at < now - MIN && m.eat > now;
-    const soon = first ? Math.ceil((now + (m.eat - first.at)) / (5 * MIN)) * 5 * MIN : 0, item = (x, patch) => setMeal({items: m.items.map(y => y.id === x.id ? {...y, ...patch} : y)});
+    const m = meal(), l = line(m), d = l.d, cards = l.cards, now = Date.now(), todo = cards.filter(x => !isDone(m, x)), first = cards.length ? cards[cards.findIndex(x => !x.items[0].eve || x.at > now)] || cards[0] : undefined, eves = cards.filter(x => x.items[0].eve), eveDone = eves.length > 0 && eves.at(-1).at < now, whole = m.ahead ? line({...m, ahead: 0}).cards[0] : first, late = first && !first.items[0].eve && first && !m.done.length && first.at < now - MIN && m.eat > now;
+    const soon = first ? Math.ceil((now + (m.eat - whole.at)) / (5 * MIN)) * 5 * MIN : 0, item = (x, patch) => setMeal({items: m.items.map(y => y.id === x.id ? {...y, ...patch} : y)});
     const mine = saved().find(x => x.id === m.saved);
     return [h('h2', {}, mine ? mine.name : 'Plan a whole meal'), d.length ? null : h('p', {}, 'Add your main, sides and sauces, and pick when you want to eat. You get one list that says when to start every step.'),
       d.map(x => panel(x.r.name, h('p', {class: 'sub'}, [COOKERS[x.c], x.none ? 'no times known, so it is not in the list below' : mins(x.flow.total), (x.r.versions[x.c]?.tempC || x.r.cookTempC) && (x.r.versions[x.c]?.tempC || x.r.cookTempC) + ' °C'].filter(Boolean).join(', ')),
@@ -240,6 +244,7 @@ window.More = a => {
         late ? h('div', {class: 'late'}, h('p', {}, h('strong', {}, `You needed to start at ${when(first.at, now)}. `), `If you start now, it will be ready about ${when(soon)}.`), h('button', {class: 'main', onclick: () => setMeal({eat: soon})}, `Eat at ${when(soon)} instead`))
           : todo.length ? h('p', {class: 'big'}, m.done.length ? `Next at ${when(todo[0].at, now)}` : `Start at ${when(first.at, now)}`) : cards.length ? h('p', {class: 'big'}, 'All done. Enjoy it.') : null,
         h('p', {style: 'margin:14px 0 6px'}, 'Spare time, in case it runs slow'), h('div', {class: 'even', role: 'group', 'aria-label': 'Spare time'}, [0, 15, 30, 60].map(n => h('button', {'aria-pressed': String(n === m.spare), onclick: () => setMeal({spare: n})}, n ? mins(n) : 'None'))),
+        a.aheadBox(m.ahead, aheadFor(m), eveDone, ahead => setMeal({ahead})),
         plug()?.LocalNotifications ? h('button', {style: 'width:100%;margin-top:12px', 'aria-pressed': String(!!m.remind), onclick: () => setMeal({remind: !m.remind})}, m.remind ? 'Reminders are on' : 'Remind me at each step') : null,
         mine ? h('p', {class: 'sub'}, 'This meal is saved, and any changes you make are saved too.')
           : panel('Save this meal for later', h('input', {id: 'meal-name', 'aria-label': 'Name for this meal', autocomplete: 'off', value: mealName ?? nameFor(m), onfocus: e => e.target.select(), oninput: e => { mealName = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') saveMeal(e.target.value); }}),
@@ -247,7 +252,7 @@ window.More = a => {
         savedMeals(m),
         l.notices.map(n => h('div', {class: 'late'}, h('p', {}, h('strong', {}, `These two clash in the ${n.what}. `), `${n.a} needs ${n.x} °C and ${n.b} needs ${n.y} °C, both from ${when(n.from, now)} to ${clock(n.to)}. Change how one of them is cooked, or have it ready earlier.`))),
         cards.length ? [h('h3', {}, 'What to do when'), h('p', {class: 'sub'}, 'Fitted together so you can get on with one dish while another cooks. Tap a job when it is done.'), h('ul', {class: 'list', id: 'timeline'}, cards.map(x => { const on = isDone(m, x); return h('li', {class: 'buy' + (todo[0] === x ? ' next' : '')}, h('div', {class: 'job'}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(on), onclick: () => setMeal({done: on ? m.done.filter(k => !x.keys.includes(k)) : [...new Set([...m.done, ...x.keys])]})},
-            h('span', {class: 'box', 'aria-hidden': 'true'}, on ? '\u2713' : ''), h('span', {}, h('span', {class: 'time'}, when(x.at, now)), h('b', {}, x.r.name), x.items.map(y => [h('span', {class: 'part'}, y.text), on ? null : a.jobNotes(y)]))), on ? null : x.items.map(a.jobHow))); }), h('li', {class: 'buy'}, h('span', {class: 'time'}, `${when(m.eat, now)} Time to eat`))),
+            h('span', {class: 'box', 'aria-hidden': 'true'}, on ? '\u2713' : ''), h('span', {}, h('span', {class: 'time'}, when(x.at, now), x.items[0].eve ? ', the day before' : ''), h('b', {}, x.r.name), x.items.map(y => [h('span', {class: 'part'}, y.text), on ? null : a.jobNotes(y)]))), on ? null : x.items.map(a.jobHow))); }), h('li', {class: 'buy'}, h('span', {class: 'time'}, `${when(m.eat, now)} Time to eat`))),
           l.notes.length ? h('details', {}, h('summary', {}, 'Good to know'), h('div', {}, l.notes.map(([name, t]) => [h('p', {}, h('b', {}, name)), t.map(y => h('p', {}, y))]))) : null,
           todo.length ? h('button', {style: 'margin-top:14px', onclick: () => setMeal({eat: m.eat + 15 * MIN})}, 'Running late: move it all 15 min') : null] : null,
         h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => { for (const x of d) if (x.meat?.grams && Math.abs(a.scaleOf(x.r).k * x.r.meatGrams - x.meat.grams) > 5) a.sizeTo(x.r, x.meat.grams); addRecipes(d.map(x => x.r)); }}, 'Add it all to the shopping list'), h('button', {class: 'link', onclick: () => { mealName = null; setMeal({items: [], done: [], remind: false, saved: null}); }}, mine ? 'Put it away and start a new meal' : 'Clear this meal'))] : null,
@@ -257,13 +262,13 @@ window.More = a => {
   const dated = t => `${new Date(t).toLocaleDateString('en-NZ', {weekday: 'short', day: 'numeric', month: 'short'}).replace(',', '')}, ${clock(t)}`;
   function plans() {
     const m = meal(), open = dishes(m).length > 0, isOpen = x => open && m.saved === x.id;
-    const whole = x => { const l = line(x); return {id: x.id, name: x.name, sub: `Whole meal: ${l.d.map(y => y.r.name.split(/ [\u2013-] |\(/)[0].trim()).join(', ')}`, eat: x.eat, end: x.eat, start: l.cards[0]?.at}; };
+    const whole = x => { const l = line(x); return {id: x.id, name: x.name, sub: `Whole meal: ${l.d.map(y => y.r.name.split(/ [\u2013-] |\(/)[0].trim()).join(', ')}`, eat: x.eat, end: x.eat, start: (l.cards.find(y => !y.items[0].eve || y.at > Date.now()) || l.cards[0])?.at}; };
     const list = saved().filter(x => dishes(x).length).map(x => ({...whole(isOpen(x) ? {...x, ...m, id: x.id} : x), open: () => { go('meal'); if (!isOpen(x)) openMeal(x); },
       drop: async () => { if (isOpen(x)) await setMeal({items: [], done: [], remind: false, saved: null}); await a.setApp({meals: saved().filter(y => y.id !== x.id)}); }}));
     if (open && !saved().some(isOpen)) list.push({...whole({...m, id: 'open', name: nameFor(m)}), note: 'Not saved yet', open: () => go('meal'), drop: () => setMeal({items: [], done: [], remind: false, saved: null})});
     for (const r of recipes.values()) {
       const p = my(r.id).plan && a.planOf(r); if (!p) continue;
-      list.push({id: r.id, name: r.name, sub: `One recipe: ${COOKERS[a.chosen(r)]}`, eat: p.eat, end: Math.max(p.eat, p.ready), start: p.items[0].at, began: !!p.began, ready: p.ready, open: () => go(r.id), drop: () => a.setPlan(r, null)});
+      list.push({id: r.id, name: r.name, sub: `One recipe: ${COOKERS[a.chosen(r)]}`, eat: p.eat, end: Math.max(p.eat, p.ready), start: a.leadOf(p.items).at, began: !!p.began, ready: p.ready, open: () => go(r.id), drop: () => a.setPlan(r, null)});
     }
     return list;
   }

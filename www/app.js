@@ -129,7 +129,7 @@ async function openFile(file) {
   const shop = arr(d.shop).filter(x => str(x?.text) || str(x?.name)).map(x => ({id: str(x.id) || Math.random().toString(36).slice(2), name: str(x.name), key: str(x.key), text: str(x.text), aisle: Kitchen.AISLES.includes(x.aisle) ? x.aisle : 'Other things', g: num(x.g), ml: num(x.ml), n: num(x.n), unit: str(x.unit), from: arr(x.from).map(str), done: !!x.done}));
   if (shop.length && !arr(app.shop).length) extra.shop = shop;
   if (arr(d.have).length && !arr(app.have).length) extra.have = d.have.map(str).filter(Boolean);
-  const meals = arr(d.meals).filter(x => str(x?.id) && str(x.name) && !arr(app.meals).some(y => y.id === x.id)).map(x => ({id: str(x.id), name: str(x.name), eat: num(x.eat) || 0, spare: num(x.spare) || 0, done: arr(x.done).filter(k => typeof k === 'string'),
+  const meals = arr(d.meals).filter(x => str(x?.id) && str(x.name) && !arr(app.meals).some(y => y.id === x.id)).map(x => ({id: str(x.id), name: str(x.name), eat: num(x.eat) || 0, spare: num(x.spare) || 0, ahead: num(x.ahead) || 0, done: arr(x.done).filter(k => typeof k === 'string'),
     items: arr(x.items).filter(y => str(y?.id)).map(y => ({id: str(y.id), c: Object.hasOwn(COOKERS, y.c) ? y.c : 'photo', before: Math.min(1440, Math.max(0, num(y.before) || 0)), ...(num(y.meat?.grams) ? {meat: {grams: num(y.meat.grams), ...(typeof y.meat.one === 'boolean' ? {one: y.meat.one} : {})}} : {})}))}));
   if (meals.length) extra.meals = [...arr(app.meals), ...meals];
   const nextApp = Object.keys(extra).length ? {...app, ...extra} : app;
@@ -273,15 +273,33 @@ function plainFlow(r, c) {
   const v = r.versions[c], main = v && j.full && r.gaps?.photo ? {steps: r.steps, gaps: Flow.fix(r, r.gaps.photo), k: Flow.known(r)} : null;
   return Flow.plan({steps: j.steps, gaps: j.gaps, usual: j.usual, cooker: heatOf(r, c), setup: v?.setup || '', k: v || !j.full ? null : Flow.known(r), main});
 }
+// Jobs that keep overnight can go on the day before. plan.ahead is the time of day to start them, or 0 for everything on the day.
+const splitOf = (r, c, f) => f && f.eve === undefined && jobs(r, c)?.full ? Flow.split(f, {type: r.type, name: r.name, cooker: heatOf(r, c)}) : null;
+const aheadTime = () => num(app.aheadAt) || 1080;
+function aheadFor(r, c, plan) {
+  const s = splitOf(r, c, flowOf(r, c, plan.meat)), at = aheadTime();
+  return s && Flow.times(s, plan.eat, plan.spare, null, at).items.find(x => x.eve).at > Date.now() ? at : 0;
+}
+// The next thing to start: the day before while that is still to come, then the first job of the day itself.
+const leadOf = (items, now = Date.now()) => items[0]?.eve && items.findLast(x => x.eve).at < now ? items.find(x => !x.eve) || items[0] : items[0];
+function aheadBox(ahead, can, eveDone, set) {
+  if (!ahead && !can) return null;
+  const at = ahead || aheadTime();
+  return h('div', {class: 'ahead', id: 'ahead'}, h('p', {style: 'margin:0 0 6px'}, 'Getting ready, such as rubs and trimming'),
+    h('div', {class: 'even', role: 'group', 'aria-label': 'When to get ready'}, [['The day before', at], ['All on the day', 0]].map(([t, v]) => h('button', {'aria-pressed': String(!!v === !!ahead), onclick: () => set(v)}, t))),
+    eveDone ? h('p', {class: 'sub'}, 'If you did not get to it the day before, tap All on the day.') : null,
+    ahead && !eveDone ? h('label', {class: 'gap'}, h('span', {}, 'What time the day before?'), h('input', {type: 'time', value: `${String(Math.floor(at / 60)).padStart(2, 0)}:${String(at % 60).padStart(2, 0)}`, onchange: async e => {
+      const [a, b] = e.target.value.split(':').map(Number), v = a * 60 + b; if (!(v > 0)) return; await setApp({aheadAt: v}); set(v); }})) : null);
+}
 function planOf(r) {
-  const p = my(r.id).plan, c = chosen(r), j = p && jobs(r, c), f = j && flowOf(r, c, p.meat);
+  const p = my(r.id).plan, c = chosen(r), j = p && jobs(r, c), whole = j && flowOf(r, c, p.meat), f = p?.ahead && splitOf(r, c, whole) || whole;
   if (!j) return null;
-  const began = p.began && p.began.cooker === c && f.items.some(x => String(x.key) === String(p.began.step)) ? p.began : null;
-  return {...p, ...j, began, ...Flow.times(f, p.eat, p.spare, began)};
+  const began = p.began && p.began.cooker === c && [...f.items, ...(f.eve || [])].some(x => String(x.key) === String(p.began.step)) ? p.began : null;
+  return {...p, ...j, began, full_: whole.total, ...Flow.times(f, p.eat, p.spare, began, p.ahead)};
 }
 // What to know about a job while it is going: how long you are free, when to check on it, and the fuller instructions.
 const jobNotes = x => [x.free ? h('span', {class: 'free'}, `Then you are free until ${when(x.free, x.at)}.`) : null,
-  x.checks?.length ? h('span', {class: 'free'}, `Quick spritz at ${x.checks.map(c => clock(c)).join(', ').replace(/, ([^,]*)$/, ' and $1')}.`) : null, x.keep ? h('span', {class: 'free'}, 'This can wait: cover it and keep it in the fridge until it goes on.') : null];
+  x.checks?.length ? h('span', {class: 'free'}, `Quick spritz at ${x.checks.map(c => clock(c)).join(', ').replace(/, ([^,]*)$/, ' and $1')}.`) : null, x.store ? h('span', {class: 'free'}, x.store) : null, x.keep ? h('span', {class: 'free'}, 'This can wait: cover it and keep it in the fridge until it goes on.') : null];
 const jobHow = x => x.how?.length ? h('details', {class: 'how'}, h('summary', {}, 'Show me how'), h('div', {}, x.how.map(t => h('p', {}, t)))) : null;
 const goodToKnow = notes => notes.length ? h('details', {}, h('summary', {}, 'Good to know'), h('div', {}, notes.map(t => h('p', {}, t)))) : null;
 // Asks for notifications if they are not allowed yet, and makes sure the channel for them is there.
@@ -295,6 +313,7 @@ async function allowed(N) {
 let planning = Promise.resolve();
 const setPlan = (r, patch, other = {}) => planning = planning.then(async () => {
   const old = my(r.id).plan, plan = patch && {eat: 0, spare: 0, remind: false, ids: [], ...old, cooker: chosen(r), ...patch};
+  if (plan && patch.eat && patch.ahead === undefined) plan.ahead = aheadFor(r, plan.cooker, plan);
   const N = plug()?.LocalNotifications;
   if (N && old?.ids?.length) await N.cancel({notifications: old.ids.map(id => ({id}))}).catch(e => console.error(e));
   if (plan) plan.ids = [];
@@ -348,16 +367,16 @@ function planPanel(r) {
         while (d.getTime() - (total + spare) * MIN < Date.now()) d.setDate(d.getDate() + 1);
         setPlan(r, {eat: d.getTime(), spare, began: null, meat}); }}, 'Plan my cook'));
   }
-  const now = Date.now(), late = !p.began && p.items[0].at < now - MIN, soonest = Math.ceil((now + (p.total + p.spare) * MIN) / (5 * MIN)) * 5 * MIN;
+  const now = Date.now(), lead = leadOf(p.items, now), eveDone = !!p.items[0].eve && p.items.findLast(x => x.eve).at < now, late = !p.began && lead.at < now - MIN && !(lead.eve && !eveDone), soonest = Math.ceil((now + (p.full_ + p.spare) * MIN) / (5 * MIN)) * 5 * MIN;
   const next = p.items.findIndex(x => x.at > now), over = p.ready < now;
   const eat = h('input', {id: 'eat', type: 'datetime-local', value: local(p.eat), onchange: e => { const t = new Date(e.target.value).getTime(); if (t) setPlan(r, {eat: t, began: null}); }});
   return h('section', {class: 'panel'}, h('h3', {}, 'When do you want to eat?'), eat,
-    late && !over ? h('div', {class: 'late'}, h('p', {}, h('strong', {}, `You needed to start at ${when(p.items[0].at, now)}. `), `If you start now, it will be ready about ${when(soonest)}.`),
+    late && !over ? h('div', {class: 'late'}, h('p', {}, h('strong', {}, `You needed to start at ${when(lead.at, now)}. `), `If you start now, it will be ready about ${when(soonest)}.`),
         h('button', {class: 'main', onclick: () => setPlan(r, {eat: soonest, began: null})}, `Eat at ${when(soonest)} instead`))
-      : h('p', {class: 'big', id: 'planline'}, p.began ? (over ? 'It should be ready now.' : `Ready about ${when(p.ready)}`) : over ? 'That time has passed.' : `Start at ${when(p.items[0].at, now)}`),
+      : h('p', {class: 'big', id: 'planline'}, p.began ? (over ? 'It should be ready now.' : `Ready about ${when(p.ready)}`) : over ? 'That time has passed.' : `Start at ${when(lead.at, now)}`),
     p.began && p.ready > p.eat + MIN ? h('p', {}, `That is ${mins((p.ready - p.eat) / MIN)} later than you wanted.`) : null,
-    !late && !over && next >= 0 && (p.began || next > 0) ? h('p', {}, `Next job is at ${when(p.items[next].at)}.`) : null,
-    meatBox(r, c, p.meat, meat => setPlan(r, {meat})), learnBox(r, c, p.meat),
+    !late && !over && next >= 0 && (p.began || next > 0) && p.items[next] !== lead ? h('p', {}, `Next job is at ${when(p.items[next].at)}.`) : null,
+    aheadBox(p.ahead, aheadFor(r, c, p), eveDone, ahead => setPlan(r, {ahead})), meatBox(r, c, p.meat, meat => setPlan(r, {meat})), learnBox(r, c, p.meat),
     h('p', {style: 'margin:14px 0 6px'}, 'Spare time, in case it runs slow'),
     h('div', {class: 'even', role: 'group', 'aria-label': 'Spare time'}, [0, 30, 60, 120].map(n => h('button', {'aria-pressed': String(n === p.spare), onclick: () => setPlan(r, {spare: n})}, n ? mins(n) : 'None'))),
     plug()?.LocalNotifications ? h('button', {style: 'width:100%;margin-top:12px', 'aria-pressed': String(!!p.remind), onclick: () => setPlan(r, {remind: !p.remind})}, p.remind ? 'Reminders are on' : 'Remind me at each step') : null,
@@ -372,11 +391,11 @@ function planPanel(r) {
 function stepList(r, c) {
   const p = planOf(r), st = stepsOf(r, c); let list = st;
   if (!p) return h('ol', {}, list.map(s => h('li', {}, h('span', {}, s))));
-  const now = Date.now(), cur = p.items.findLastIndex(x => x.at <= now), live = p.ready > now && (p.began || p.items[0].at <= now);
+  const now = Date.now(), cur = p.items.findLastIndex(x => x.at <= now), live = p.ready > now && (p.began || p.items[0].at <= now) && !(p.items[cur]?.eve && p.items[cur].at + p.items[cur].mins * MIN < now);
   const timed = h('ol', {class: 'plan'}, p.items.map((x, i) => h('li', {class: live && i === cur ? 'now' : null}, h('div', {},
-    h('div', {class: 'time'}, when(x.at, now), live && i === cur ? ' (now)' : ''), h('span', {}, x.text), jobNotes(x), jobHow(x),
+    h('div', {class: 'time'}, when(x.at, now), x.eve ? ', the day before' : '', live && i === cur ? ' (now)' : ''), h('span', {}, x.text), jobNotes(x), jobHow(x),
     p.began && String(p.began.step) === String(x.key) ? h('div', {class: 'sub'}, `You started this at ${clock(p.began.at)}. `, h('button', {class: 'link', onclick: () => setPlan(r, {began: null})}, 'Undo'))
-      : x.at - now < 12 * 60 * MIN ? h('button', {class: 'link', onclick: () => setPlan(r, {began: {step: x.key, at: Date.now(), cooker: c}})}, 'Starting this now') : null))),
+      : !x.eve && x.at - now < 12 * 60 * MIN ? h('button', {class: 'link', onclick: () => setPlan(r, {began: {step: x.key, at: Date.now(), cooker: c}})}, 'Starting this now') : null))),
     h('li', {class: 'eat'}, h('div', {}, h('div', {class: 'time'}, when(p.began ? p.ready : p.eat, now)), 'Time to eat')));
   return [h('p', {class: 'sub'}, 'In the order to do them, with the BBQ or oven heating while you get the food ready.'), timed, goodToKnow(p.notes), p.full ? null : h('ol', {}, list.map(s => h('li', {}, h('span', {}, s))))];
 }
@@ -629,7 +648,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['My plans, in the menu: every meal and recipe you have planned, with when to eat and when to start.', 'Plans now allow for the size of your meat: type its weight and the cooking time and every step move to match.', 'Log how long a cook took and the app can use your own time next time.', 'Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Save a whole meal you have planned, and open it again when you want it.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
+  ['This version', ['Plans can now get you ready the day before: making rubs and sauces, trimming, rubbing and overnight marinating.', 'In a whole meal, rubs and marinades are made first, before the meat needs them.', 'My plans, in the menu: every meal and recipe you have planned, with when to eat and when to start.', 'Plans now allow for the size of your meat: type its weight and the cooking time and every step move to match.', 'Log how long a cook took and the app can use your own time next time.', 'Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Save a whole meal you have planned, and open it again when you want it.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
   ['Before that', ['The front screen and the menu now have the filters in place of the list of sections. Your own sections are in the filters too.', 'Plan a whole meal: search and filter to find the recipes you want.', 'The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
   ['Earlier', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
   ['Before those', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
@@ -782,7 +801,7 @@ async function saveTyped(r) {
 }
 
 /* ---------- drawing ---------- */
-const more = window.More({h, $, str, num, arr, count, say, mins, clock, when, local, day, MIN, TYPES, COOKERS, WEB, recipes, mine, my, setMine, save, pic, app: () => app, setApp, draw, plug, allowed, chosen, stepsOf, jobs, flowOf, meatBox, sizeTo, oneJoint, heatOf, jobNotes, jobHow, goodToKnow, planOf, setPlan, scaleOf, ingredientRows, shareText, backup, matches: (r, text) => matches(r, wordsIn(text)),
+const more = window.More({h, $, str, num, arr, count, say, mins, clock, when, local, day, MIN, TYPES, COOKERS, WEB, recipes, mine, my, setMine, save, pic, app: () => app, setApp, draw, plug, allowed, chosen, stepsOf, jobs, flowOf, meatBox, sizeTo, oneJoint, splitOf, aheadTime, aheadBox, leadOf, heatOf, jobNotes, jobHow, goodToKnow, planOf, setPlan, scaleOf, ingredientRows, shareText, backup, matches: (r, text) => matches(r, wordsIn(text)),
   filters(id) {
     const f = filter[id] || {}, set = v => { filter[id] = v; draw(); }, v = COOKED_ON[f.cook];
     return {on: FILTERS.some(([k]) => f[k]), set, fits: r => fits(tags(r), f), panel: list => filterPanel(id, list, set), version: r => v && r.versions[v] && guess(r) !== f.cook ? v : chosen(r)};
