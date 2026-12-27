@@ -32,6 +32,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Opens the install screen for the app's own updates; the person allows this once in settings -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Step reminders need to go off on the minute, like an alarm clock -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 </manifest>

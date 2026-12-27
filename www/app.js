@@ -403,7 +403,7 @@ const wordsIn = t => (t || '').toLowerCase().split(/\s+/).filter(Boolean);
 function viewRecipes() {
   if (!recipes.size) return [h('h2', {}, 'Bring in your recipes'), h('p', {}, 'Type one in, or open a file. For a file, go to the recipe sorter, open Save and tap Save recipe file. It is called bbq-recipes.json and is usually in Downloads.'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: pickFile}, 'Open recipe file'), h('button', {onclick: () => { location.hash = 'add'; }}, 'Type a recipe in'))];
   const open = x => h('li', {}, h('button', {class: 'item section', onclick: () => { filter[x.id] = 'All'; location.hash = 's-' + x.id; }}, h('b', {}, x.name), h('span', {class: 'sub'}, x.list.length || 'None yet')));
-  return [h('h2', {}, 'What\u2019s Cooking'), h('ul', {class: 'list'}, lists().map(open)), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'main', onclick: () => { location.hash = 'add'; }}, 'Add a recipe')), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'link', onclick: () => { location.hash = 'sections'; }}, 'Add or change sections'))];
+  return [newer() ? h('p', {}, h('button', {class: 'main', onclick: () => { location.hash = 'updates'; }}, 'A new version is ready')) : null, h('h2', {}, 'What\u2019s Cooking'), h('ul', {class: 'list'}, lists().map(open)), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'main', onclick: () => { location.hash = 'add'; }}, 'Add a recipe')), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'link', onclick: () => { location.hash = 'sections'; }}, 'Add or change sections'))];
 }
 function viewSearch() {
   const words = wordsIn(find);
@@ -441,19 +441,48 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Type or paste a recipe straight into the app: tap Add a recipe. You can edit those ones later too.']],
-  ['Before that', ['Spices, salt and sugar always show in grams, even if the photo used ml. You still fill your container in ml.']],
-  ['Earlier', ['The buttons along the bottom are gone. Everything is in the menu: tap the three lines at the top left.', 'The search box stays at the top of every screen.', 'This Updates page.']],
-  ['Before those', ['The app is now called What\u2019s Cooking, with sections you can add, rename and move.', 'Changing a recipe also works out new cook times for each step.', 'Ask Claude about changing a recipe, and save your own version.', 'Say when you want to eat, and see when to start each step.']],
+  ['This version', ['Updates now install from inside the app, and it tells you when there is a new version.']],
+  ['Before that', ['Type or paste a recipe straight into the app: tap Add a recipe. You can edit those ones later too.']],
+  ['Earlier', ['Spices, salt and sugar always show in grams, even if the photo used ml. You still fill your container in ml.']],
 ];
 const DOWNLOADS = 'https://github.com/lahcrafts23/bbq-recipes/releases/tag/android-latest';
 let build = 0;
+const RELEASE = 'https://api.github.com/repos/lahcrafts23/bbq-recipes/releases/tags/android-latest';
+let upd = {state: '', latest: 0, percent: 0, why: ''};      // state: '', checking, checked, downloading, allow, ready, failed
+const setUpd = x => { upd = {...upd, ...x}; if (location.hash === '#updates' || (location.hash.slice(1) || 'recipes') === 'recipes') draw(); };
+const newer = () => build > 0 && upd.latest > build;
+// Asks GitHub for the newest build number, which the release notes start with. Quietly, when it is only the daily look.
+async function checkUpdate(quiet) {
+  if (['checking', 'downloading'].includes(upd.state)) return;
+  if (!quiet) setUpd({state: 'checking', why: ''});
+  try {
+    const res = await fetch(RELEASE, {cache: 'no-store'});
+    if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), {status: res.status});
+    const latest = +(/^Build (\d+)/.exec((await res.json()).body) || [])[1]; if (!latest) throw new Error('No build number');
+    try { localStorage.checked = Date.now(); } catch {}
+    setUpd({state: 'checked', latest, why: ''});
+  } catch (e) {
+    console.warn(e); if (quiet) return;
+    setUpd({state: 'failed', why: e.status === 404 ? 'The app could not see its GitHub project. Check that the project is set to public.' : e.status ? 'GitHub is busy. Try again in a while.' : 'Could not check for updates. Are you online?'});
+  }
+}
+async function installUpdate() {
+  const u = plug()?.Updater; if (!u || upd.state === 'downloading') return;
+  setUpd({state: 'downloading', percent: 0, why: ''});
+  try { await u.download({build: upd.latest}); }
+  catch (e) { console.warn(e); setUpd({state: 'failed', why: 'The update did not download. Check your internet and try again.'}); return; }
+  try { const {needsPermission} = await u.install(); setUpd({state: needsPermission ? 'allow' : 'ready'}); }
+  catch (e) { console.warn(e); setUpd({state: 'failed', why: 'The install screen did not open. Use the download page below instead.'}); }
+}
 function viewUpdates() {
-  return [h('h2', {}, 'Updates'), h('p', {class: 'big'}, build ? `You have build ${build}` : 'Your version is not known'),
-    h('p', {}, build ? 'Open the download page and look for the build number. If it is higher than yours, there is a new version.' : 'Open the download page to get the newest version.'),
-    h('a', {class: 'main button', href: DOWNLOADS, target: '_blank', rel: 'noopener'}, 'Open the download page'),
-    h('ul', {class: 'todo', style: 'margin-top:18px'}, h('li', {}, 'You need internet, and to be signed in to GitHub.'), h('li', {}, 'Tap Whats-Cooking.apk, then open it and tap Install or Update.'), h('li', {}, 'Do not uninstall the old one first. Installing over the top keeps your recipes and notes.')),
-    NEWS.map(([t, list]) => [h('h3', {}, t), h('ul', {class: 'todo'}, list.map(x => h('li', {}, x)))])];
+  const can = !!plug()?.Updater && build > 0, s = upd.state, note = t => h('p', {role: 'status'}, t);
+  const act = !can ? null : s === 'checking' ? note('Checking\u2026') : s === 'downloading' ? [h('p', {id: 'percent', role: 'status'}, `Downloading\u2026 ${upd.percent}%`), h('progress', {id: 'bar', max: 100, value: upd.percent, 'aria-label': 'Download'})]
+    : [upd.why ? note(upd.why) : s === 'allow' ? note('Your phone needs you to allow this once. Switch on the setting for What\u2019s Cooking, come back here, and tap the button again.') : s === 'ready' ? note('Tap Update on the screen that opened. If you closed it, tap the button again.')
+        : newer() ? note(`Build ${upd.latest} is ready. Your recipes and notes will stay.`) : s === 'checked' ? note('You have the newest version.') : null,
+      newer() ? h('button', {class: 'main', id: 'update', onclick: installUpdate}, `Update to build ${upd.latest}`) : h('button', {class: 'main', id: 'check', onclick: () => checkUpdate()}, 'Check for updates')];
+  return [h('h2', {}, 'Updates'), h('p', {class: 'big'}, build ? `You have build ${build}` : 'Your version is not known'), act,
+    NEWS.map(([t, list]) => [h('h3', {}, t), h('ul', {class: 'todo'}, list.map(x => h('li', {}, x)))]),
+    h('details', {}, h('summary', {}, 'If updating here does not work'), h('div', {}, h('p', {}, 'Open the download page, tap Whats-Cooking.apk, then open it and tap Update. Do not uninstall the old one first, so you keep your recipes and notes.'), h('a', {href: DOWNLOADS, target: '_blank', rel: 'noopener', class: 'link'}, 'Open the download page')))];
 }
 function viewBackup() {
   return [h('h2', {}, 'Add and back up'), h('h3', {}, 'Add recipes from a file'), h('p', {}, 'Open a new recipe file from the sorter, or a backup. Your notes and favourites are kept.'), h('button', {class: recipes.size ? '' : 'main', onclick: pickFile}, 'Open recipe file'),
@@ -572,7 +601,7 @@ function openMenu() {
   const line = (to, name, n) => h('button', {class: 'menuitem', 'aria-current': to === hash ? 'page' : null, onclick: () => { if (to.startsWith('s-')) filter[to.slice(2)] = 'All'; go(to); }}, h('span', {}, name), n == null ? null : h('span', {class: 'sub'}, n || 'None yet'));
   drawer.replaceChildren(h('div', {class: 'drawerhead'}, h('h2', {}, 'What\u2019s Cooking'), h('button', {'aria-label': 'Close menu', onclick: () => history.back()}, '\u00d7')),
     line('recipes', 'Front screen'), WEB ? '' : line('add', 'Add a recipe'), h('h3', {}, 'Sections'), ...(recipes.size ? lists().map(x => line('s-' + x.id, x.name, x.list.length)) : []), line('rubs', 'Rubs for your container'),
-    ...(WEB ? [] : [h('h3', {}, 'The app'), line('sections', 'Add or change sections'), line('backup', 'Open a file or back up'), line('updates', 'Updates')]));
+    ...(WEB ? [] : [h('h3', {}, 'The app'), line('sections', 'Add or change sections'), line('backup', 'Open a file or back up'), line('updates', 'Updates', newer() ? 'New version' : null)]));
   try { history.pushState({menu: 1}, ''); } catch {}
   drawer.showModal(); drawer.scrollTop = 0;
 }
@@ -607,7 +636,12 @@ opened.then(async () => {
   // Keep "now" and "next" right while a planned recipe is on screen, unless someone is typing.
   setInterval(() => { const r = recipes.get(location.hash.slice(1)); if (r && my(r.id).plan && !document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); });
-  plug()?.ScreenOn?.build?.().then(x => { build = x.build; if (location.hash === '#updates') draw(); }).catch(() => {});
+  plug()?.Updater?.addListener('progress', ({percent}) => { upd.percent = percent; if ($('bar')) { $('bar').value = percent; $('percent').textContent = `Downloading\u2026 ${percent}%`; } });
+  plug()?.ScreenOn?.build?.().then(x => {
+    build = x.build; if (location.hash === '#updates') draw();
+    let last = 0; try { last = +localStorage.checked || 0; } catch {}
+    if (Date.now() - last > 12 * 60 * MIN) checkUpdate(true);      // at most twice a day, when the app opens
+  }).catch(() => {});
   try { drafts = JSON.parse(localStorage.drafts || '{}') || {}; } catch {}
   try { ml = localStorage.ml || ''; } catch {}
   if (!WEB) navigator.storage?.persist?.();

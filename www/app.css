@@ -72,3 +72,5 @@ ol li.eat{font-weight:600}ol li.eat::before{content:""}
 .secrow{padding:12px 0 4px}.secrow .row{gap:22px}
 .field{display:block;margin:14px 0 0}.field>span{display:block;font-weight:600;margin-bottom:4px}.field textarea{margin-bottom:6px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end}
+progress{width:100%;height:14px;accent-color:var(--red)}
+a.link{display:inline-block}
