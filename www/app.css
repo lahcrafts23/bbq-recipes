@@ -61,3 +61,5 @@ ol li.eat{font-weight:600}ol li.eat::before{content:""}
 .gap span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.gap input{text-align:center}
 .want{border-left:4px solid var(--mustard);padding-left:12px;overflow-wrap:anywhere}
 .todo{margin:0 0 14px;padding-left:22px}.todo li{margin-bottom:6px}
+.section{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:66px}.section b{font:700 26px/1.1 "Barlow Condensed",sans-serif}.section .sub{flex:none;font-size:18px}
+.secrow{padding:12px 0 4px}.secrow .row{gap:22px}

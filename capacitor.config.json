@@ -1,1 +1,1 @@
-{ "appId": "nz.bbqrecipes.app", "appName": "BBQ Recipes", "webDir": "www", "server": { "androidScheme": "https" } }
+{ "appId": "nz.bbqrecipes.app", "appName": "What's Cooking", "webDir": "www", "server": { "androidScheme": "https" } }

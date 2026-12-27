@@ -1,4 +1,4 @@
-# Builds the BBQ Recipes Android app and puts it on the "android-latest" release,
+# Builds the What's Cooking Android app and puts it on the "android-latest" release,
 # ready to download and install over the last one.
 name: Build Android app
 
@@ -60,8 +60,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk BBQ-Recipes.apk
-          NOTES="Build $BUILD_NUMBER, $(date -u +'%d %b %Y'). On your Android phone: download BBQ-Recipes.apk, open it and tap Install. Updates install over the top and keep your recipes."
-          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "BBQ Recipes Android app" --notes "$NOTES"
-          gh release upload android-latest BBQ-Recipes.apk --clobber
-          gh release edit android-latest --notes "$NOTES"
+          cp android/app/build/outputs/apk/release/app-release.apk Whats-Cooking.apk
+          NOTES="Build $BUILD_NUMBER, $(date -u +'%d %b %Y'). On your Android phone: download Whats-Cooking.apk, open it and tap Install. Updates install over the top and keep your recipes."
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "What's Cooking Android app" --notes "$NOTES"
+          gh release upload android-latest Whats-Cooking.apk --clobber
+          gh release edit android-latest --title "What's Cooking Android app" --notes "$NOTES"
+          # The app used to be called BBQ Recipes: drop the copy under the old name.
+          gh release delete-asset android-latest BBQ-Recipes.apk -y 2>/dev/null || true

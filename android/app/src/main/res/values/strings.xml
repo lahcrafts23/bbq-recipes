@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">BBQ Recipes</string>
-    <string name="title_activity_main">BBQ Recipes</string>
+    <string name="app_name">What\'s Cooking</string>
+    <string name="title_activity_main">What\'s Cooking</string>
     <string name="package_name">nz.bbqrecipes.app</string>
     <string name="custom_url_scheme">nz.bbqrecipes.app</string>
 </resources>

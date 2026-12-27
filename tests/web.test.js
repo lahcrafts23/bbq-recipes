@@ -6,9 +6,9 @@ const root = process.argv[2], srv = http.createServer((q, r) => { const f = path
   for (const blocked of [false, true]) {
     const p = await (await b.newContext({viewport: {width: 390, height: 844}, permissions: ['clipboard-write'], origin: 'http://localhost:8128'})).newPage(), errs = []; p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message));
     if (blocked) await p.addInitScript(() => { const no = {get() { throw new DOMException('no', 'SecurityError'); }}; Object.defineProperty(window, 'localStorage', no); indexedDB.open = () => { throw new DOMException('no', 'SecurityError'); }; });
-    await p.goto('http://localhost:8128/'); await p.waitForSelector('.item'); a.equal(await p.locator('.item').count(), total); a.equal(await p.locator('nav a').count(), 2);
+    await p.goto('http://localhost:8128/'); await p.waitForSelector('.item'); a.equal(await p.locator('text=Add or change sections').count(), 0); await p.click('text=All recipes'); await p.waitForSelector('h2 >> text=All recipes'); a.equal(await p.locator('.item').count(), total); await p.goBack(); await p.waitForSelector('.section'); a.equal(await p.locator('nav a').count(), 2);
     if (!blocked) await p.screenshot({path: path.join(__dirname, 'shots/7-web.png')});
-    await p.fill('#find', 'pastrami'); await p.locator('.item').first().click(); await p.click('text=Favourite'); await p.click('text=Plan my cook'); await p.waitForSelector('ol .time');
+    await p.fill('#find', 'pastrami'); await p.click('.item >> text=Pastrami'); await p.click('text=Favourite'); await p.click('text=Plan my cook'); await p.waitForSelector('ol .time');
     a.equal(await p.locator('text=Remind me').count() + await p.locator('text=Delete this').count(), 0); await p.click('text=Copy recipe'); await p.waitForSelector('text=Copied.');
     await p.fill('#want', 'less salt'); await p.click('text=Ask Claude'); await p.waitForSelector('text=Open Claude, paste it'); await p.fill('#reply', '{"bbq":1,"works":"yes","answer":"Fine.","changes":[{"do":"remove","n":2}],"minutes":null}'); await p.click('text=Use this'); await p.click('text=Save as my version'); await p.waitForSelector('h2 >> text=(my version)');
     await p.click('nav >> text=Rubs'); await p.locator('.item').first().click(); await p.fill('#ml', '250'); await p.waitForSelector('text=in total');

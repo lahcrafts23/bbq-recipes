@@ -8,7 +8,7 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [{...base, id: 'full',
   p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message)); await p.clock.install({time: new Date('2027-01-08T20:00:00Z')});   // Sat 9 am in NZ
   await p.addInitScript(() => { window.log = {on: [], off: []}; window.allow = 'granted'; window.Capacitor = {isNativePlatform: () => true, Plugins: {LocalNotifications: {checkPermissions: async () => ({display: allow}), requestPermissions: async () => ({display: allow}), createChannel: async () => {}, schedule: async o => log.on.push(o.notifications), cancel: async o => log.off.push(...o.notifications.map(n => n.id)), addListener: (n, f) => { window.tap = f; }}}}; });
   await p.goto('http://localhost:8125/'); await p.setInputFiles('#file', {name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file))});
-  await p.click('.item >> text=Brisket'); await p.click('text=Plan my cook'); await p.waitForSelector('#eat');
+  await p.click('.item >> text=All recipes'); await p.click('.item >> text=Brisket'); await p.click('text=Plan my cook'); await p.waitForSelector('#eat');
   a.equal(await p.inputValue('#eat'), '2027-01-09T18:00'); const t = async () => (await p.locator('ol .time').allInnerTexts()).map(x => x.replace(/[\u202f\u00a0]/g, ' '));
   a.deepEqual(await t(), ['9:20 am', '10:00 am', '2:00 pm', '4:00 pm', '6:00 pm']);     // 7 h 40 of cooking and 1 h spare
   await p.click('text=Remind me at each step'); await p.waitForSelector('text=Reminders are on'); let on = await p.evaluate(() => log.on.at(-1).map(n => [n.id, n.schedule.at.toISOString(), n.title])); a.equal(on.length, 5); a.equal(on[0][1], '2027-01-08T20:20:00.000Z');

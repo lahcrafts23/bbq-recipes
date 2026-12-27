@@ -123,6 +123,20 @@
     }
     return {ingredients: out, diff};
   }
-  const api = {readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  // Which section a recipe belongs in, from its name, type and method. Only a first guess: people can move it.
+  const SECTIONS = [['charcoal', 'Charcoal BBQ'], ['gas', 'Normal BBQ'], ['oven', 'Oven'], ['dinner', 'Everyday dinners'], ['slow', 'Slow cooker'], ['baking', 'Baking and sweets'], ['drinks', 'Drinks and preserves']];
+  function section(r) {
+    const name = r.name.toLowerCase(), t = (name + ' ' + (r.steps || []).join(' ').toLowerCase())
+      .replace(/smoked (paprika|salmon|fish|chicken|bacon|ham|salt|cheese|garlic)|smok(e|ing) (point|hot)|(until( it)?( is)?|just|starts?|begins?)( to)? smok(es?|ing)\b(?! (for|until|at|the|it)\b)/g, ' ')
+      .replace(/(bbq|barbecue) (sauce|rub|seasoning)|leftover \w+|bak(ing|ed) (powder|soda|tray|paper|sheet|dish|beans)/g, ' ').replace(/(under|oven) (the |a )?(hot )?grill/g, ' oven ');
+    if (/\b(wine|beer|cider|punch|cordial|lemonade|drinks?|smoothie|cocktail|liqueur|kombucha|jam|jelly|chutney|pickles?|pickled|relish|preserves?|marmalade)\b/.test(name) && r.type === 'Other') return 'drinks';
+    if (r.type === 'Bread and sweets') return 'baking';
+    if (/\b(slow cooker|crock ?pot|pressure cooker|instant pot)\b/.test(t)) return 'slow';
+    if (r.type === 'Rubs' || r.type === 'Sauces and marinades' || /\b(charcoal|coals|smok(er|e|ed|ing)|kamado|rotisserie|briquettes?|indirect|low and slow|(in|to) the cooker)\b/.test(t)) return 'charcoal';
+    if (/\b(oven|bak(e|ed|ing))\b/.test(t)) return 'oven';
+    if (/\b(barbecue|bbq|grill(ed|ing)?|hot ?plate)\b/.test(t)) return 'gas';
+    return 'dinner';
+  }
+  const api = {SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

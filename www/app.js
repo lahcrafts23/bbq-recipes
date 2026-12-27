@@ -7,7 +7,7 @@ const COOKERS = {photo: 'Recipe', kettle: 'Kettle', oven: 'Oven', gas: 'Gas'};
 const WEB = document.documentElement.dataset.edition === 'web';
 const $ = id => document.getElementById(id);
 const recipes = new Map(), mine = new Map();     // mine: marks and notes, kept apart so a new recipe file never wipes them
-let find = '', filter = 'All', lastHash = null, listScroll = 0, sizing = {}, cooker = {}, ml = '', askDelete = '', noteDraft = {}, askDraft = {}, pasteOpen = '', timer;
+let find = {}, filter = {}, lastHash = null, wasRecipe = false, askRemove = '', listScroll = 0, sizing = {}, cooker = {}, ml = '', askDelete = '', noteDraft = {}, askDraft = {}, pasteOpen = '', timer;
 
 /* ---------- small helpers ---------- */
 const h = (tag, props = {}, ...kids) => {
@@ -52,6 +52,25 @@ async function setMine(id, patch) {
   catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.'); return false; }
 }
 
+/* ---------- sections ---------- */
+const FIRST = Calc.SECTIONS.map(([id, name]) => ({id, name})), guesses = new WeakMap();
+let app = {id: '_app'};      // settings, kept beside the marks and notes
+const sections = () => app.sections || FIRST;
+const guess = r => { if (!guesses.has(r)) guesses.set(r, Calc.section(r)); return guesses.get(r); };
+const inOf = r => { const own = my(r.id).in; return (Array.isArray(own) ? own : [guess(r)]).filter(id => sections().some(s => s.id === id)); };
+const cleanSections = v => arr(v).filter(s => /^[\w-]{1,40}$/.test(s?.id) && str(s.name)).map(s => ({id: s.id, name: str(s.name).slice(0, 40)}));
+async function setSections(list, redraw = true) {
+  const was = app, next = app = {...app, sections: list};      // at once, so a tap straight after a rename builds on it
+  try { await save((_, s) => s.put(next)); if (redraw) draw(); return true; }
+  catch (e) { console.error(e); if (app === next) app = was; say('That did not save. Your phone may be out of storage.'); return false; }
+}
+// Every list that can be opened from the front screen: the sections, then everything else.
+function lists() {
+  const have = [...recipes.values()], none = have.filter(r => !inOf(r).length);
+  return [...sections().map(s => ({...s, list: have.filter(r => inOf(r).includes(s.id))})), ...(none.length ? [{id: 'none', name: 'Not in a section', list: none}] : []),
+    ...Object.entries(MARK_LISTS).map(([k, name]) => ({id: k, name, list: have.filter(r => hasMark(r.id, k)), mark: k})).filter(x => x.list.length), {id: 'all', name: 'All recipes', list: have}];
+}
+
 /* ---------- recipe files ---------- */
 // Minutes per step, kept only where there is exactly one for every step.
 function times(g, steps) {
@@ -78,11 +97,13 @@ async function openFile(file) {
   if (d?.format !== 'bbq-recipes') { say('That is not a recipe file. Look for bbq-recipes.json, usually in Downloads.', true); return; }
   if (d.version > 1) { say('That file is from a newer version of the app. Update the app first.', true); return; }
   const list = arr(d.recipes).map(clean).filter(Boolean), fresh = list.filter(r => !recipes.has(r.id)).length;
-  const marks = arr(d.mine).filter(m => str(m?.id) && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, plan: mine.get(m.id)?.plan || null, ask: mine.get(m.id)?.ask || null, changed: num(m.changed) || 1,
+  const marks = arr(d.mine).filter(m => str(m?.id) && m.id !== '_app' && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, plan: mine.get(m.id)?.plan || null, ask: mine.get(m.id)?.ask || null, changed: num(m.changed) || 1,
+    ...(Array.isArray(m.in) ? {in: m.in.filter(x => typeof x === 'string')} : {}),
     own: m.own && typeof m.own === 'object' ? Object.fromEntries(Object.keys(COOKERS).filter(k => arr(m.own[k]).length && m.own[k].every(x => Number.isFinite(x) && x >= 0)).map(k => [k, m.own[k]])) : {},
     notes: arr(m.notes).filter(n => str(n?.text)).map(n => ({at: num(n.at) || Date.now(), text: str(n.text)}))}));
   if (!list.length) { say('There are no recipes in that file.', true); return; }
-  try { await save((r, m) => { list.forEach(x => r.put(x)); marks.forEach(x => m.put(x)); }); }
+  const secs = cleanSections(d.sections), nextApp = secs.length ? {...app, sections: app.sections ? [...app.sections, ...secs.filter(s => !app.sections.some(x => x.id === s.id))] : secs} : app;
+  try { await save((r, m) => { list.forEach(x => r.put(x)); marks.forEach(x => m.put(x)); if (nextApp !== app) m.put(nextApp); }); app = nextApp; }
   catch (e) { console.error(e); say('Those recipes did not save. Your phone may be out of storage.', true); return; }
   list.forEach(r => recipes.set(r.id, r)); marks.forEach(m => mine.set(m.id, m));
   const upd = list.length - fresh;
@@ -100,8 +121,8 @@ async function shareText(title, text, dialogTitle = 'Send recipe') {
   } catch (e) { if (!cancelled(e)) { console.error(e); say('That could not be shared.'); } }
 }
 async function backup() {
-  const name = `bbq-recipes-backup-${new Date().toLocaleDateString('en-CA')}.json`;
-  const data = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), recipes: [...recipes.values()], mine: [...mine.values()].map(({plan, ask, ...m}) => m)});
+  const name = `whats-cooking-backup-${new Date().toLocaleDateString('en-CA')}.json`;
+  const data = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), ...(app.sections ? {sections: app.sections} : {}), recipes: [...recipes.values()], mine: [...mine.values()].map(({plan, ask, ...m}) => m)});
   try {
     if (plug()) {
       const {uri} = await plug().Filesystem.writeFile({path: name, data, directory: 'CACHE', encoding: 'utf8'});
@@ -215,7 +236,7 @@ const setPlan = (r, patch, other = {}) => planning = planning.then(async () => {
   try {
     let ok = (await N.checkPermissions()).display;
     if (ok !== 'granted') ok = (await N.requestPermissions()).display;
-    if (ok !== 'granted') { await setMine(r.id, {plan: {...plan, remind: false}}); say('Reminders are blocked. Allow notifications for BBQ Recipes in your phone settings, then try again.', true); return; }
+    if (ok !== 'granted') { await setMine(r.id, {plan: {...plan, remind: false}}); say('Reminders are blocked. Allow notifications for What\u2019s Cooking in your phone settings, then try again.', true); return; }
     await N.createChannel({id: 'steps', name: 'Cooking steps', importance: 5, vibration: true});
     if (list.length) await N.schedule({notifications: list});
     await setMine(r.id, {plan: {...plan, ids: list.map(n => n.id)}});
@@ -327,9 +348,9 @@ async function saveVersion(r) {
   const meat = ingredients.filter(i => i.main && i.grams), id = 'v' + Date.now().toString(36);
   const x = clean({...r, id, name, nameSuggested: false, from: root.id, about: [r.about, `${a.want}: ${d.answer}`].filter(Boolean).join('\n\n'), ingredients, steps, versions: {}, unanswered: [],
     meatGrams: r.meatGrams && meat.length === 1 ? meat[0].grams : r.meatGrams, prepMin: now.prepMin, cookMin: now.cookMin, cookTempC: now.cookTempC, coreTempC: now.coreTempC, gaps: {photo: now.minutes}});
-  const m = {...my(r.id), ask: null};
-  try { await save((s, t) => { s.put(x); t.put(m); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.'); return; }
-  recipes.set(id, x); mine.set(r.id, m); sizing[id] = {by: 'times', value: a.k};
+  const m = {...my(r.id), ask: null}, own = {id, notes: [], in: inOf(r), changed: Date.now()};
+  try { await save((s, t) => { s.put(x); t.put(m); t.put(own); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.'); return; }
+  recipes.set(id, x); mine.set(r.id, m); mine.set(id, own); sizing[id] = {by: 'times', value: a.k};
   location.hash = id; say('Saved as your own version. The original has not changed.');
 }
 function changeRow(d, k) {
@@ -373,19 +394,45 @@ function row(r) {
   const m = my(r.id), bits = [r.type, r.cookMin && mins(r.cookMin), ...Object.keys(MARKS).filter(k => m[k]).map(k => MARKS[k])].filter(Boolean);
   return h('li', {}, h('button', {class: 'item', onclick: () => { listScroll = scrollY; location.hash = r.id; }}, h('b', {}, r.name), h('span', {class: 'sub'}, bits.join(', '))));
 }
-function listItems() {
-  const words = find.toLowerCase().split(/\s+/).filter(Boolean), mk = Object.keys(MARK_LISTS).find(k => MARK_LISTS[k] === filter);
-  const hit = [...recipes.values()].filter(r => (filter === 'All' || (mk ? hasMark(r.id, mk) : r.type === filter))
-    && words.every(w => (r.name + ' ' + r.type + ' ' + r.ingredients.map(i => i.item).join(' ')).toLowerCase().includes(w))).sort((a, b) => a.name.localeCompare(b.name));
-  return hit.length ? h('ul', {class: 'list'}, hit.map(row)) : h('p', {}, words.length ? 'Nothing matches that.' : `Nothing here yet. Open a recipe and tap ${mk ? MARKS[mk] : 'a button'} to add it.`);
+function listItems(list, words, kind = 'All') {
+  const hit = list.filter(r => (kind === 'All' || r.type === kind) && words.every(w => (r.name + ' ' + r.type + ' ' + r.ingredients.map(i => i.item).join(' ')).toLowerCase().includes(w))).sort((a, b) => a.name.localeCompare(b.name));
+  return hit.length ? h('ul', {class: 'list'}, hit.map(row)) : h('p', {class: 'late'}, words.length ? 'Nothing matches that.' : WEB ? 'Nothing here yet.' : 'Nothing here yet. To put a recipe here, open it and tap Section near the bottom.');
 }
+const wordsIn = t => (t || '').toLowerCase().split(/\s+/).filter(Boolean);
+const finder = (key, hint, show) => h('input', {id: 'find', type: 'search', placeholder: hint, 'aria-label': hint, value: find[key] || '', autocomplete: 'off', oninput: e => { find[key] = e.target.value; show(); }});
 function viewRecipes() {
-  if (!recipes.size) return [h('h2', {}, 'Bring in your recipes'), h('p', {}, 'In the BBQ recipe sorter, open Save and tap Save recipe file. Then open that file here. It is called bbq-recipes.json and is usually in Downloads.'), h('button', {class: 'main', onclick: pickFile}, 'Open recipe file')];
-  const have = [...recipes.values()], kinds = ['All', ...Object.entries(MARK_LISTS).filter(([k]) => have.some(r => hasMark(r.id, k))).map(x => x[1]), ...TYPES.filter(t => have.some(r => r.type === t))];
-  if (!kinds.includes(filter)) filter = 'All';
-  const list = h('div', {}, listItems());
-  return [h('input', {id: 'find', type: 'search', placeholder: 'Find a recipe or ingredient', 'aria-label': 'Find a recipe or ingredient', value: find, autocomplete: 'off', oninput: e => { find = e.target.value; list.replaceChildren(listItems()); }}),
-    h('div', {class: 'chips', style: 'margin-top:10px', role: 'group', 'aria-label': 'Show'}, kinds.map(k => h('button', {'aria-pressed': String(k === filter), onclick: () => { filter = k; draw(true); }}, k))), list];
+  if (!recipes.size) return [h('h2', {}, 'Bring in your recipes'), h('p', {}, 'In the recipe sorter, open Save and tap Save recipe file. Then open that file here. It is called bbq-recipes.json and is usually in Downloads.'), h('button', {class: 'main', onclick: pickFile}, 'Open recipe file')];
+  const body = h('div'), open = x => h('li', {}, h('button', {class: 'item section', onclick: () => { filter[x.id] = 'All'; find[x.id] = ''; location.hash = 's-' + x.id; }}, h('b', {}, x.name), h('span', {class: 'sub'}, x.list.length || 'None yet')));
+  const show = () => { const words = wordsIn(find.home); body.replaceChildren(...(words.length ? [listItems([...recipes.values()], words)] : [h('ul', {class: 'list'}, lists().map(open)), WEB ? '' : h('p', {class: 'late'}, h('button', {class: 'link', onclick: () => { location.hash = 'sections'; }}, 'Add or change sections'))])); };
+  show();
+  return [finder('home', 'Find a recipe or ingredient', show), body];
+}
+function viewSection(x) {
+  const kinds = ['All', ...TYPES.filter(t => x.list.some(r => r.type === t))], body = h('div');
+  if (!kinds.includes(filter[x.id])) filter[x.id] = 'All';
+  const show = () => body.replaceChildren(listItems(x.list, wordsIn(find[x.id]), filter[x.id]));
+  show();
+  return [h('h2', {}, x.name), x.list.length > 8 ? finder(x.id, `Find in ${x.name}`, show) : null,
+    kinds.length > 2 ? h('div', {class: 'chips', style: 'margin-top:10px', role: 'group', 'aria-label': 'Show'}, kinds.map(k => h('button', {'aria-pressed': String(k === filter[x.id]), onclick: () => { filter[x.id] = k; draw(true); }}, k))) : null, body];
+}
+function viewSections() {
+  const list = sections(), size = id => [...recipes.values()].filter(r => inOf(r).includes(id)).length;
+  const box = h('input', {id: 'newsec', maxlength: 40, placeholder: 'Such as Camping or Kids', 'aria-label': 'New section name', autocomplete: 'off'});
+  const add = async () => {
+    const name = box.value.trim(); if (!name) { box.focus(); return; }
+    if (sections().some(s => s.name.toLowerCase() === name.toLowerCase())) { say('You already have a section called that.'); return; }
+    if (await setSections([...sections(), {id: 'c' + Date.now().toString(36), name}])) say(`Added ${name}. To put a recipe in it, open the recipe and tap Section near the bottom.`);
+  };
+  return [h('h2', {}, 'Your sections'), h('p', {}, 'Tap a name to change it.'),
+    h('ul', {class: 'list', id: 'secs'}, list.map((s, n) => h('li', {class: 'secrow'},
+      h('input', {'aria-label': 'Section name', maxlength: 40, value: s.name, autocomplete: 'off', onchange: e => {      // no redraw here: it would swallow the next tap
+        const name = e.target.value.trim(); if (!name) { e.target.value = sections().find(x => x.id === s.id)?.name || ''; return; }
+        setSections(sections().map(x => x.id === s.id ? {...x, name} : x), false); }}),
+      askRemove === s.id ? h('div', {class: 'panel'}, h('p', {}, size(s.id) ? `Remove this section? Its ${count(size(s.id), 'recipe')} will be kept.` : 'Remove this section?'), h('div', {class: 'row'},
+        h('button', {class: 'main', onclick: () => { askRemove = ''; setSections(sections().filter(x => x.id !== s.id)); }}, 'Remove section'), h('button', {onclick: () => { askRemove = ''; draw(); }}, 'Keep it')))
+        : h('div', {class: 'row'}, n ? h('button', {class: 'link', onclick: () => { const l = [...sections()], i = l.findIndex(x => x.id === s.id); [l[i - 1], l[i]] = [l[i], l[i - 1]]; setSections(l); }}, 'Move up') : null,
+          h('button', {class: 'link', onclick: () => { askRemove = s.id; draw(); }}, 'Remove'))))),
+    h('h3', {}, 'Add a section'), box, h('p', {class: 'late'}, h('button', {class: 'main', onclick: add}, 'Add section'))];
 }
 function viewRubs() {
   const rubs = [...recipes.values()].filter(r => Calc.rubParts(r)).sort((a, b) => a.name.localeCompare(b.name));
@@ -429,6 +476,8 @@ function viewRecipe(r) {
     r.swaps.length ? h('details', {}, h('summary', {}, 'Ingredient swaps'), h('div', {}, r.swaps.map(s => h('p', {}, h('strong', {}, `${s.from}: `), `use ${s.to}. ${s.how}`)))) : null,
     r.ingredients.some(i => i.original) ? h('details', {}, h('summary', {}, 'Ingredients as written in the photo'), h('div', {}, r.ingredients.filter(i => i.original).map(i => h('p', {}, i.original)))) : null,
     r.ingredients.length ? changePanel(r) : null,
+    WEB ? null : h('details', {id: 'where'}, h('summary', {}, 'Section: ' + (sections().filter(s => inOf(r).includes(s.id)).map(s => s.name).join(', ') || 'none yet')), h('div', {}, h('p', {}, 'Tap to move it. It can be in more than one.'),
+      h('div', {class: 'row'}, sections().map(s => { const now = inOf(r), on = now.includes(s.id); return h('button', {'aria-pressed': String(on), onclick: () => setMine(r.id, {in: on ? now.filter(x => x !== s.id) : [...now, s.id]})}, s.name); })))),
     h('h3', {}, 'My notes'), arr(m.notes).map(n => h('div', {class: 'note'}, h('div', {class: 'sub'}, day(n.at)), n.text, h('div', {}, h('button', {class: 'link', onclick: async () => {
       if (await setMine(r.id, {notes: my(r.id).notes.filter(x => x !== n)}) && !noteDraft[r.id]) { noteDraft[r.id] = n.text; draw(true); say('Note removed. Its text is in the box if you want it back.'); } }}, 'Remove')))),
     note, h('button', {class: 'main', onclick: async () => {
@@ -448,17 +497,17 @@ async function remove(id) {
 const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], ...(WEB ? {} : {backup: ['Back up', viewBackup]})};
 let from = 'recipes';
 function draw() {
-  const hash = location.hash.slice(1), r = recipes.get(hash), tab = r ? from : VIEWS[hash] ? hash : 'recipes', moved = hash !== lastHash;
+  const hash = location.hash.slice(1), r = recipes.get(hash), sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = r ? from : VIEWS[hash] ? hash : 'recipes', moved = hash !== lastHash;
   if (!r) from = tab;
   const open = moved ? [] : [...document.querySelectorAll('#view details')].map(d => d.open), focus = !moved && document.activeElement?.id, chips = document.querySelector('.chips')?.scrollLeft;
   $('tabs').replaceChildren(...Object.entries(VIEWS).map(([k, [t]]) => h('a', {href: '#' + k, 'aria-current': k === tab ? 'page' : null}, t)));
-  $('view').replaceChildren(...[r ? viewRecipe(r) : VIEWS[tab][1]()].flat(9).filter(Boolean));
+  $('view').replaceChildren(...[r ? viewRecipe(r) : sec ? viewSection(sec) : hash === 'sections' && !WEB ? viewSections() : VIEWS[tab][1]()].flat(9).filter(Boolean));
   if (r?.ingredients.length) amounts(r);
   document.querySelectorAll('#view details').forEach((d, i) => { if (open[i]) d.open = true; });
   if (chips && document.querySelector('.chips')) document.querySelector('.chips').scrollLeft = chips;
   if (['note', 'want'].includes(focus)) $(focus)?.focus();
-  if (moved) { scrollTo(0, !r && lastHash && !VIEWS[lastHash] ? listScroll : 0); askDelete = ''; }
-  lastHash = hash;
+  if (moved) { scrollTo(0, !r && wasRecipe ? listScroll : 0); askDelete = askRemove = ''; }
+  lastHash = hash; wasRecipe = !!r;
   plug()?.ScreenOn?.set({on: !!r}).catch(() => {});      // the Android side keeps the screen lit while a recipe is open
 }
 addEventListener('hashchange', draw);
@@ -467,7 +516,7 @@ $('file').addEventListener('change', e => { if (e.target.files[0]) openFile(e.ta
 opened.then(async () => {
   if (WEB) for (const r of arr((await (await fetch('recipes.json')).json())).map(clean).filter(Boolean)) recipes.set(r.id, r);
   for (const r of await all('recipes')) recipes.set(r.id, r);
-  for (const m of await all('mine')) mine.set(m.id, m);
+  for (const m of await all('mine')) if (m.id === '_app') app = m; else mine.set(m.id, m);
   plug()?.LocalNotifications?.addListener('localNotificationActionPerformed', e => { const id = e.notification?.extra?.recipe; if (recipes.has(id)) location.hash = id; });
   // Keep "now" and "next" right while a planned recipe is on screen, unless someone is typing.
   setInterval(() => { const r = recipes.get(location.hash.slice(1)); if (r && my(r.id).plan && !document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); }, 30000);

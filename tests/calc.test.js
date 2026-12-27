@@ -24,4 +24,7 @@ const got = c.readAnswer(reply), res = c.change(ing, got, 2);        // asked at
 a.deepEqual(res.ingredients.map(i => [i.item, i.amount, i.group]), [['honey', 100, 'Sauce'], ['water', 150, 'Sauce'], ['vinegar', 10, 'Sauce']]);
 a.equal(res.ingredients[1].grams, 150); a.deepEqual(res.diff.map(d => d.kind), ['change', 'add', 'remove']); a.equal(c.amount(res.diff[0].by, 2), '200 ml'); a.equal(ing[1].amount, 50);
 a.ok(c.readAnswer(reply.replace(/```(json)?/g, ''))); a.equal(c.readAnswer('Yes it works'), null); a.equal(c.readAnswer('{"bbq":1,"works":"may'), null);
+const sec = (name, steps, type = 'Beef') => c.section({name, type, steps: [steps]});
+a.equal(sec('Stew', 'Heat the pan until smoking. Add smoked paprika and BBQ sauce.'), 'dinner'); a.equal(sec('Roast', 'Put it under the grill, or bake it.'), 'oven'); a.equal(sec('Steak', 'Cook it on the barbecue.'), 'gas');
+a.equal(sec('Ribs', 'Set up for indirect heat with smoking wood.'), 'charcoal'); a.equal(sec('Curry', 'Tip it into the slow cooker.'), 'slow'); a.equal(sec('Ginger beer', 'Bottle it.', 'Other'), 'drinks'); a.equal(sec('Beer can chicken', 'Light the coals.', 'Chicken'), 'charcoal');
 console.log('calc ok');
