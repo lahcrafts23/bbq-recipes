@@ -59,3 +59,5 @@ ol li .link{display:block;font-size:17px;min-height:44px}ol li .sub .link{displa
 ol li.eat{font-weight:600}ol li.eat::before{content:""}
 .gap{display:grid;grid-template-columns:1fr 92px;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:17px;line-height:1.35}
 .gap span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.gap input{text-align:center}
+.want{border-left:4px solid var(--mustard);padding-left:12px;overflow-wrap:anywhere}
+.todo{margin:0 0 14px;padding-left:22px}.todo li{margin-bottom:6px}

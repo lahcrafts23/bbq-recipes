@@ -18,4 +18,10 @@ const H = 3600000, eat = 100 * H; let s = c.schedule([30, 90, 60], eat, 0);
 a.deepEqual(s.starts, [eat - 3 * H, eat - 2.5 * H, eat - H]); a.equal(s.ready, eat);
 s = c.schedule([30, 90, 60], eat, 60); a.equal(s.starts[0], eat - 4 * H); a.equal(s.ready, eat - H);
 s = c.schedule([30, 90, 60], eat, 60, {step: 1, at: eat - 2 * H}); a.equal(s.starts[1], eat - 2 * H); a.equal(s.starts[2], eat - .5 * H); a.equal(s.ready, eat + .5 * H);
+const ing = [{item: 'honey', amount: 100, unit: 'g', grams: 100, group: 'Sauce'}, {item: 'water', amount: 50, unit: 'ml', grams: 50, group: 'Sauce'}, {item: 'salt', amount: 1, unit: 'tsp', grams: 6, group: 'Rub'}];
+const reply = 'Yes.\n```json\n{"bbq":1,"works":"yes","answer":"ok","changes":[{"do":"change","n":2,"item":"water","amount":300,"unit":"ml"},{"do":"add","item":"vinegar","amount":20,"unit":"ml","grams":20,"group":"sauce"},{"do":"remove","n":3},{"do":"change","n":9,"amount":5}]}\n```';
+const got = c.readAnswer(reply), res = c.change(ing, got, 2);        // asked at double size
+a.deepEqual(res.ingredients.map(i => [i.item, i.amount, i.group]), [['honey', 100, 'Sauce'], ['water', 150, 'Sauce'], ['vinegar', 10, 'Sauce']]);
+a.equal(res.ingredients[1].grams, 150); a.deepEqual(res.diff.map(d => d.kind), ['change', 'add', 'remove']); a.equal(c.amount(res.diff[0].by, 2), '200 ml'); a.equal(ing[1].amount, 50);
+a.ok(c.readAnswer(reply.replace(/```(json)?/g, ''))); a.equal(c.readAnswer('Yes it works'), null); a.equal(c.readAnswer('{"bbq":1,"works":"may'), null);
 console.log('calc ok');

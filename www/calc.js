@@ -83,6 +83,46 @@
     const first = began ? began.at - before[began.step] * 60000 : eat - (spare + total) * 60000;
     return {starts: before.map(b => first + b * 60000), ready: first + total * 60000, total};
   }
-  const api = {schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  // Claude's answer about a change, out of whatever was copied: the whole reply or just the block at the end.
+  function readAnswer(text) {
+    const t = String(text || ''), tries = [...t.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map(m => m[1]).reverse();
+    const at = t.search(/\{\s*["“]bbq["”]/); if (at >= 0) tries.push(t.slice(at, t.lastIndexOf('}') + 1));
+    for (const s of tries) for (const v of [s, s.replace(/[“”]/g, '"')]) {
+      try { const d = JSON.parse(v); if (d && d.bbq === 1 && ['yes', 'partly', 'no'].includes(d.works)) return d; } catch {}
+    }
+    return null;
+  }
+  const pos = v => typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+  const words = v => typeof v === 'string' ? v.trim() : '';
+  // Works a change into a copy of the ingredients. The answer's amounts are for the size asked about (k times the
+  // recipe), so they are divided back. Also lists what is different, with the before and after.
+  function change(ingredients, answer, k) {
+    const list = ingredients.map(i => ({...i})), diff = [], gone = new Set(), added = [];
+    for (const c of Array.isArray(answer.changes) ? answer.changes : []) {
+      if (!c || typeof c !== 'object') continue;
+      const old = Number.isInteger(c.n) ? ingredients[c.n - 1] : null, why = words(c.why), item = words(c.item);
+      if (c.do === 'remove' && old) { gone.add(c.n - 1); diff.push({kind: 'remove', item: old.item, before: old, why}); continue; }
+      if (c.do === 'add' && item) {
+        const i = {item, amount: pos(c.amount) && c.amount / k, unit: words(c.unit), original: '', grams: pos(c.grams) && c.grams / k, gPerMl: pos(c.gPerMl), group: words(c.group), main: false};
+        added.push(i); diff.push({kind: 'add', item, after: i, why}); continue;
+      }
+      if (c.do !== 'change' || !old) continue;
+      const amt = pos(c.amount), unit = amt ? words(c.unit) : old.unit, swap = item && item !== old.item;
+      const same = unitOf(unit) === unitOf(old.unit), amount = amt ? amt / k : old.amount;
+      const grams = pos(c.grams) ? c.grams / k : !swap && same && old.grams && old.amount && amount ? old.grams * amount / old.amount : null;
+      const i = {...old, item: item || old.item, amount, unit, grams, gPerMl: pos(c.gPerMl) || (swap ? null : old.gPerMl), original: ''};
+      const by = !swap && same && old.amount && amount ? amount - old.amount : 0;
+      list[c.n - 1] = i;
+      diff.push({kind: 'change', item: i.item, was: swap ? old.item : '', before: old, after: i, why,
+        by: Math.abs(by) > 1e-6 ? {more: by > 0, amount: Math.abs(by), unit, grams: grams && old.grams ? Math.abs(grams - old.grams) : null} : null});
+    }
+    const out = list.filter((_, n) => !gone.has(n));
+    for (const i of added) {       // next to the others in its group, so the list does not repeat a heading
+      const last = out.findLastIndex(x => (x.group || '').toLowerCase() === i.group.toLowerCase());
+      if (last >= 0) { i.group = out[last].group; out.splice(last + 1, 0, i); } else out.push(i);
+    }
+    return {ingredients: out, diff};
+  }
+  const api = {readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

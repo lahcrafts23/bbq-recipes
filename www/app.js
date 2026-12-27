@@ -5,7 +5,7 @@ const MARKS = {fav: 'Favourite', cooked: 'Cooked', want: 'Want to try'}, MARK_LI
 const COOKERS = {photo: 'Recipe', kettle: 'Kettle', oven: 'Oven', gas: 'Gas'};
 const $ = id => document.getElementById(id);
 const recipes = new Map(), mine = new Map();     // mine: marks and notes, kept apart so a new recipe file never wipes them
-let find = '', filter = 'All', lastHash = null, listScroll = 0, sizing = {}, cooker = {}, ml = '', askDelete = '', noteDraft = {}, timer;
+let find = '', filter = 'All', lastHash = null, listScroll = 0, sizing = {}, cooker = {}, ml = '', askDelete = '', noteDraft = {}, askDraft = {}, pasteOpen = '', timer;
 
 /* ---------- small helpers ---------- */
 const h = (tag, props = {}, ...kids) => {
@@ -64,6 +64,7 @@ function clean(r) {
     versions: {kettle: ver(r.versions?.kettle), oven: ver(r.versions?.oven), gas: ver(r.versions?.gas)},
     swaps: arr(r.swaps).filter(s => str(s?.from) && str(s?.to)).map(s => ({from: str(s.from), to: str(s.to), how: str(s.how)})),
     gaps: times(r.gaps, {photo: r.steps, kettle: r.versions?.kettle?.steps, oven: r.versions?.oven?.steps, gas: r.versions?.gas?.steps}),
+    from: /^[\w-]{1,80}$/.test(r.from) ? r.from : '', about: str(r.about),
     unanswered: arr(r.unanswered).map(str).filter(Boolean), warning: str(r.warning)};
 }
 async function openFile(file) {
@@ -72,7 +73,7 @@ async function openFile(file) {
   if (d?.format !== 'bbq-recipes') { say('That is not a recipe file. Look for bbq-recipes.json, usually in Downloads.', true); return; }
   if (d.version > 1) { say('That file is from a newer version of the app. Update the app first.', true); return; }
   const list = arr(d.recipes).map(clean).filter(Boolean), fresh = list.filter(r => !recipes.has(r.id)).length;
-  const marks = arr(d.mine).filter(m => str(m?.id) && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, plan: mine.get(m.id)?.plan || null, changed: num(m.changed) || 1,
+  const marks = arr(d.mine).filter(m => str(m?.id) && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, plan: mine.get(m.id)?.plan || null, ask: mine.get(m.id)?.ask || null, changed: num(m.changed) || 1,
     own: m.own && typeof m.own === 'object' ? Object.fromEntries(Object.keys(COOKERS).filter(k => arr(m.own[k]).length && m.own[k].every(x => Number.isFinite(x) && x >= 0)).map(k => [k, m.own[k]])) : {},
     notes: arr(m.notes).filter(n => str(n?.text)).map(n => ({at: num(n.at) || Date.now(), text: str(n.text)}))}));
   if (!list.length) { say('There are no recipes in that file.', true); return; }
@@ -86,16 +87,16 @@ async function openFile(file) {
 const pickFile = () => { $('file').value = ''; $('file').click(); };
 const plug = () => window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
 const cancelled = e => /cancel|abort/i.test((e?.message || '') + (e?.name || ''));
-async function shareText(title, text) {
+async function shareText(title, text, dialogTitle = 'Send recipe') {
   try {
-    if (plug()) await plug().Share.share({title, text, dialogTitle: 'Send recipe'});
+    if (plug()) await plug().Share.share({title, text, dialogTitle});
     else if (navigator.share) await navigator.share({title, text});
-    else { await navigator.clipboard.writeText(text); say('Recipe copied.'); }
+    else { await navigator.clipboard.writeText(text); say('Copied.'); }
   } catch (e) { if (!cancelled(e)) { console.error(e); say('That could not be shared.'); } }
 }
 async function backup() {
   const name = `bbq-recipes-backup-${new Date().toLocaleDateString('en-CA')}.json`;
-  const data = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), recipes: [...recipes.values()], mine: [...mine.values()].map(({plan, ...m}) => m)});
+  const data = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), recipes: [...recipes.values()], mine: [...mine.values()].map(({plan, ask, ...m}) => m)});
   try {
     if (plug()) {
       const {uri} = await plug().Filesystem.writeFile({path: name, data, directory: 'CACHE', encoding: 'utf8'});
@@ -258,6 +259,88 @@ function stepList(r, c) {
     h('li', {class: 'eat'}, h('div', {}, h('div', {class: 'time'}, when(p.began ? p.ready : p.eat, now)), 'Time to eat')));
 }
 
+/* ---------- changing a recipe, with Claude's help ---------- */
+// The app has no Claude of its own (that would cost money), so the question goes out to the Claude app and the answer is pasted back.
+const sizeText = (r, k) => [r.serves && 'about ' + Calc.fraction(r.serves * k) + ' people', r.meatGrams && Calc.grams(r.meatGrams * k) + ' of meat'].filter(Boolean).join(', ') || (Math.abs(k - 1) > .005 ? +k.toFixed(2) + ' times the recipe' : 'one batch');
+function question(r, want, k, c) {
+  const v = r.versions[c], st = stepsOf(r, c), n = x => +(x * k).toFixed(x * k < 10 ? 2 : 0);
+  return `I want to change this recipe. What I want: "${want}"
+
+Tell me if it will work, exactly how much of each ingredient to add, take out or swap, and anything else that matters: how it changes the taste, thickness, salt, cooking time or heat, how long it keeps, and food safety. Be honest if it is a bad idea, and suggest what would work better. Change as little as you need to. I cook in New Zealand: use grams, ml, °C, 15 ml tablespoons and 250 ml cups.
+
+${r.name} (${r.type}), for ${sizeText(r, k)}
+${v ? `Cooked on: ${c === 'gas' ? 'gas BBQ with a lid' : c === 'kettle' ? 'charcoal kettle' : 'oven'}. ${v.setup}\n` : ''}${r.coreTempC ? `Meat cooked to ${r.coreTempC} °C in the middle\n` : ''}
+Ingredients, at the size I am making:
+${r.ingredients.map((i, x) => `${x + 1}. ${i.group ? `[${i.group}] ` : ''}${i.amount ? n(i.amount) + ' ' + i.unit + ' ' : ''}${i.item}${i.grams && !/^k?g$/i.test(i.unit) ? ` (${n(i.grams)} g)` : ''}`).join('\n')}
+
+Method (its amounts are for ${sizeText(r, 1)}):
+${st.map((s, x) => `${x + 1}. ${s}`).join('\n')}
+
+Start with a short, plain answer. Then finish with one JSON code block in exactly this shape, which my recipe app reads:
+{"bbq":1,"works":"yes, partly or no","answer":"your verdict in 1 to 3 plain sentences","changes":[{"do":"change, add or remove","n":3,"item":"name","amount":150,"unit":"g, kg, ml, l, tsp, tbsp, cup or a word like cloves","grams":150,"gPerMl":1,"group":"the heading it sits under, or empty","why":"a few words"}],"tips":["anything else worth knowing"],"steps":null,"minutes":null}
+- "n" is the ingredient's number above; leave it out for "add". "amount" is the new total at the size I am making, not the difference, as a plain number.
+- "steps": null if the method stays the same. If not, the whole new method as a list of sentences, with ingredient amounts for the size above left out.
+- "minutes": only with new steps, one whole number per step: the time from starting it to starting the next one, and for the last step until eating.
+- If it will not work, use "no", put the reason in "answer", and leave "changes" empty or fill it with what you suggest instead.`;
+}
+async function ask(r, want) {
+  const k = scaleOf(r).k, c = chosen(r), text = question(r, want, k, c);
+  if (!await setMine(r.id, {ask: {want, k, cooker: c, answer: null}})) return;
+  delete askDraft[r.id];
+  try { if (plug()) await plug().Clipboard.write({string: text}); } catch (e) { console.error(e); }
+  await shareText('Change a recipe', text, 'Choose Claude');
+}
+async function takeAnswer(r, text) {
+  const a = my(r.id).ask, d = Calc.readAnswer(text);
+  if (!d) { say(text ? 'That does not look like the whole answer. In Claude, wait for it to finish, tap Copy under the reply, then try again.' : 'Nothing has been copied yet. In Claude, tap Copy under the reply first.', true); pasteOpen = r.id; draw(); return; }
+  say(''); pasteOpen = '';
+  await setMine(r.id, {ask: {...a, answer: {works: d.works, bbq: 1, answer: str(d.answer), changes: arr(d.changes), tips: arr(d.tips).map(str).filter(Boolean), steps: arr(d.steps).map(str).filter(Boolean), minutes: arr(d.minutes)}}});
+}
+async function saveVersion(r) {
+  const a = my(r.id).ask, d = a.answer, c = a.cooker === 'photo' || r.versions[a.cooker] ? a.cooker : 'photo', v = r.versions[c];
+  const {ingredients} = Calc.change(r.ingredients, d, a.k), steps = d.steps.length ? d.steps : [...stepsOf(r, c)];
+  if (v?.setup && steps.length) steps[0] = `${v.setup} ${steps[0]}`;
+  const root = r.from && recipes.has(r.from) ? recipes.get(r.from) : r, base = root.name + ' (my version', names = new Set([...recipes.values()].map(x => x.name));
+  let name = base + ')'; for (let n = 2; names.has(name); n++) name = `${base} ${n})`;
+  const meat = ingredients.filter(i => i.main && i.grams), id = 'v' + Date.now().toString(36);
+  const x = clean({...r, id, name, nameSuggested: false, from: root.id, about: [r.about, `${a.want}: ${d.answer}`].filter(Boolean).join('\n\n'), ingredients, steps, versions: {}, unanswered: [],
+    meatGrams: r.meatGrams && meat.length === 1 ? meat[0].grams : r.meatGrams, cookMin: v?.minutes || r.cookMin, cookTempC: v?.tempC || r.cookTempC,
+    gaps: {photo: d.steps.length ? d.minutes : r.gaps?.[c]}});
+  const m = {...my(r.id), ask: null};
+  try { await save((s, t) => { s.put(x); t.put(m); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.'); return; }
+  recipes.set(id, x); mine.set(r.id, m); sizing[id] = {by: 'times', value: a.k};
+  location.hash = id; say('Saved as your own version. The original has not changed.');
+}
+function changeRow(d, k) {
+  const am = i => Calc.amount(i, k), b = d.before && am(d.before), a = d.after && am(d.after);
+  const head = d.kind === 'add' ? `Add ${a}`.trim() : d.kind === 'remove' ? `Take out${b ? ' all ' + b : ''}` : d.was ? `Use ${a} instead of ${b}`.trim()
+    : d.by ? `${d.by.more ? 'Add' : 'Take out'} ${am(d.by)}${d.by.more ? ' more' : ''}` : 'Changed';
+  return h('li', {}, h('b', {}, head), d.was ? `${d.item}, in place of ${d.was}` : d.item, d.by ? h('div', {class: 'sub'}, `${b} becomes ${a}`) : null, d.why ? h('div', {class: 'sub'}, d.why) : null);
+}
+function changePanel(r) {
+  const a = my(r.id).ask, stop = t => h('button', {class: 'link', onclick: () => { askDraft[r.id] = a.want; pasteOpen = ''; setMine(r.id, {ask: null}); }}, t);
+  if (!a) {
+    const box = h('textarea', {id: 'want', placeholder: 'Such as: make the sauce runnier, or swap honey for maple syrup', 'aria-label': 'What do you want to change?', value: askDraft[r.id] || '', oninput: e => { askDraft[r.id] = e.target.value; }});
+    return h('section', {class: 'panel'}, h('h3', {}, 'Want to change it?'), h('p', {}, 'Claude will tell you if it works and how much to add or take out. This needs internet and the Claude app.'), box,
+      h('button', {class: 'main', onclick: () => { const t = box.value.trim(); if (t) ask(r, t); else box.focus(); }}, 'Ask Claude'));
+  }
+  const want = h('p', {class: 'want'}, a.want);
+  if (!a.answer) {
+    const box = h('textarea', {id: 'reply', placeholder: 'Press and hold here, then tap Paste', 'aria-label': 'Claude\u2019s answer'});
+    return h('section', {class: 'panel'}, h('h3', {}, 'Ask Claude'), want,
+      h('ul', {class: 'todo'}, h('li', {}, 'Choose Claude and send the message. If Claude was not in the list, open it yourself and paste: the question is already copied.'), h('li', {}, 'When it has finished, tap Copy under its reply.'), h('li', {}, 'Come back here and tap the button below.')),
+      h('button', {class: 'main', onclick: async () => { let t = ''; try { t = plug() ? (await plug().Clipboard.read()).value : await navigator.clipboard.readText(); } catch (e) { console.error(e); } takeAnswer(r, t); }}, 'Paste Claude\u2019s answer'),
+      pasteOpen === r.id ? h('div', {style: 'margin-top:12px'}, box, h('button', {onclick: () => takeAnswer(r, box.value)}, 'Use this')) : null,
+      h('div', {class: 'row'}, h('button', {class: 'link', onclick: () => shareText('Change a recipe', question(r, a.want, a.k, a.cooker), 'Choose Claude')}, 'Send it again'), stop('Cancel')));
+  }
+  const d = a.answer, {diff} = Calc.change(r.ingredients, d, a.k);
+  return h('section', {class: 'panel'}, h('h3', {}, {yes: 'Yes, that works', partly: 'It partly works', no: 'That will not work well'}[d.works]), want, d.answer ? h('p', {}, d.answer) : null,
+    diff.length ? [h('p', {class: 'sub'}, `${d.works === 'no' ? 'What Claude suggests instead, for' : 'For'} ${sizeText(r, a.k)}`), h('ul', {class: 'ing', id: 'diff'}, diff.map(x => changeRow(x, a.k)))] : null,
+    d.steps.length ? h('p', {style: 'margin-top:12px'}, 'The method changes too. You will see the new steps once you save it.') : null,
+    d.tips.length ? [h('p', {style: 'margin:14px 0 4px'}, h('strong', {}, 'Good to know')), h('ul', {class: 'todo'}, d.tips.map(t => h('li', {}, t)))] : null,
+    h('div', {class: 'row', style: 'margin-top:14px'}, diff.length || d.steps.length ? h('button', {class: 'main', onclick: () => saveVersion(r)}, 'Save as my version') : null, stop('Ask something else')));
+}
+
 /* ---------- screens ---------- */
 const hasMark = (id, k) => !!my(id)[k];
 function row(r) {
@@ -306,6 +389,7 @@ function viewRecipe(r) {
   const steps = v ? v.steps : r.steps;
   const note = h('textarea', {id: 'note', placeholder: 'What worked? What would you change next time?', 'aria-label': 'New note', value: noteDraft[r.id] || '', oninput: e => { noteDraft[r.id] = e.target.value; }});
   return [h('h2', {}, r.name),
+    r.about ? h('div', {class: 'note'}, h('strong', {}, 'What you changed'), '\n' + r.about, recipes.has(r.from) ? h('div', {}, h('button', {class: 'link', onclick: () => { location.hash = r.from; }}, 'See the original')) : null) : null,
     h('div', {class: 'even'}, Object.entries(MARKS).map(([k, t]) => h('button', {'aria-pressed': String(!!m[k]), onclick: () => setMine(r.id, {[k]: !m[k], ...(k === 'cooked' && !m.cooked ? {want: false} : {})})}, t))),
     ways.length > 1 ? [h('h3', {}, 'Cooking it on'), h('div', {class: 'even', role: 'group', 'aria-label': 'Cooker'}, ways.map(k => h('button', {'aria-pressed': String(k === c), onclick: () => { cooker[r.id] = k; if (m.plan) setPlan(r, {cooker: k, began: null}); else draw(true); }}, COOKERS[k])))] : null,
     facts.length ? h('dl', {}, facts.map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b)))) : null,
@@ -318,6 +402,7 @@ function viewRecipe(r) {
       h('p', {class: 'note stepnote', hidden: true}, 'Any amounts in these steps are for the original size. Use the ingredient list for your size.'), stepList(r, c)] : null,
     r.swaps.length ? h('details', {}, h('summary', {}, 'Ingredient swaps'), h('div', {}, r.swaps.map(s => h('p', {}, h('strong', {}, `${s.from}: `), `use ${s.to}. ${s.how}`)))) : null,
     r.ingredients.some(i => i.original) ? h('details', {}, h('summary', {}, 'Ingredients as written in the photo'), h('div', {}, r.ingredients.filter(i => i.original).map(i => h('p', {}, i.original)))) : null,
+    r.ingredients.length ? changePanel(r) : null,
     h('h3', {}, 'My notes'), arr(m.notes).map(n => h('div', {class: 'note'}, h('div', {class: 'sub'}, day(n.at)), n.text, h('div', {}, h('button', {class: 'link', onclick: async () => {
       if (await setMine(r.id, {notes: my(r.id).notes.filter(x => x !== n)}) && !noteDraft[r.id]) { noteDraft[r.id] = n.text; draw(true); say('Note removed. Its text is in the box if you want it back.'); } }}, 'Remove')))),
     note, h('button', {class: 'main', onclick: async () => {
@@ -345,7 +430,7 @@ function draw() {
   if (r?.ingredients.length) amounts(r);
   document.querySelectorAll('#view details').forEach((d, i) => { if (open[i]) d.open = true; });
   if (chips && document.querySelector('.chips')) document.querySelector('.chips').scrollLeft = chips;
-  if (focus === 'note') $('note')?.focus();
+  if (['note', 'want'].includes(focus)) $(focus)?.focus();
   if (moved) { scrollTo(0, !r && lastHash && !VIEWS[lastHash] ? listScroll : 0); askDelete = ''; }
   lastHash = hash;
   plug()?.ScreenOn?.set({on: !!r}).catch(() => {});      // the Android side keeps the screen lit while a recipe is open
