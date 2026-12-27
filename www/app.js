@@ -84,10 +84,10 @@ function reword(r) {
   for (const s of r.swaps) s.how = Calc.noKettle(s.how);
   if (r.typed) return r;      // someone's own typing is left as they wrote it
   const b = Calc.noBrand;
-  r.name = b(r.name); r.steps = r.steps.map(b); r.warning = b(r.warning); r.about = b(r.about); r.unanswered = r.unanswered.map(b);
+  r.name = b(r.name, true); r.steps = r.steps.map(x => b(x)); r.warning = b(r.warning); r.about = b(r.about); r.unanswered = r.unanswered.map(x => b(x));
   for (const i of r.ingredients) { i.item = b(i.item); i.original = b(i.original); i.group = b(i.group); }
   for (const s of r.swaps) { s.from = b(s.from); s.to = b(s.to); s.how = b(s.how); }
-  for (const v of Object.values(r.versions)) if (v) { v.setup = b(v.setup); v.steps = v.steps.map(b); v.note = b(v.note); }
+  for (const v of Object.values(r.versions)) if (v) { v.setup = b(v.setup); v.steps = v.steps.map(x => b(x)); v.note = b(v.note); }
   return r;
 }
 function clean(r) {

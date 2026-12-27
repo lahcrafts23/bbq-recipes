@@ -197,8 +197,9 @@
   const noKettle = t => String(t || '').replace(/\b(charcoal )?kettle( (bbq|barbecue|grill))?\b(?! (of|kone)\b)/gi, m => (/^[A-Z]/.test(m) ? 'C' : 'c') + 'harcoal BBQ');
   // Takes the brand name out of a recipe's name or wording: "Pastrami by Meat Mafia" -> "Pastrami",
   // "Meat Mafia beef rub" -> "your favourite beef rub". Anything without it comes back untouched.
-  function noBrand(text) {
-    const t = String(text || ''); if (!/mafia|^MM\s*[\u2013-]/i.test(t)) return t;
+  // A recipe's own name just loses the brand: "Meat Mafia Beef Rub" -> "Beef Rub".
+  function noBrand(text, isName) {
+    const t = isName === true ? String(text || '').replace(/\b(?:the\s+)?meat\s?mafia(?:\s+collective)?(?:['\u2019]s)?\s+(?=[\w-])/gi, (m, at, all) => /\b(by|from)\s+$/i.test(all.slice(0, at)) ? m : '') : String(text || ''); if (!/mafia|^MM\s*[\u2013-]/i.test(t)) return t;
     const out = t.replace(/^MM\s*[\u2013-]\s*Pork Rub\b/i, 'Pork Rub (mild)').replace(/^MM\s*[\u2013-]\s*/i, '')       // the one without cayenne; there is another Pork Rub
       .replace(/\b((?:\w+ )?rub) \((?:[^()]*\bor |[^()]*in place of )[^()]*mafia[^()]*\)/gi, (_, rub) => 'your favourite ' + rub.toLowerCase())
       .replace(/\s*\b(?:by|from)\s+(?:the\s+)?meat\s?mafia(?:\s+collective)?\b/gi, '')
