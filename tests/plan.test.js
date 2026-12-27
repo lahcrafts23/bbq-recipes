@@ -2,7 +2,7 @@ const {chromium} = require('playwright'), http = require('http'), fs = require('
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8125);
 const steps = ['Light the charcoal.', 'Put the meat on.', 'Wrap it.', 'Rest it.'], kettle = {setup: 'Bank the coals.', steps: ['Light it.', 'Cook it.'], tempC: 120, minutes: 300};
 const base = {type: 'Beef', serves: 6, meatGrams: 3000, prepMin: 20, cookMin: 360, coreTempC: 95, ingredients: [{item: 'brisket', amount: 3, unit: 'kg', grams: 3000, main: true}], steps, versions: {kettle}};
-const file = {format: 'bbq-recipes', version: 1, recipes: [{...base, id: 'full', name: 'Brisket', gaps: {photo: [40, 240, 120, 60], kettle: [40, 300]}}, {...base, id: 'old', name: 'Old one', gaps: {photo: [1, 2]}}]};
+const file = {format: 'bbq-recipes', version: 1, recipes: [{...base, id: 'full', name: 'Brisket', gaps: {photo: [40, 240, 120, 60], kettle: [40, 300]}}, {...base, id: 'old', name: 'Old one', gaps: {photo: [1, 2]}}, {...base, id: 'wine', name: 'Plum wine', meatGrams: null, gaps: {photo: [60, 2880, 40000, 259200], kettle: [40, 300]}}]};
 (async () => {
   const b = await chromium.launch(), c = await b.newContext({viewport: {width: 390, height: 800}, timezoneId: 'Pacific/Auckland'}), p = await c.newPage(), errs = [];
   p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message)); await p.clock.install({time: new Date('2027-01-08T20:00:00Z')});   // Sat 9 am in NZ
@@ -23,5 +23,6 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [{...base, id: 'full',
   await p.goBack(); await p.click('.item >> text=Old one'); await p.click('text=Plan my cook'); await p.waitForSelector('text=no step times yet'); a.ok(await p.isVisible('.ing >> text=Start cooking'));
   await p.evaluate(() => { window.allow = 'denied'; }); await p.click('text=Remind me at each step'); await p.waitForSelector('text=Reminders are blocked');
   await p.evaluate(() => tap({notification: {extra: {recipe: 'full'}}})); await p.waitForSelector('h2 >> text=Brisket');
+  await p.evaluate(() => { location.hash = 'wine'; }); await p.click('text=Plan my cook'); await p.waitForSelector('ol .time'); const w = await t(); a.equal(w.length, 5); a.match(w[4], /7 Aug/); a.match(w[3], /8 Feb/);   // months of ageing: dates, not just weekdays
   a.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); a.deepEqual(errs, []); console.log('plan ok'); await b.close(); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });

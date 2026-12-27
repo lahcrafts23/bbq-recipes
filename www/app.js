@@ -51,7 +51,7 @@ async function setMine(id, patch) {
 // Minutes per step, kept only where there is exactly one for every step.
 function times(g, steps) {
   const out = {};
-  for (const k of Object.keys(COOKERS)) { const v = arr(g?.[k]), n = arr(steps[k]).map(str).filter(Boolean).length; if (n && v.length === n && v.every(x => Number.isFinite(x) && x >= 0 && x < 20000)) out[k] = v; }
+  for (const k of Object.keys(COOKERS)) { const v = arr(g?.[k]), n = arr(steps[k]).map(str).filter(Boolean).length; if (n && v.length === n && v.every(x => Number.isFinite(x) && x >= 0 && x <= 600000)) out[k] = v; }
   return out;
 }
 function clean(r) {
@@ -167,7 +167,9 @@ const MIN = 60000;
 const clock = t => new Date(t).toLocaleTimeString('en-NZ', {hour: 'numeric', minute: '2-digit', hour12: true});
 const weekday = t => new Date(t).toLocaleDateString('en-NZ', {weekday: 'short'});
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
-const when = (t, near = Date.now()) => (sameDay(t, near) ? '' : weekday(t) + ' ') + clock(t);
+// A weekday alone is only clear within the coming week, so further off it gets the date, and the year if that differs.
+const nearDay = (t, near) => Math.abs(t - near) < 6 * 24 * 60 * MIN ? weekday(t) : new Date(t).toLocaleDateString('en-NZ', {weekday: 'short', day: 'numeric', month: 'short', ...(new Date(t).getFullYear() === new Date(near).getFullYear() ? {} : {year: 'numeric'})});
+const when = (t, near = Date.now()) => (sameDay(t, near) ? '' : nearDay(t, near) + ' ') + clock(t);
 const local = t => { const d = new Date(t); return new Date(t - d.getTimezoneOffset() * MIN).toISOString().slice(0, 16); };
 const chosen = r => { const p = my(r.id).plan, c = cooker[r.id] || p?.cooker || 'photo'; return c === 'photo' || r.versions[c] ? c : 'photo'; };
 const stepsOf = (r, c) => c === 'photo' ? r.steps : r.versions[c].steps;
@@ -240,7 +242,7 @@ function planPanel(r) {
     j.full ? null : h('p', {class: 'sub', style: 'margin-top:12px'}, 'This recipe has no step times yet. In the sorter, tap Work out step times, save the file again and open it here.'),
     h('details', {}, h('summary', {}, 'Change how long steps take'), h('div', {}, h('p', {class: 'sub'}, 'Minutes from starting each step to starting the next. Your changes are remembered.'),
       p.steps.map((t, i) => h('label', {class: 'gap'}, h('span', {}, `${i + 1}. ${t}`), h('input', {id: 'gap' + i, inputmode: 'numeric', value: Math.round(p.gaps[i]), onchange: e => {
-        const v = Number(e.target.value); if (!(v >= 0 && v < 20000) || e.target.value.trim() === '') { e.target.value = Math.round(p.gaps[i]); return; }
+        const v = Number(e.target.value); if (!(v >= 0 && v <= 600000) || e.target.value.trim() === '') { e.target.value = Math.round(p.gaps[i]); return; }
         const own = [...planOf(r).gaps]; own[i] = v; setPlan(r, {}, {own: {...my(r.id).own, [c]: own}}); }}))),
       my(r.id).own?.[c] ? h('button', {class: 'link', onclick: () => { const own = {...my(r.id).own}; delete own[c]; setPlan(r, {}, {own}); }}, 'Go back to the usual times') : null)),
     h('button', {class: 'link', onclick: () => setPlan(r, null)}, 'Clear this plan'));
