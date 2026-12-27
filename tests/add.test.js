@@ -1,0 +1,23 @@
+const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8131);
+(async () => {
+  const b = await chromium.launch(), p = await (await b.newContext({viewport: {width: 360, height: 780}, acceptDownloads: true})).newPage(), errs = []; p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/favicon/.test(m.location().url) && errs.push(m.text()));
+  const shot = n => p.screenshot({path: path.join(__dirname, 'shots', n + '.png'), fullPage: true});
+  await p.goto('http://localhost:8131/'); await p.click('text=Type a recipe in');                                  // works with nothing in the app yet
+  await p.click('#add-save'); await p.waitForSelector('text=Give it a name first'); await p.fill('#add-name', 'Smoked <b>pork</b>'); await p.click('#add-save'); await p.waitForSelector('text=Add some ingredients');
+  await p.fill('#add-ing', '1.5 kg pork shoulder\nRub:\n2 tbsp brown sugar\n1 tbsp salt\n2 tsp paprika'); await p.fill('#add-steps', '1. Rub the pork.\n2. Smoke over charcoal for 5 hours.\n3. Rest for 30 minutes.');
+  await p.reload(); await p.waitForSelector('#add-name'); a.equal(await p.inputValue('#add-name'), 'Smoked <b>pork</b>');   // a closed app does not lose it
+  await p.click('#read summary'); a.match(await p.innerText('#read'), /24 g \(2 tbsp\)\s+brown sugar/); await p.click('#steptimes summary'); const t = p.locator('#steptimes input'); a.deepEqual(await t.evaluateAll(l => l.map(x => x.value)), ['', '5 h', '30 min']); await t.nth(0).fill('15');
+  await p.selectOption('#add-type', 'Pork'); await p.fill('#add-serves', '6'); await p.fill('#add-cook', 'ages'); await p.click('#add-save'); await p.waitForSelector('text=cook time was not clear'); await p.fill('#add-cook', '5 h'); await shot('14-add');
+  await p.click('#add-save'); await p.waitForSelector('text=in Charcoal BBQ'); await p.waitForSelector('h2 >> text=Smoked <b>pork</b>'); a.equal(await p.locator('ol li').count(), 3); await shot('15-typed');
+  await p.fill('#ml', '100'); await p.waitForSelector('text=in total'); await p.click('text=Meat weight'); await p.fill('#size', '3'); a.match(await p.innerText('#ing'), /48 g|49 g/); await p.click('text=Plan my cook'); await p.waitForSelector('ol .time'); a.equal(await p.locator('ol .time').count() >= 3, true);
+  // edit it
+  await p.click('text=Edit recipe'); await p.waitForSelector('h2 >> text=Edit recipe'); a.match(await p.inputValue('#add-steps'), /^1\. Rub the pork/); await p.fill('#add-name', 'Sunday pork'); await p.fill('#add-steps', 'Rub the pork.\nCook it.'); await p.selectOption('#add-section', 'oven'); await p.click('#add-save');
+  await p.waitForSelector('h2 >> text=Sunday pork'); await p.waitForSelector('text=Your cooking plan was cleared'); a.equal(await p.locator('ol li').count(), 2); await p.waitForSelector('summary >> text=Section: Oven');
+  await p.goBack(); await p.waitForSelector('.section'); a.equal(await p.locator('.section >> text=Oven').count(), 1);     // Back does not land on the form
+  await p.click('text=Add a recipe'); a.equal(await p.inputValue('#add-name'), ''); await p.fill('#add-name', 'Pancakes'); await p.fill('#add-ing', '1 cup flour\n2 eggs'); await p.click('#add-save'); await p.waitForSelector('text=in Everyday dinners');
+  // a backup carries them
+  await p.click('#menu'); await p.click('#drawer >> text=Open a file or back up'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("Save a backup")')]); const bk = JSON.parse(fs.readFileSync(await dl.path())); a.equal(bk.recipes.length, 2);
+  const q = await (await b.newContext({viewport: {width: 360, height: 780}})).newPage(); await q.goto('http://localhost:8131/'); await q.setInputFiles('#file', {name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bk))}); await q.click('.section >> text=Oven'); await q.click('.item >> text=Sunday pork'); await q.waitForSelector('text=Edit recipe');
+  a.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); a.deepEqual(errs, []); console.log('add ok'); await b.close(); srv.close();
+})().catch(e => { console.error(e); process.exit(1); });

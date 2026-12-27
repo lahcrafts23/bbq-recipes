@@ -141,6 +141,58 @@
     if (/\b(barbecue|bbq|grill(ed|ing)?|hot ?plate)\b/.test(t)) return 'gas';
     return 'dinner';
   }
-  const api = {SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  // Typical weights in grams per ml, for typed recipes. The first match wins, so the exact ones come first.
+  const WEIGHTS = [[/\b(celery|garlic|onion) salt\b|\bmsg\b|monosodium/, 1.1], [/\bsalt flakes|flaky|flaked salt/, .6], [/\bsalt\b/, 1.2], [/\bbrown sugar\b/, .8], [/\bicing sugar\b/, .5], [/\bsugar\b(?! snap)|\bstevia\b/, .85],
+    [/\b(black|white|ground|cracked|coarse) pepper\b(?!s)|^pepper\b|peppercorns?/, .47], [/garlic (powder|granules)/, .6], [/onion (powder|granules)/, .48], [/mustard seeds?/, .65], [/mustard powder|dry mustard/, .47], [/chill?i flakes/, .33],
+    [/paprika|cayenne|chill?i powder|five.spice|garam masala|curry powder|cinnamon|nutmeg|ground (cardamom|cloves|allspice|turmeric)|turmeric/, .48], [/(ground|powdered) (cumin|coriander|ginger|fennel)|cumin|ginger powder|coriander powder/, .42], [/(coriander|fennel|celery) seeds?/, .4],
+    [/dried (parsley|basil|marjoram)/, .09], [/dried (oregano|thyme|rosemary|sage|mint|herbs|mixed herbs)|mixed herbs/, .23], [/cornflour|corn starch/, .55], [/\bflour\b/, .56], [/baking (powder|soda)/, .9], [/\bcocoa\b/, .4], [/\b(rub|seasoning)\b/, .7], [/\b(rolled )?oats\b/, .4], [/\brice\b(?! (vinegar|wine))/, .85]];
+  const density = item => /\bfresh\b/i.test(item) || LIQUID.test(item) ? null : (WEIGHTS.find(([re]) => re.test(item.toLowerCase())) || [])[1] || null;
+  const UNIT = {g: 'g', gm: 'g', gms: 'g', gram: 'g', grams: 'g', kg: 'kg', kgs: 'kg', kilo: 'kg', kilos: 'kg', ml: 'ml', mls: 'ml', l: 'l', litre: 'l', litres: 'l', liter: 'l', liters: 'l', tsp: 'tsp', tsps: 'tsp', teaspoon: 'tsp', teaspoons: 'tsp', tbsp: 'tbsp', tbsps: 'tbsp', tbs: 'tbsp', tblsp: 'tbsp', tablespoon: 'tbsp', tablespoons: 'tbsp',
+    cup: 'cup', cups: 'cup', oz: 'oz', ounce: 'oz', ounces: 'oz', lb: 'lb', lbs: 'lb', pound: 'lb', pounds: 'lb', clove: 'cloves', cloves: 'cloves', can: 'can', cans: 'can', tin: 'tin', tins: 'tin', pinch: 'pinch', pinches: 'pinch', handful: 'handful', handfuls: 'handful', bunch: 'bunch', sprig: 'sprigs', sprigs: 'sprigs', slice: 'slices', slices: 'slices', rack: 'rack', racks: 'racks', packet: 'packet', packets: 'packets', stick: 'stick', sticks: 'sticks'};
+  const VULGAR = {'½': .5, '¼': .25, '¾': .75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': .125, '⅜': .375, '⅝': .625, '⅞': .875}, V = Object.keys(VULGAR).join('');
+  const N = `(?:\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?\\s?[${V}]|\\d+(?:[.,]\\d+)?|[${V}])`;
+  function number(s) {
+    let t = s.trim(), n = 0; const v = t.slice(-1); if (VULGAR[v]) { n = VULGAR[v]; t = t.slice(0, -1).trim(); }
+    for (const p of t.split(/\s+/).filter(Boolean)) { const [a, b] = p.replace(',', '.').split('/'); n += b ? (+b ? a / b : 0) : +a; }
+    return n;
+  }
+  const FRONT = new RegExp(`^(${N})(?:\\s*(?:-|\u2013|to|or)\\s*(${N}))?(?:\\s*[x\u00d7]\\s*(${N}))?\\s*([a-z]+)?\\b\\.?\\s*(.*)$`, 'i'), BACK = new RegExp(`^(.*?\\D)[\\s,:\u2013-]+(${N})\\s*([a-z]+)$`, 'i');
+  // One typed line, such as "2 tbsp brown sugar", "1.5kg pork shoulder", "salt 1 tsp" or just "salt".
+  function ingredient(line, group = '') {
+    let t = line.trim().replace(/^[-\u2022*\u00b7]\s*/, '').replace(/\s+/g, ' '), amount = null, unit = '', item = t;
+    const back = BACK.exec(t), m = back && UNIT[back[3].toLowerCase()] && !/^\d/.test(t) ? [0, back[2], , , back[3], back[1].replace(/[\s,:\u2013-]+$/, '')] : FRONT.exec(t);
+    if (m) {
+      amount = number(m[1]); const u = UNIT[(m[4] || '').toLowerCase()]; unit = u || ''; item = (u ? m[5] : [m[4], m[5]].filter(Boolean).join(' ')).replace(/^of\s+/i, '');
+      if (m[3]) { if (/^(g|kg|ml|l)$/.test(unit)) amount *= number(m[3]); else { amount = null; unit = ''; item = t; } }
+      if (m[2] && amount) item += ` (up to ${fraction(number(m[2]))})`;
+      if (unit === 'oz' || unit === 'lb') { amount = Math.round(amount * (unit === 'oz' ? 28.35 : 453.6)); unit = 'g'; }
+      if (!item || !amount) { amount = null; unit = ''; item = t; }
+    }
+    const gPerMl = density(item), vol = volumeMl({amount, unit}), grams = unit === 'g' ? amount : unit === 'kg' ? amount * 1000 : gPerMl && vol ? +(gPerMl * vol).toFixed(1) : null;
+    return {item, amount, unit, original: '', grams, gPerMl, group, main: false};
+  }
+  // The whole box: one ingredient a line, with a line ending in ":" as a heading. The biggest piece of meat sets the meat weight.
+  function ingredients(text) {
+    let group = ''; const out = [];
+    for (const l of String(text || '').split('\n')) { const t = l.trim(); if (!t) continue; if (/:$/.test(t)) { group = t.slice(0, -1).trim(); continue; } out.push(ingredient(t, group)); }
+    const meat = out.filter(i => i.grams >= 200 && /\b(beef|steaks?|brisket|chuck|cheeks?|mince|pork|ribs?|ham|lamb|mutton|hogget|venison|chicken|thighs?|drumsticks?|wings|nibbles|turkey|duck|fish|salmon|shoulder|leg|shanks?|roast|prawns?)\b/i.test(i.item) && !/\b(stock|broth|rub|sauce|fat|tallow)\b/i.test(i.item)).sort((a, b) => b.grams - a.grams)[0];
+    if (meat) meat.main = true;
+    return out;
+  }
+  const lines = t => String(t || '').split('\n').map(l => l.trim().replace(/^(?:step\s*)?\d{1,2}\s*[.):]\s+|^[-\u2022*\u00b7]\s*/i, '')).filter(Boolean);
+  // "45", "45 min", "2 h 30", "1.5 hours" -> minutes. Null if it is not a time.
+  function duration(t) {
+    const s = String(t || '').trim().toLowerCase().replace(',', '.'); if (!s) return null;
+    if (/^\d+(\.\d+)?$/.test(s)) return Math.round(+s);
+    const m = /^(?:(\d+(?:\.\d+)?)\s*d(?:ays?)?)?\s*(?:(\d+(?:\.\d+)?)\s*h(?:(?:ou)?rs?)?)?\s*(?:(\d+)\s*(?:m(?:in(?:ute)?s?)?)?)?$/.exec(s);
+    return m && (m[1] || m[2] || m[3]) ? Math.round((m[1] || 0) * 1440 + (m[2] || 0) * 60 + +(m[3] || 0)) : null;
+  }
+  // The time written inside a step, as a starting point: "simmer for 20 to 30 minutes" -> 30.
+  function stepTime(step) {
+    let n = 0; const re = /(?:\d+(?:\.\d+)?\s*(?:-|\u2013|to)\s*)?(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|min)\b/gi;
+    for (const m of step.matchAll(re)) n += m[1] * (/^h/i.test(m[2]) ? 60 : 1);
+    return Math.round(n) || null;
+  }
+  const api = {ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

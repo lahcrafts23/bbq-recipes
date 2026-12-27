@@ -36,7 +36,7 @@ button:active{background:var(--panel)}
 .even{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.even button{padding:8px 4px}
 .chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:4px 16px 8px;scrollbar-width:none}
 .chips button{flex:none;min-height:46px;padding:6px 15px;font-size:17px}
-input:not([type=file]),textarea{width:100%;min-height:52px;padding:10px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);font-size:19px}
+input:not([type=file]),textarea,select{width:100%;min-height:52px;padding:10px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);font-size:19px}
 textarea{min-height:110px;display:block;margin-bottom:10px}
 .sub{color:var(--soft);font-size:16px}
 .list{list-style:none;margin:0;padding:0}.list li{border-bottom:1px solid var(--line)}
@@ -70,3 +70,5 @@ ol li.eat{font-weight:600}ol li.eat::before{content:""}
 .todo{margin:0 0 14px;padding-left:22px}.todo li{margin-bottom:6px}
 .section{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:66px}.section b{font:700 26px/1.1 "Barlow Condensed",sans-serif}.section .sub{flex:none;font-size:18px}
 .secrow{padding:12px 0 4px}.secrow .row{gap:22px}
+.field{display:block;margin:14px 0 0}.field>span{display:block;font-weight:600;margin-bottom:4px}.field textarea{margin-bottom:6px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end}
