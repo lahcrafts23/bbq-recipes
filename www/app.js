@@ -497,21 +497,22 @@ function row(r, first) {
   const m = my(r.id), bits = [r.type, r.cookMin && mins(r.cookMin), ...Object.keys(MARKS).filter(k => m[k]).map(k => MARKS[k])].filter(Boolean);
   return h('li', {}, h('button', {class: 'item', onclick: () => { first?.(); listScroll = scrollY; location.hash = r.id; }}, h('b', {}, r.name), h('span', {class: 'sub'}, bits.join(', '))));
 }
+const matches = (r, words) => words.every(w => (r.name + ' ' + r.type + ' ' + r.ingredients.map(i => i.item).join(' ')).toLowerCase().includes(w));
 function listItems(list, words, first) {
-  const hit = list.filter(r => words.every(w => (r.name + ' ' + r.type + ' ' + r.ingredients.map(i => i.item).join(' ')).toLowerCase().includes(w))).sort((a, b) => a.name.localeCompare(b.name));
+  const hit = list.filter(r => matches(r, words)).sort((a, b) => a.name.localeCompare(b.name));
   return hit.length ? h('ul', {class: 'list'}, hit.map(r => row(r, first && (() => first(r))))) : h('p', {class: 'late'}, words.length ? 'Nothing matches that.' : WEB ? 'Nothing here yet.' : 'Nothing here yet. To put a recipe here, open it and tap Section near the bottom.');
 }
 const wordsIn = t => (t || '').toLowerCase().split(/\s+/).filter(Boolean);
 // Filters: meat, kind of recipe, and what it can be cooked on. Each choice shows how many recipes it would leave.
-const COOKED_ON = {charcoal: 'kettle', gas: 'gas', oven: 'oven', slow: null}, FILTERS = [['meat', 'Meat'], ['dish', 'Recipe type'], ['cook', 'Cook type']];
+const COOKED_ON = {charcoal: 'kettle', gas: 'gas', oven: 'oven', slow: null}, FILTERS = [['meat', 'Meat'], ['dish', 'Recipe type'], ['cook', 'Cook type or section']];
 const cookName = id => sections().find(s => s.id === id)?.name || Calc.SECTIONS.find(s => s[0] === id)[1];
 function tags(r) {
   const {meat, dish} = Calc.kindOf(r), own = ['Rubs', 'Sauces and marinades'].includes(r.type) ? [] : [guess(r), ...(my(r.id).in || [])];
-  return {meat: [meat], dish: [dish], cook: Object.keys(COOKED_ON).filter(k => own.includes(k) || (COOKED_ON[k] && r.versions[COOKED_ON[k]]))};
+  return {meat: [meat], dish: [dish], cook: Object.keys(COOKED_ON).filter(k => own.includes(k) || (COOKED_ON[k] && r.versions[COOKED_ON[k]])).concat(inOf(r).filter(k => !Object.hasOwn(COOKED_ON, k)))};
 }
 const fits = (t, f, but) => FILTERS.every(([k]) => k === but || !f[k] || t[k].includes(f[k]));
 function filterPanel(id, list, change) {
-  const f = filter[id] || {}, all = list.map(tags), order = {meat: [...Calc.MEATS, 'No meat'], dish: ['Main meals', ...TYPES.filter(t => !Calc.MEATS.includes(t) && t !== 'Other'), 'Drinks and preserves', 'Other'], cook: Object.keys(COOKED_ON)};
+  const f = filter[id] || {}, all = list.map(tags), order = {meat: [...Calc.MEATS, 'No meat'], dish: ['Main meals', ...TYPES.filter(t => !Calc.MEATS.includes(t) && t !== 'Other'), 'Drinks and preserves', 'Other'], cook: [...Object.keys(COOKED_ON), ...sections().map(s => s.id).filter(k => !Object.hasOwn(COOKED_ON, k))]};
   const picks = FILTERS.map(([k, label]) => {
     const here = order[k].filter(v => all.some(t => t[k].includes(v))); if (here.length < 2 && !f[k]) return null;
     const left = v => all.filter(t => fits(t, f, k) && t[k].includes(v)).length;
@@ -523,7 +524,7 @@ function filterPanel(id, list, change) {
 function viewRecipes() {
   if (!recipes.size) return [h('h2', {}, 'Bring in your recipes'), h('p', {}, 'Type one in, or open a file. For a file, go to the recipe sorter, open Save and tap Save recipe file. It is called bbq-recipes.json and is usually in Downloads.'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: pickFile}, 'Open recipe file'), h('button', {onclick: () => { location.hash = 'add'; }}, 'Type a recipe in'))];
   const open = x => h('li', {}, h('button', {class: 'item section', onclick: () => { delete filter[x.id]; location.hash = 's-' + x.id; }}, h('b', {}, x.name), h('span', {class: 'sub'}, x.list.length || 'None yet')));
-  return [newer() ? h('p', {}, h('button', {class: 'main', onclick: () => { location.hash = 'updates'; }}, 'A new version is ready')) : null, more.running(), more.nudge(), h('h2', {}, 'What\u2019s Cooking'), filterPanel('home', [...recipes.values()], f => { filter.all = f; location.hash = 's-all'; }), h('ul', {class: 'list'}, lists().map(open)), h('h3', {}, 'Tools'), h('div', {class: 'even two', id: 'tools'}, more.TOOLS.map(([to, name]) => h('button', {onclick: () => { location.hash = to; }}, name))), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'main', onclick: () => { location.hash = 'add'; }}, 'Add a recipe')), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'link', onclick: () => { location.hash = 'sections'; }}, 'Add or change sections'))];
+  return [newer() ? h('p', {}, h('button', {class: 'main', onclick: () => { location.hash = 'updates'; }}, 'A new version is ready')) : null, more.running(), more.nudge(), h('h2', {}, 'What\u2019s Cooking'), filterPanel('home', [...recipes.values()], f => { filter.all = f; location.hash = 's-all'; }), h('ul', {class: 'list'}, lists().filter(x => x.mark || x.id === 'all').map(open)), h('h3', {}, 'Tools'), h('div', {class: 'even two', id: 'tools'}, more.TOOLS.map(([to, name]) => h('button', {onclick: () => { location.hash = to; }}, name))), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'main', onclick: () => { location.hash = 'add'; }}, 'Add a recipe'))];
 }
 function viewSearch() {
   const words = wordsIn(find);
@@ -563,7 +564,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
+  ['This version', ['The front screen now has the filters in place of the list of sections. Your sections are in the filters, and still in the menu.', 'Plan a whole meal: search and filter to find the recipes you want.', 'The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
   ['Before that', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
   ['Earlier', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
   ['Before those', ['Recipe names are tidier, with the brand names taken out.']],
@@ -716,7 +717,11 @@ async function saveTyped(r) {
 }
 
 /* ---------- drawing ---------- */
-const more = window.More({h, $, str, num, arr, count, say, mins, clock, when, local, day, MIN, TYPES, COOKERS, WEB, recipes, mine, my, setMine, save, pic, app: () => app, setApp, draw, plug, allowed, chosen, stepsOf, jobs, planOf, scaleOf, ingredientRows, shareText, backup});
+const more = window.More({h, $, str, num, arr, count, say, mins, clock, when, local, day, MIN, TYPES, COOKERS, WEB, recipes, mine, my, setMine, save, pic, app: () => app, setApp, draw, plug, allowed, chosen, stepsOf, jobs, planOf, scaleOf, ingredientRows, shareText, backup, matches: (r, text) => matches(r, wordsIn(text)),
+  filters(id) {
+    const f = filter[id] || {}, set = v => { filter[id] = v; draw(); }, v = COOKED_ON[f.cook];
+    return {on: FILTERS.some(([k]) => f[k]), set, fits: r => fits(tags(r), f), panel: list => filterPanel(id, list, set), version: r => v && r.versions[v] && guess(r) !== f.cook ? v : chosen(r)};
+  }});
 const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], ...(WEB ? {} : {backup: ['Back up', viewBackup]})};
 // The menu: opening it adds a step to the phone's history, so Back closes it.
 const drawer = $('drawer');
@@ -745,7 +750,7 @@ function draw() {
   $('view').replaceChildren(...[r ? viewRecipe(r) : extra ? extra : sec ? viewSection(sec) : hash === 'search' && recipes.size ? viewSearch() : hash === 'sections' && !WEB ? viewSections() : hash === 'add' && !WEB ? viewAdd() : editing && !WEB ? viewAdd(editing) : hash === 'updates' && !WEB ? viewUpdates() : VIEWS[tab][1]()].flat(9).filter(Boolean));
   if (r?.ingredients.length) amounts(r);
   document.querySelectorAll('#view details').forEach((d, i) => { if (open[i]) d.open = true; });
-  if (['note', 'want', 'shop-add', 'shop-edit', 'have-add', 'log-text', 'mins'].includes(focus)) $(focus)?.focus();
+  if (['note', 'want', 'shop-add', 'shop-edit', 'have-add', 'meal-find', 'log-text', 'mins'].includes(focus)) $(focus)?.focus();
   if (moved) { scrollTo(0, !r && wasRecipe ? listScroll : 0); askDelete = askRemove = ''; }
   lastHash = hash; wasRecipe = !!r;
   plug()?.ScreenOn?.set({on: !!r || !!extra && /^(cook-|meal$)/.test(hash)}).catch(() => {});      // the Android side keeps the screen lit while a recipe is open

@@ -89,3 +89,4 @@ a.link{display:inline-block}
 .temps li{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:11px 0}.temps .sub{display:block}.temps b{flex:none;max-width:48%;text-align:right;font:700 23px/1.1 "Barlow Condensed",sans-serif}
 .tags button{min-height:46px;padding:6px 14px;font-weight:500}
 .faint{opacity:.25}#lasttime{margin-top:14px;white-space:pre-wrap}
+.cookbar.one{grid-template-columns:1fr}.cookbar.one button{min-height:60px;font-size:21px}.pickname{padding:12px 0}.pickname b{display:block;font-weight:600;line-height:1.25}.pickname .sub{display:block}
