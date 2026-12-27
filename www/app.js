@@ -262,25 +262,42 @@ function stepList(r, c) {
 /* ---------- changing a recipe, with Claude's help ---------- */
 // The app has no Claude of its own (that would cost money), so the question goes out to the Claude app and the answer is pasted back.
 const sizeText = (r, k) => [r.serves && 'about ' + Calc.fraction(r.serves * k) + ' people', r.meatGrams && Calc.grams(r.meatGrams * k) + ' of meat'].filter(Boolean).join(', ') || (Math.abs(k - 1) > .005 ? +k.toFixed(2) + ' times the recipe' : 'one batch');
+// What a recipe says now for the method being cooked: the times and heats that a change could move.
+function timing(r, c) {
+  const v = r.versions[c], j = jobs(r, c);
+  return {prepMin: r.prepMin, cookMin: v ? v.minutes || r.cookMin : r.cookMin, cookTempC: v ? v.tempC || r.cookTempC : r.cookTempC, coreTempC: r.coreTempC, minutes: j?.full ? j.gaps : null};
+}
+// The same after Claude's answer. Step times only count when there is one for every step.
+function newTiming(r, d, c) {
+  const was = timing(r, c), st = d.steps.length ? d.steps : stepsOf(r, c), got = times({photo: d.minutes}, {photo: st}).photo;
+  const now = {...was, minutes: got || (d.steps.length ? null : was.minutes)};
+  for (const f of ['prepMin', 'cookMin', 'cookTempC', 'coreTempC']) now[f] = num(d[f]) || was[f];
+  const rows = [['prepMin', 'Prep', mins], ['cookMin', 'Cook', mins], ['cookTempC', 'Heat', x => x + ' °C'], ['coreTempC', 'Meat middle', x => x + ' °C']]
+    .filter(([f]) => now[f] && now[f] !== was[f]).map(([f, t, show]) => [t, was[f] ? show(was[f]) : '', show(now[f])]);
+  const each = d.steps.length || !got ? [] : st.map((t, i) => ({n: i + 1, t, was: was.minutes?.[i], now: got[i]})).filter(x => x.was !== x.now);
+  return {now, rows, each, missing: !now.minutes, changed: rows.length + each.length > 0};
+}
 function question(r, want, k, c) {
-  const v = r.versions[c], st = stepsOf(r, c), n = x => +(x * k).toFixed(x * k < 10 ? 2 : 0);
+  const v = r.versions[c], st = stepsOf(r, c), w = timing(r, c), n = x => +(x * k).toFixed(x * k < 10 ? 2 : 0);
   return `I want to change this recipe. What I want: "${want}"
 
 Tell me if it will work, exactly how much of each ingredient to add, take out or swap, and anything else that matters: how it changes the taste, thickness, salt, cooking time or heat, how long it keeps, and food safety. Be honest if it is a bad idea, and suggest what would work better. Change as little as you need to. I cook in New Zealand: use grams, ml, °C, 15 ml tablespoons and 250 ml cups.
 
 ${r.name} (${r.type}), for ${sizeText(r, k)}
-${v ? `Cooked on: ${c === 'gas' ? 'gas BBQ with a lid' : c === 'kettle' ? 'charcoal kettle' : 'oven'}. ${v.setup}\n` : ''}${r.coreTempC ? `Meat cooked to ${r.coreTempC} °C in the middle\n` : ''}
+${v ? `Cooked on: ${c === 'gas' ? 'gas BBQ with a lid' : c === 'kettle' ? 'charcoal kettle' : 'oven'}. ${v.setup}\n` : ''}${[w.prepMin && `Prep ${w.prepMin} minutes`, w.cookMin && `Cook ${w.cookMin} minutes`, w.cookTempC && `Heat ${w.cookTempC} °C`, w.coreTempC && `Meat cooked to ${w.coreTempC} °C in the middle`].filter(Boolean).join('. ')}
+
 Ingredients, at the size I am making:
 ${r.ingredients.map((i, x) => `${x + 1}. ${i.group ? `[${i.group}] ` : ''}${i.amount ? n(i.amount) + ' ' + i.unit + ' ' : ''}${i.item}${i.grams && !/^k?g$/i.test(i.unit) ? ` (${n(i.grams)} g)` : ''}`).join('\n')}
 
-Method (its amounts are for ${sizeText(r, 1)}):
-${st.map((s, x) => `${x + 1}. ${s}`).join('\n')}
+Method (its amounts are for ${sizeText(r, 1)}${w.minutes ? '; the minutes run from starting that step to starting the next, and from the last step to eating' : ''}):
+${st.map((s, x) => `${x + 1}. ${w.minutes ? `[${Math.round(w.minutes[x])} min] ` : ''}${s}`).join('\n')}
 
 Start with a short, plain answer. Then finish with one JSON code block in exactly this shape, which my recipe app reads:
-{"bbq":1,"works":"yes, partly or no","answer":"your verdict in 1 to 3 plain sentences","changes":[{"do":"change, add or remove","n":3,"item":"name","amount":150,"unit":"g, kg, ml, l, tsp, tbsp, cup or a word like cloves","grams":150,"gPerMl":1,"group":"the heading it sits under, or empty","why":"a few words"}],"tips":["anything else worth knowing"],"steps":null,"minutes":null}
+{"bbq":1,"works":"yes, partly or no","answer":"your verdict in 1 to 3 plain sentences","changes":[{"do":"change, add or remove","n":3,"item":"name","amount":150,"unit":"g, kg, ml, l, tsp, tbsp, cup or a word like cloves","grams":150,"gPerMl":1,"group":"the heading it sits under, or empty","why":"a few words"}],"tips":["anything else worth knowing"],"steps":null,"minutes":[10,45],"prepMin":20,"cookMin":90,"cookTempC":120,"coreTempC":null}
 - "n" is the ingredient's number above; leave it out for "add". "amount" is the new total at the size I am making, not the difference, as a plain number.
-- "steps": null if the method stays the same. If not, the whole new method as a list of sentences, with ingredient amounts for the size above left out.
-- "minutes": only with new steps, one whole number per step: the time from starting it to starting the next one, and for the last step until eating.
+- "steps": null if the wording of the method stays right. If anything written in it changes, including a time or temperature, the whole new method as a list of sentences, with ingredient amounts for the size above left out.
+- "minutes": always give this, even if nothing changes: exactly one whole number for each step of the final method${st.length ? ` (${st.length} numbers if "steps" is null)` : ''}, for the size I am making. Each is the time from starting that step to starting the next one, and for the last step until eating. Work out again any step the change makes longer or shorter, such as simmering, marinating, cooking or resting, and keep the rest as they are.
+- "prepMin", "cookMin": the new totals in minutes. "cookTempC", "coreTempC": the cooker heat and the safe temperature in the middle of the meat. Use null for any that do not apply.
 - If it will not work, use "no", put the reason in "answer", and leave "changes" empty or fill it with what you suggest instead.`;
 }
 async function ask(r, want) {
@@ -294,18 +311,17 @@ async function takeAnswer(r, text) {
   const a = my(r.id).ask, d = Calc.readAnswer(text);
   if (!d) { say(text ? 'That does not look like the whole answer. In Claude, wait for it to finish, tap Copy under the reply, then try again.' : 'Nothing has been copied yet. In Claude, tap Copy under the reply first.', true); pasteOpen = r.id; draw(); return; }
   say(''); pasteOpen = '';
-  await setMine(r.id, {ask: {...a, answer: {works: d.works, bbq: 1, answer: str(d.answer), changes: arr(d.changes), tips: arr(d.tips).map(str).filter(Boolean), steps: arr(d.steps).map(str).filter(Boolean), minutes: arr(d.minutes)}}});
+  await setMine(r.id, {ask: {...a, answer: {works: d.works, bbq: 1, answer: str(d.answer), changes: arr(d.changes), tips: arr(d.tips).map(str).filter(Boolean), steps: arr(d.steps).map(str).filter(Boolean), minutes: arr(d.minutes), ...Object.fromEntries(['prepMin', 'cookMin', 'cookTempC', 'coreTempC'].map(f => [f, num(d[f])]))}}});
 }
 async function saveVersion(r) {
   const a = my(r.id).ask, d = a.answer, c = a.cooker === 'photo' || r.versions[a.cooker] ? a.cooker : 'photo', v = r.versions[c];
-  const {ingredients} = Calc.change(r.ingredients, d, a.k), steps = d.steps.length ? d.steps : [...stepsOf(r, c)];
+  const {ingredients} = Calc.change(r.ingredients, d, a.k), {now} = newTiming(r, d, c), steps = d.steps.length ? d.steps : [...stepsOf(r, c)];
   if (v?.setup && steps.length) steps[0] = `${v.setup} ${steps[0]}`;
   const root = r.from && recipes.has(r.from) ? recipes.get(r.from) : r, base = root.name + ' (my version', names = new Set([...recipes.values()].map(x => x.name));
   let name = base + ')'; for (let n = 2; names.has(name); n++) name = `${base} ${n})`;
   const meat = ingredients.filter(i => i.main && i.grams), id = 'v' + Date.now().toString(36);
   const x = clean({...r, id, name, nameSuggested: false, from: root.id, about: [r.about, `${a.want}: ${d.answer}`].filter(Boolean).join('\n\n'), ingredients, steps, versions: {}, unanswered: [],
-    meatGrams: r.meatGrams && meat.length === 1 ? meat[0].grams : r.meatGrams, cookMin: v?.minutes || r.cookMin, cookTempC: v?.tempC || r.cookTempC,
-    gaps: {photo: d.steps.length ? d.minutes : r.gaps?.[c]}});
+    meatGrams: r.meatGrams && meat.length === 1 ? meat[0].grams : r.meatGrams, prepMin: now.prepMin, cookMin: now.cookMin, cookTempC: now.cookTempC, coreTempC: now.coreTempC, gaps: {photo: now.minutes}});
   const m = {...my(r.id), ask: null};
   try { await save((s, t) => { s.put(x); t.put(m); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.'); return; }
   recipes.set(id, x); mine.set(r.id, m); sizing[id] = {by: 'times', value: a.k};
@@ -333,12 +349,17 @@ function changePanel(r) {
       pasteOpen === r.id ? h('div', {style: 'margin-top:12px'}, box, h('button', {onclick: () => takeAnswer(r, box.value)}, 'Use this')) : null,
       h('div', {class: 'row'}, h('button', {class: 'link', onclick: () => shareText('Change a recipe', question(r, a.want, a.k, a.cooker), 'Choose Claude')}, 'Send it again'), stop('Cancel')));
   }
-  const d = a.answer, {diff} = Calc.change(r.ingredients, d, a.k);
+  const d = a.answer, {diff} = Calc.change(r.ingredients, d, a.k), t = newTiming(r, d, a.cooker === 'photo' || r.versions[a.cooker] ? a.cooker : 'photo');
   return h('section', {class: 'panel'}, h('h3', {}, {yes: 'Yes, that works', partly: 'It partly works', no: 'That will not work well'}[d.works]), want, d.answer ? h('p', {}, d.answer) : null,
     diff.length ? [h('p', {class: 'sub'}, `${d.works === 'no' ? 'What Claude suggests instead, for' : 'For'} ${sizeText(r, a.k)}`), h('ul', {class: 'ing', id: 'diff'}, diff.map(x => changeRow(x, a.k)))] : null,
-    d.steps.length ? h('p', {style: 'margin-top:12px'}, 'The method changes too. You will see the new steps once you save it.') : null,
+    t.rows.length || t.each.length ? [h('p', {style: 'margin:16px 0 0'}, h('strong', {}, 'Times and heat')), h('ul', {class: 'ing', id: 'timediff'},
+      t.rows.map(([n, was, now]) => h('li', {}, h('b', {}, `${n}: ${now}`), was ? h('span', {class: 'sub'}, `It was ${was}`) : null)),
+      t.each.map(x => h('li', {}, h('b', {}, `Step ${x.n}: ${mins(x.now)}`), x.t, x.was != null ? h('div', {class: 'sub'}, `It was ${mins(x.was)}`) : null)))]
+      : !t.missing && !d.steps.length ? h('p', {style: 'margin-top:12px'}, 'The times stay the same.') : null,
+    d.steps.length ? h('p', {style: 'margin-top:12px'}, `The method changes too. You will see the new steps${t.missing ? '' : ' and their times'} once you save it.`) : null,
+    t.missing ? h('p', {class: 'sub', style: 'margin-top:12px'}, 'Claude did not give a time for every step, so planning this version will only use the prep and cook times.') : null,
     d.tips.length ? [h('p', {style: 'margin:14px 0 4px'}, h('strong', {}, 'Good to know')), h('ul', {class: 'todo'}, d.tips.map(t => h('li', {}, t)))] : null,
-    h('div', {class: 'row', style: 'margin-top:14px'}, diff.length || d.steps.length ? h('button', {class: 'main', onclick: () => saveVersion(r)}, 'Save as my version') : null, stop('Ask something else')));
+    h('div', {class: 'row', style: 'margin-top:14px'}, diff.length || d.steps.length || t.changed ? h('button', {class: 'main', onclick: () => saveVersion(r)}, 'Save as my version') : null, stop('Ask something else')));
 }
 
 /* ---------- screens ---------- */
