@@ -29,6 +29,9 @@
     if (ml >= 14) return fraction(ml / 15) + ' tbsp';
     return fraction(ml / 5) + ' tsp';
   }
+  // Spices, salt and sugar are weighed, even where the recipe measured them in ml. Liquids stay in ml.
+  const LIQUID = /\b(syrup|honey|water|oil|vinegar|juice|sauce|milk|cream|stock|broth|beer|lager|wine|bourbon|whisky|rum|molasses|treacle|butter|ghee|yoghurt|extract|essence|mayonnaise|ketchup|paste)\b/i;
+  const dry = i => !!i.gPerMl && !LIQUID.test(i.item.replace(/\(.*?\)|,.*/g, ''));
   // Text for one ingredient's amount, scaled by k.
   function amount(i, k) {
     const u = unitOf(i.unit), a = i.amount ? i.amount * k : null, g = i.grams ? i.grams * k : null;
@@ -37,6 +40,7 @@
     if (u === 'kg') return grams(a * 1000);
     if (u === 'ml' || u === 'l') {
       const ml = u === 'l' ? a * 1000 : a;
+      if (dry(i)) return grams(g || ml * i.gPerMl) + (ml <= 90 ? ` (${spoons(ml)})` : '');
       if (ml < 10) return g ? `${grams(g)} (${spoons(ml)})` : spoons(ml);
       return ml <= 90 ? `${millilitres(ml)} (${spoons(ml)})` : millilitres(ml);
     }

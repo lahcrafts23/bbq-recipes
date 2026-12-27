@@ -27,4 +27,6 @@ a.ok(c.readAnswer(reply.replace(/```(json)?/g, ''))); a.equal(c.readAnswer('Yes 
 const sec = (name, steps, type = 'Beef') => c.section({name, type, steps: [steps]});
 a.equal(sec('Stew', 'Heat the pan until smoking. Add smoked paprika and BBQ sauce.'), 'dinner'); a.equal(sec('Roast', 'Put it under the grill, or bake it.'), 'oven'); a.equal(sec('Steak', 'Cook it on the barbecue.'), 'gas');
 a.equal(sec('Ribs', 'Set up for indirect heat with smoking wood.'), 'charcoal'); a.equal(sec('Curry', 'Tip it into the slow cooker.'), 'slow'); a.equal(sec('Ginger beer', 'Bottle it.', 'Other'), 'drinks'); a.equal(sec('Beer can chicken', 'Light the coals.', 'Chicken'), 'charcoal');
+a.equal(c.amount({item: 'sweet paprika', amount: 60, unit: 'ml', grams: 33, gPerMl: .55}, 1), '33 g (4 tbsp)'); a.equal(c.amount({item: 'sweet paprika', amount: 60, unit: 'ml', gPerMl: .55}, 2), '66 g');
+a.equal(c.amount({item: 'caster sugar', amount: 250, unit: 'ml', grams: 210, gPerMl: .84}, 1), '210 g'); a.equal(c.amount({item: 'maple syrup', amount: 60, unit: 'ml', grams: 81, gPerMl: 1.35}, 1), '60 ml (4 tbsp)'); a.equal(c.amount({item: 'water', amount: 200, unit: 'ml', grams: 200}, 1), '200 ml');
 console.log('calc ok');

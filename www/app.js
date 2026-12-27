@@ -440,8 +440,9 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['The buttons along the bottom are gone. Everything is in the menu: tap the three lines at the top left.', 'The search box stays at the top of every screen.', 'This Updates page.']],
-  ['Before that', ['The app is now called What\u2019s Cooking, with sections you can add, rename and move.', 'Changing a recipe also works out new cook times for each step.', 'Ask Claude about changing a recipe, and save your own version.', 'Say when you want to eat, and see when to start each step.']],
+  ['This version', ['Spices, salt and sugar always show in grams, even if the photo used ml. You still fill your container in ml.']],
+  ['Before that', ['The buttons along the bottom are gone. Everything is in the menu: tap the three lines at the top left.', 'The search box stays at the top of every screen.', 'This Updates page.']],
+  ['Earlier', ['The app is now called What\u2019s Cooking, with sections you can add, rename and move.', 'Changing a recipe also works out new cook times for each step.', 'Ask Claude about changing a recipe, and save your own version.', 'Say when you want to eat, and see when to start each step.']],
 ];
 const DOWNLOADS = 'https://github.com/lahcrafts23/bbq-recipes/releases/tag/android-latest';
 let build = 0;
