@@ -1,0 +1,22 @@
+{
+  "name": "bbq-recipes",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline BBQ recipe book for Android",
+  "scripts": {
+    "test": "node tests/calc.test.js && node tests/app.test.js",
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.1",
+    "@fontsource/barlow": "^6.0.1",
+    "@fontsource/barlow-condensed": "^6.0.1"
+  }
+}

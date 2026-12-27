@@ -1,0 +1,256 @@
+(() => {
+'use strict';
+const TYPES = ['Beef','Pork','Lamb','Chicken','Other meat','Seafood','Sides and salads','Rubs','Sauces and marinades','Bread and sweets','Other'];
+const MARKS = {fav: 'Favourite', cooked: 'Cooked', want: 'Want to try'}, MARK_LISTS = {fav: 'Favourites', cooked: 'Cooked', want: 'Want to try'};
+const COOKERS = {photo: 'Recipe', kettle: 'Kettle', oven: 'Oven', gas: 'Gas'};
+const $ = id => document.getElementById(id);
+const recipes = new Map(), mine = new Map();     // mine: marks and notes, kept apart so a new recipe file never wipes them
+let find = '', filter = 'All', lastHash = null, listScroll = 0, sizing = {}, cooker = {}, ml = '', askDelete = '', noteDraft = {}, timer;
+
+/* ---------- small helpers ---------- */
+const h = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'value') e.value = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat(9).filter(k => k != null && k !== false).map(k => k instanceof Node ? k : String(k)));
+  return e;
+};
+const str = v => typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '';
+const num = v => { const n = typeof v === 'string' ? parseFloat(v.replace(',', '.')) : v; return Number.isFinite(n) && n > 0 ? n : null; };
+const arr = v => Array.isArray(v) ? v : [];
+const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const say = (t, stay) => { clearTimeout(timer); $('msg').textContent = t; $('msg').hidden = !t; if (t && !stay) timer = setTimeout(() => { $('msg').hidden = true; }, 6000); };
+const mins = m => m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + Math.round(m % 60) + ' min' : '') : Math.round(m) + ' min';
+const day = t => new Date(t).toLocaleDateString('en-NZ', {day: 'numeric', month: 'short', year: 'numeric'});
+
+/* ---------- storage on the phone ---------- */
+let db;
+const opened = new Promise((ok, no) => {
+  const q = indexedDB.open('bbq-recipes', 1);
+  q.onupgradeneeded = () => { q.result.createObjectStore('recipes', {keyPath: 'id'}); q.result.createObjectStore('mine', {keyPath: 'id'}); };
+  q.onsuccess = () => ok(db = q.result); q.onerror = () => no(q.error);
+});
+const save = fn => new Promise((ok, no) => {
+  const t = db.transaction(['recipes', 'mine'], 'readwrite');
+  fn(t.objectStore('recipes'), t.objectStore('mine'));
+  t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error);
+});
+const all = s => new Promise((ok, no) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+const my = id => mine.get(id) || {id, notes: []};
+async function setMine(id, patch) {
+  const m = {...my(id), ...patch, changed: Date.now()};
+  try { await save((_, s) => s.put(m)); mine.set(id, m); draw(); return true; }
+  catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.'); return false; }
+}
+
+/* ---------- recipe files ---------- */
+function clean(r) {
+  if (!r || typeof r !== 'object' || !str(r.id) || !/^[\w-]{1,80}$/.test(r.id) || !str(r.name)) return null;
+  const ver = v => v && (str(v.setup) || arr(v.steps).length) ? {setup: str(v.setup), steps: arr(v.steps).map(str).filter(Boolean), tempC: num(v.tempC), minutes: num(v.minutes)} : null;
+  return {id: r.id, name: str(r.name), nameSuggested: !!r.nameSuggested, type: TYPES.includes(r.type) ? r.type : 'Other',
+    serves: num(r.serves), meatGrams: num(r.meatGrams), prepMin: num(r.prepMin), cookMin: num(r.cookMin), cookTempC: num(r.cookTempC), coreTempC: num(r.coreTempC),
+    ingredients: arr(r.ingredients).filter(i => str(i?.item)).map(i => ({item: str(i.item), amount: num(i.amount), unit: str(i.unit), original: str(i.original), grams: num(i.grams), gPerMl: num(i.gPerMl), group: str(i.group), main: !!i.main})),
+    steps: arr(r.steps).map(str).filter(Boolean),
+    versions: {kettle: ver(r.versions?.kettle), oven: ver(r.versions?.oven), gas: ver(r.versions?.gas)},
+    swaps: arr(r.swaps).filter(s => str(s?.from) && str(s?.to)).map(s => ({from: str(s.from), to: str(s.to), how: str(s.how)})),
+    unanswered: arr(r.unanswered).map(str).filter(Boolean), warning: str(r.warning)};
+}
+async function openFile(file) {
+  let d;
+  try { d = JSON.parse(await file.text()); } catch { d = null; }
+  if (d?.format !== 'bbq-recipes') { say('That is not a recipe file. Look for bbq-recipes.json, usually in Downloads.', true); return; }
+  if (d.version > 1) { say('That file is from a newer version of the app. Update the app first.', true); return; }
+  const list = arr(d.recipes).map(clean).filter(Boolean), fresh = list.filter(r => !recipes.has(r.id)).length;
+  const marks = arr(d.mine).filter(m => str(m?.id) && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, changed: num(m.changed) || 1,
+    notes: arr(m.notes).filter(n => str(n?.text)).map(n => ({at: num(n.at) || Date.now(), text: str(n.text)}))}));
+  if (!list.length) { say('There are no recipes in that file.', true); return; }
+  try { await save((r, m) => { list.forEach(x => r.put(x)); marks.forEach(x => m.put(x)); }); }
+  catch (e) { console.error(e); say('Those recipes did not save. Your phone may be out of storage.', true); return; }
+  list.forEach(r => recipes.set(r.id, r)); marks.forEach(m => mine.set(m.id, m));
+  const upd = list.length - fresh;
+  say([fresh && `Added ${count(fresh, 'recipe')}.`, upd && `Updated ${count(upd, 'recipe')}.`, upd && 'Your notes are kept.'].filter(Boolean).join(' '));
+  if (location.hash === '#recipes' || !location.hash) draw(true); else location.hash = 'recipes';
+}
+const pickFile = () => { $('file').value = ''; $('file').click(); };
+const plug = () => window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
+const cancelled = e => /cancel|abort/i.test((e?.message || '') + (e?.name || ''));
+async function shareText(title, text) {
+  try {
+    if (plug()) await plug().Share.share({title, text, dialogTitle: 'Send recipe'});
+    else if (navigator.share) await navigator.share({title, text});
+    else { await navigator.clipboard.writeText(text); say('Recipe copied.'); }
+  } catch (e) { if (!cancelled(e)) { console.error(e); say('That could not be shared.'); } }
+}
+async function backup() {
+  const name = `bbq-recipes-backup-${new Date().toLocaleDateString('en-CA')}.json`;
+  const data = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), recipes: [...recipes.values()], mine: [...mine.values()]});
+  try {
+    if (plug()) {
+      const {uri} = await plug().Filesystem.writeFile({path: name, data, directory: 'CACHE', encoding: 'utf8'});
+      await plug().Share.share({title: name, files: [uri], dialogTitle: 'Save your backup'});
+    } else { const a = h('a', {href: URL.createObjectURL(new Blob([data])), download: name}); a.click(); }
+  } catch (e) { if (!cancelled(e)) { console.error(e); say('The backup did not save. Try again.'); } }
+}
+
+/* ---------- scaling ---------- */
+function scaleOf(r) {
+  const s = sizing[r.id] || {}, by = s.by || (r.serves ? 'people' : r.meatGrams ? 'weight' : 'times');
+  const base = by === 'people' ? r.serves : by === 'weight' ? r.meatGrams / 1000 : 1;
+  const value = s.value ?? base;
+  return {by, base, value, k: value / base};
+}
+function sizer(r) {
+  const s = scaleOf(r), ways = [r.serves && ['people', 'People'], r.meatGrams && ['weight', 'Meat weight'], ['times', 'Times']].filter(Boolean);
+  const set = (v, redraw = true) => { sizing[r.id] = {by: s.by, value: v}; if (redraw) draw(); else amounts(r); };
+  const inc = s.by === 'people' ? 1 : s.by === 'weight' ? .1 : .5, unit = {people: 'people', weight: 'kg', times: 'times'}[s.by];
+  const show = +s.value.toFixed(2);
+  const input = h('input', {id: 'size', inputmode: 'decimal', 'aria-label': unit, value: show, autocomplete: 'off',
+    oninput: e => { const v = num(e.target.value); if (v && v < 1000) set(v, false); }, onfocus: e => e.target.select()});   // no redraw on leaving the box: that would swallow the next tap
+  const bump = d => set(Math.min(999, Math.max(inc, Math.round((scaleOf(r).value + d) / inc) * inc)));
+  return h('section', {class: 'panel'}, h('h3', {}, 'How much are you making?'),
+    ways.length > 1 ? h('div', {class: 'even', role: 'group'}, ways.map(([k, t]) => h('button', {'aria-pressed': String(k === s.by), onclick: () => {
+      const base = k === 'people' ? r.serves : k === 'weight' ? r.meatGrams / 1000 : 1;
+      sizing[r.id] = {by: k, value: base * scaleOf(r).k}; draw(true); }}, t))) : null,
+    h('div', {class: 'step'}, h('button', {'aria-label': 'Less', onclick: () => bump(-inc)}, '−'), h('label', {}, input, h('span', {}, unit)), h('button', {'aria-label': 'More', onclick: () => bump(inc)}, '+')),
+    h('div', {id: 'sizenote'}));
+}
+function ingredientRows(r, k) {
+  let g = '';
+  return r.ingredients.flatMap(i => {
+    const head = i.group !== g && i.group ? h('li', {class: 'g'}, i.group) : null; g = i.group;
+    const a = Calc.amount(i, k);
+    return [head, h('li', {}, a ? h('b', {}, a) : null, i.item)];
+  }).filter(Boolean);
+}
+// Refresh just the numbers, so typing a size keeps the keyboard open.
+function amounts(r) {
+  const {k} = scaleOf(r), changed = Math.abs(k - 1) > .005;
+  $('ing')?.replaceChildren(...ingredientRows(r, k));
+  const notes = changed ? [h('p', {class: 'sub', style: 'margin:12px 0 0'}, `The recipe is for ${[r.serves && count(r.serves, 'person').replace('persons', 'people'), r.meatGrams && Calc.grams(r.meatGrams) + ' of meat'].filter(Boolean).join(', ') || 'one batch'}. `
+    + (r.cookMin || r.coreTempC ? `Cooking time does not change in step with size${r.coreTempC ? `, so go by ${r.coreTempC} °C in the middle` : ', so check it as you go'}.` : '')),
+    h('button', {class: 'link', onclick: () => { delete sizing[r.id]; draw(true); }}, 'Back to the original size')] : [];
+  $('sizenote')?.replaceChildren(...notes);
+  document.querySelectorAll('.stepnote').forEach(e => { e.hidden = !changed; });
+}
+
+/* ---------- rub container ---------- */
+function rubPanel(r) {
+  const rub = Calc.rubParts(r); if (!rub) return null;
+  const out = h('div', {});
+  const work = () => {
+    const v = num(ml);
+    if (!v) { out.replaceChildren(h('p', {class: 'sub', style: 'margin:10px 0 0'}, `The recipe as written fills about ${Calc.millilitres(rub.ml)}.`)); return; }
+    const f = Calc.fill(rub, v);
+    out.replaceChildren(h('ul', {class: 'ing'}, f.parts.map(p => h('li', {}, h('b', {}, `${Calc.grams(p.grams)} (${Calc.spoons(p.ml)})`), p.item))),
+      h('p', {style: 'margin-top:12px'}, h('strong', {}, `About ${Calc.grams(f.total)} in total.`), ' Every spice packs a bit differently, so this is close, not exact.'),
+      rub.left.length ? h('p', {class: 'sub'}, 'Not counted, because the recipe gives no weight: ' + rub.left.join(', ') + '.') : '');
+  };
+  const input = h('input', {id: 'ml', inputmode: 'decimal', placeholder: 'Such as 250', value: ml, autocomplete: 'off', oninput: e => { ml = e.target.value; localStorage.ml = ml; work(); }});
+  work();
+  return h('section', {class: 'panel'}, h('h3', {}, 'Fill a container'), h('label', {for: 'ml'}, 'Container size in ml'), input, out);
+}
+
+/* ---------- screens ---------- */
+const hasMark = (id, k) => !!my(id)[k];
+function row(r) {
+  const m = my(r.id), bits = [r.type, r.cookMin && mins(r.cookMin), ...Object.keys(MARKS).filter(k => m[k]).map(k => MARKS[k])].filter(Boolean);
+  return h('li', {}, h('button', {class: 'item', onclick: () => { listScroll = scrollY; location.hash = r.id; }}, h('b', {}, r.name), h('span', {class: 'sub'}, bits.join(', '))));
+}
+function listItems() {
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean), mk = Object.keys(MARK_LISTS).find(k => MARK_LISTS[k] === filter);
+  const hit = [...recipes.values()].filter(r => (filter === 'All' || (mk ? hasMark(r.id, mk) : r.type === filter))
+    && words.every(w => (r.name + ' ' + r.type + ' ' + r.ingredients.map(i => i.item).join(' ')).toLowerCase().includes(w))).sort((a, b) => a.name.localeCompare(b.name));
+  return hit.length ? h('ul', {class: 'list'}, hit.map(row)) : h('p', {}, words.length ? 'Nothing matches that.' : `Nothing here yet. Open a recipe and tap ${mk ? MARKS[mk] : 'a button'} to add it.`);
+}
+function viewRecipes() {
+  if (!recipes.size) return [h('h2', {}, 'Bring in your recipes'), h('p', {}, 'In the BBQ recipe sorter, open Save and tap Save recipe file. Then open that file here. It is called bbq-recipes.json and is usually in Downloads.'), h('button', {class: 'main', onclick: pickFile}, 'Open recipe file')];
+  const have = [...recipes.values()], kinds = ['All', ...Object.entries(MARK_LISTS).filter(([k]) => have.some(r => hasMark(r.id, k))).map(x => x[1]), ...TYPES.filter(t => have.some(r => r.type === t))];
+  if (!kinds.includes(filter)) filter = 'All';
+  const list = h('div', {}, listItems());
+  return [h('input', {id: 'find', type: 'search', placeholder: 'Find a recipe or ingredient', 'aria-label': 'Find a recipe or ingredient', value: find, autocomplete: 'off', oninput: e => { find = e.target.value; list.replaceChildren(listItems()); }}),
+    h('div', {class: 'chips', style: 'margin-top:10px', role: 'group', 'aria-label': 'Show'}, kinds.map(k => h('button', {'aria-pressed': String(k === filter), onclick: () => { filter = k; draw(true); }}, k))), list];
+}
+function viewRubs() {
+  const rubs = [...recipes.values()].filter(r => Calc.rubParts(r)).sort((a, b) => a.name.localeCompare(b.name));
+  return [h('h2', {}, 'Rubs'), h('p', {}, rubs.length ? 'Pick a rub, then type the size of your container in ml. You will get the grams and spoons to fill it.' : 'Recipes with a dry rub made from scratch will show up here, ready to work out for your container.'),
+    h('ul', {class: 'list'}, rubs.map(row))];
+}
+function viewBackup() {
+  return [h('h2', {}, 'Add and back up'), h('h3', {}, 'Add recipes'), h('p', {}, 'Open a new recipe file from the sorter, or a backup. Your notes and favourites are kept.'), h('button', {class: recipes.size ? '' : 'main', onclick: pickFile}, 'Open recipe file'),
+    h('h3', {}, 'Back up'), h('p', {}, 'Your recipes and notes are only on this phone. Save a backup to Google Drive or email it to yourself, so you have them if you lose or change your phone.'),
+    h('button', {class: 'main', disabled: !recipes.size, onclick: backup}, 'Save a backup')];
+}
+function asText(r) {
+  const {k} = scaleOf(r), c = cooker[r.id] || 'photo', v = r.versions[c], L = [r.name, ''];
+  if (r.serves) L.push('Serves about ' + Calc.fraction(r.serves * k));
+  if (r.coreTempC) L.push(`Cook to ${r.coreTempC} °C in the middle`);
+  L.push('', 'Ingredients'); let g = '';
+  for (const i of r.ingredients) { if (i.group !== g) { g = i.group; if (g) L.push('', g); } L.push('- ' + [Calc.amount(i, k), i.item].filter(Boolean).join(' ')); }
+  L.push('', v ? `Method (${COOKERS[c].toLowerCase()})` : 'Method'); if (v?.setup) L.push(v.setup);
+  (v ? v.steps : r.steps).forEach((s, i) => L.push(`${i + 1}. ${s}`));
+  if (Math.abs(k - 1) > .005) L.push('', 'Ingredient amounts were changed to suit. Any amounts in the method are for the original size.');
+  return L.join('\n');
+}
+function viewRecipe(r) {
+  const m = my(r.id), c = cooker[r.id] || 'photo', v = r.versions[c], ways = Object.keys(COOKERS).filter(k => k === 'photo' || r.versions[k]);
+  const temp = v ? v.tempC : r.cookTempC, time = v ? v.minutes : r.cookMin;
+  const facts = [['Prep', r.prepMin && mins(r.prepMin)], ['Cook', time && mins(time)], ['Heat', temp && temp + ' °C'], ['Meat middle', r.coreTempC && r.coreTempC + ' °C']].filter(f => f[1]);
+  const steps = v ? v.steps : r.steps;
+  const note = h('textarea', {id: 'note', placeholder: 'What worked? What would you change next time?', 'aria-label': 'New note', value: noteDraft[r.id] || '', oninput: e => { noteDraft[r.id] = e.target.value; }});
+  return [h('h2', {}, r.name),
+    h('div', {class: 'even'}, Object.entries(MARKS).map(([k, t]) => h('button', {'aria-pressed': String(!!m[k]), onclick: () => setMine(r.id, {[k]: !m[k], ...(k === 'cooked' && !m.cooked ? {want: false} : {})})}, t))),
+    ways.length > 1 ? [h('h3', {}, 'Cooking it on'), h('div', {class: 'even', role: 'group', 'aria-label': 'Cooker'}, ways.map(k => h('button', {'aria-pressed': String(k === c), onclick: () => { cooker[r.id] = k; draw(true); }}, COOKERS[k])))] : null,
+    facts.length ? h('dl', {}, facts.map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b)))) : null,
+    r.warning ? h('p', {class: 'note'}, h('strong', {}, 'Check this: '), r.warning) : null,
+    r.unanswered.length ? h('p', {class: 'note'}, h('strong', {}, 'Missing from the photo: '), r.unanswered.join(' ')) : null,
+    r.ingredients.length ? [sizer(r), h('h3', {}, 'Ingredients'), h('ul', {class: 'ing', id: 'ing'})] : null,
+    rubPanel(r),
+    v?.setup ? [h('h3', {}, 'Set up'), h('p', {}, v.setup)] : null,
+    steps.length ? [h('h3', {}, 'Method'), v ? h('p', {class: 'sub'}, 'This version was written by Claude. Tap Recipe above for the one from your photo.') : null,
+      h('p', {class: 'note stepnote', hidden: true}, 'Any amounts in these steps are for the original size. Use the ingredient list for your size.'), h('ol', {}, steps.map(s => h('li', {}, h('span', {}, s))))] : null,
+    r.swaps.length ? h('details', {}, h('summary', {}, 'Ingredient swaps'), h('div', {}, r.swaps.map(s => h('p', {}, h('strong', {}, `${s.from}: `), `use ${s.to}. ${s.how}`)))) : null,
+    r.ingredients.some(i => i.original) ? h('details', {}, h('summary', {}, 'Ingredients as written in the photo'), h('div', {}, r.ingredients.filter(i => i.original).map(i => h('p', {}, i.original)))) : null,
+    h('h3', {}, 'My notes'), arr(m.notes).map(n => h('div', {class: 'note'}, h('div', {class: 'sub'}, day(n.at)), n.text, h('div', {}, h('button', {class: 'link', onclick: async () => {
+      if (await setMine(r.id, {notes: my(r.id).notes.filter(x => x !== n)}) && !noteDraft[r.id]) { noteDraft[r.id] = n.text; draw(true); say('Note removed. Its text is in the box if you want it back.'); } }}, 'Remove')))),
+    note, h('button', {class: 'main', onclick: async () => {
+      const t = note.value.trim(); if (!t) return;
+      if (await setMine(r.id, {cooked: true, want: false, notes: [{at: Date.now(), text: t}, ...arr(my(r.id).notes)]})) { delete noteDraft[r.id]; draw(true); } }}, 'Save note'),
+    h('div', {class: 'row', style: 'margin-top:30px'}, h('button', {onclick: () => shareText(r.name, asText(r))}, 'Send to someone')),
+    askDelete === r.id ? h('div', {class: 'panel'}, h('p', {}, 'Delete this recipe and its notes from the phone?'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => remove(r.id)}, 'Delete recipe'), h('button', {onclick: () => { askDelete = ''; draw(); }}, 'Keep it')))
+      : h('p', {style: 'margin-top:14px'}, h('button', {class: 'link', onclick: () => { askDelete = r.id; draw(); }}, 'Delete this recipe'))];
+}
+async function remove(id) {
+  try { await save((r, m) => { r.delete(id); m.delete(id); }); } catch (e) { console.error(e); say('That did not delete. Try again.'); return; }
+  recipes.delete(id); mine.delete(id); askDelete = ''; history.back();
+}
+
+/* ---------- drawing ---------- */
+const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], backup: ['Back up', viewBackup]};
+let from = 'recipes';
+function draw() {
+  const hash = location.hash.slice(1), r = recipes.get(hash), tab = r ? from : VIEWS[hash] ? hash : 'recipes', moved = hash !== lastHash;
+  if (!r) from = tab;
+  const open = moved ? [] : [...document.querySelectorAll('#view details')].map(d => d.open), focus = !moved && document.activeElement?.id, chips = document.querySelector('.chips')?.scrollLeft;
+  $('tabs').replaceChildren(...Object.entries(VIEWS).map(([k, [t]]) => h('a', {href: '#' + k, 'aria-current': k === tab ? 'page' : null}, t)));
+  $('view').replaceChildren(...[r ? viewRecipe(r) : VIEWS[tab][1]()].flat(9).filter(Boolean));
+  if (r?.ingredients.length) amounts(r);
+  document.querySelectorAll('#view details').forEach((d, i) => { if (open[i]) d.open = true; });
+  if (chips && document.querySelector('.chips')) document.querySelector('.chips').scrollLeft = chips;
+  if (focus === 'note') $('note')?.focus();
+  if (moved) { scrollTo(0, !r && lastHash && !VIEWS[lastHash] ? listScroll : 0); askDelete = ''; }
+  lastHash = hash;
+  plug()?.ScreenOn?.set({on: !!r}).catch(() => {});      // the Android side keeps the screen lit while a recipe is open
+}
+addEventListener('hashchange', draw);
+history.scrollRestoration = 'manual';
+$('file').addEventListener('change', e => { if (e.target.files[0]) openFile(e.target.files[0]); });
+opened.then(async () => {
+  for (const r of await all('recipes')) recipes.set(r.id, r);
+  for (const m of await all('mine')) mine.set(m.id, m);
+  ml = localStorage.ml || ''; navigator.storage?.persist?.(); draw();
+}).catch(e => { console.error(e); say('Your recipes could not be opened. Close the app and open it again.', true); });
+})();

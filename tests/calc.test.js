@@ -1,0 +1,17 @@
+const a = require('assert'), c = require('../www/calc.js');
+a.equal(c.fraction(1.52), '1½'); a.equal(c.fraction(.98), '1'); a.equal(c.fraction(.01), '⅛'); a.equal(c.fraction(12.4), '12');
+a.equal(c.amount({amount: 4.25, unit: 'kg', grams: 4250}, 2), '8.5 kg');
+a.equal(c.amount({amount: 2, unit: 'tbsp', grams: 25}, 1), '25 g (2 tbsp)');
+a.equal(c.amount({amount: 1, unit: 'tbsp', grams: 12}, .5), '6 g (1½ tsp)');
+a.equal(c.amount({amount: .6, unit: 'ml', grams: .3}, 1), '0.3 g (⅛ tsp)');
+a.equal(c.amount({amount: 45, unit: 'ml', grams: 50}, 1), '45 ml (3 tbsp)');
+a.equal(c.amount({amount: 200, unit: 'ml'}, 6), '1.2 L');
+a.equal(c.amount({amount: 8, unit: 'whole'}, .5), '4');
+a.equal(c.amount({amount: 1.5, unit: 'bunches'}, 1), '1½ bunches');
+a.equal(c.amount({amount: null, unit: ''}, 3), '');
+const rub = {type: 'Rubs', ingredients: [{item: 'salt', amount: 2, unit: 'tbsp', grams: 36, gPerMl: 1.2}, {item: 'paprika', amount: 4, unit: 'tbsp', gPerMl: .5}, {item: 'love', amount: null}]};
+const p = c.rubParts(rub); a.equal(Math.round(p.ml), 90); a.deepEqual(p.left, ['love']);
+const f = c.fill(p, 180); a.equal(Math.round(f.parts[0].grams), 72); a.equal(Math.round(f.parts[1].grams), 60); a.equal(Math.round(f.parts.reduce((s, x) => s + x.ml, 0)), 180);
+a.equal(c.rubParts({type: 'Pork', ingredients: [{item: 'pork rub', amount: 150, unit: 'g', grams: 150, gPerMl: .6, group: 'Rub'}]}), null);
+a.equal(c.rubParts({type: 'Pork', ingredients: [{item: 'butter', amount: 150, unit: 'g', grams: 150, gPerMl: .9, group: 'Sauce'}, ...rub.ingredients]}), null);
+console.log('calc ok');
