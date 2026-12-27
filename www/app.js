@@ -128,6 +128,9 @@ async function openFile(file) {
   const shop = arr(d.shop).filter(x => str(x?.text) || str(x?.name)).map(x => ({id: str(x.id) || Math.random().toString(36).slice(2), name: str(x.name), key: str(x.key), text: str(x.text), aisle: Kitchen.AISLES.includes(x.aisle) ? x.aisle : 'Other things', g: num(x.g), ml: num(x.ml), n: num(x.n), unit: str(x.unit), from: arr(x.from).map(str), done: !!x.done}));
   if (shop.length && !arr(app.shop).length) extra.shop = shop;
   if (arr(d.have).length && !arr(app.have).length) extra.have = d.have.map(str).filter(Boolean);
+  const meals = arr(d.meals).filter(x => str(x?.id) && str(x.name) && !arr(app.meals).some(y => y.id === x.id)).map(x => ({id: str(x.id), name: str(x.name), eat: num(x.eat) || 0, spare: num(x.spare) || 0, done: arr(x.done).filter(k => typeof k === 'string'),
+    items: arr(x.items).filter(y => str(y?.id)).map(y => ({id: str(y.id), c: Object.hasOwn(COOKERS, y.c) ? y.c : 'photo', before: Math.min(1440, Math.max(0, num(y.before) || 0))}))}));
+  if (meals.length) extra.meals = [...arr(app.meals), ...meals];
   const nextApp = Object.keys(extra).length ? {...app, ...extra} : app;
   try { await save((r, m, p) => { list.forEach(x => r.put(x)); marks.forEach(x => m.put(x)); pics.forEach(x => p.put(x)); if (nextApp !== app) m.put(nextApp); }); app = nextApp; }
   catch (e) { console.error(e); say('Those recipes did not save. Your phone may be out of storage.', true); return; }
@@ -149,7 +152,7 @@ async function shareText(title, text, dialogTitle = 'Send recipe') {
 async function backup() {
   let pics = []; try { pics = await all('pics'); } catch (e) { console.error(e); }
   const name = `whats-cooking-backup-${new Date().toLocaleDateString('en-CA')}.json`;
-  const data = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), ...(app.sections ? {sections: app.sections} : {}), shop: arr(app.shop), have: arr(app.have), pics, recipes: [...recipes.values()], mine: [...mine.values()].map(({plan, ask, conv, ...m}) => m)});
+  const data = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), ...(app.sections ? {sections: app.sections} : {}), shop: arr(app.shop), have: arr(app.have), meals: arr(app.meals), pics, recipes: [...recipes.values()], mine: [...mine.values()].map(({plan, ask, conv, ...m}) => m)});
   try {
     if (plug()) {
       const {uri} = await plug().Filesystem.writeFile({path: name, data, directory: 'CACHE', encoding: 'utf8'});
@@ -578,7 +581,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
+  ['This version', ['Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Save a whole meal you have planned, and open it again when you want it.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
   ['Before that', ['The front screen and the menu now have the filters in place of the list of sections. Your own sections are in the filters too.', 'Plan a whole meal: search and filter to find the recipes you want.', 'The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
   ['Earlier', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
   ['Before those', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],

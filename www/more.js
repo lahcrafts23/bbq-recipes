@@ -168,11 +168,36 @@ window.More = a => {
   const line = m => { const d = dishes(m), on = d.filter(x => x.flow), f = Flow.meal(on.map(x => ({plan: x.flow, before: x.before || 0, cooker: a.heatOf(x.r, x.c), tempC: x.r.versions[x.c]?.tempC || x.r.cookTempC || 0, type: x.r.type, name: x.r.name})), m.eat, m.spare);
     return {d, ...f, items: f.items.map(x => ({...x, r: on[x.dish].r, key: on[x.dish].id + x.step})), cards: Flow.bundle(f.items).map(g => ({at: g.at, r: on[g.dish].r, id: on[g.dish].id, items: g.items, keys: g.items.map(x => on[g.dish].id + x.step)})), notes: on.map((x, i) => [x.r.name, f.notes[i]]).filter(x => x[1].length)}; };
   const isDone = (m, card) => card.keys.every(k => m.done.includes(k));
-  let mealing = Promise.resolve();
+  let mealing = Promise.resolve(), mealName = null;
+  const saved = () => arr(app().meals);
+  const nameFor = m => { const n = dishes(m).map(x => x.r.name.split(/ [\u2013-] |\(/)[0].trim()); return n.slice(0, 2).join(', ') + (n.length > 2 ? ` and ${n.length - 2} more` : ''); };
+  const keepMeal = (m, name) => { const x = {id: id(), name: str(name) || nameFor(m), items: m.items, eat: m.eat, spare: m.spare, done: m.done}; return a.setApp({meals: [x, ...saved()], meal: {...m, saved: x.id}}).then(ok => ok && x); };
+  const saveMeal = name => { mealName = null; mealing = mealing.then(async () => { const m = meal(), x = m.items.length && await keepMeal(m, name); if (x) say(`Saved as ${x.name}.`); }).catch(e => { console.error(e); say('That did not save. Try again.'); }); };
+  // Opening a saved meal puts away the one that is open, and saves it first if it was not. A meal whose day has gone moves to the same time on the next day there is time for.
+  const openMeal = async x => {
+    mealName = null; let kept;
+    mealing = mealing.then(async () => { const m = meal(); if (dishes(m).length && !saved().some(y => y.id === m.saved)) kept = await keepMeal(m); }).catch(e => { console.error(e); });
+    await mealing; const old = meal(); if (dishes(old).length && !old.saved) { say('The meal you have open did not save, so it was left as it is.'); return; }
+    let {eat, done} = x;
+    if (!(eat > Date.now())) {
+      const t = new Date(eat || new Date().setHours(18, 0, 0, 0)), d = new Date(), l = line({...x, eat: 1e12, done: []}), need = l.cards.length ? 1e12 - l.cards[0].at : 0;
+      d.setHours(t.getHours(), t.getMinutes(), 0, 0); while (d.getTime() - need < Date.now()) d.setDate(d.getDate() + 1); eat = d.getTime(); done = [];
+    }
+    await setMeal({items: x.items, spare: x.spare, eat, done, remind: false, saved: x.id}); scrollTo(0, 0);
+    say(`Opened ${x.name}.` + (kept ? ` Your other meal is saved as ${kept.name}.` : '') + (old.remind ? ' Reminders are off, so turn them on for this one if you want them.' : ''));
+  };
+  const savedMeals = m => { const list = saved().filter(x => x.id !== m.saved); const all = list.length ? h('ul', {class: 'list', id: 'saved'}, list.map(x => h('li', {class: 'buy'},
+      h('div', {class: 'pickname'}, h('b', {}, x.name), h('span', {class: 'sub'}, [count(dishes(x).length, 'recipe'), x.eat > Date.now() ? when(x.eat, Date.now()) : ''].filter(Boolean).join(', '))),
+      removing === x.id ? h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => { removing = ''; a.setApp({meals: saved().filter(y => y.id !== x.id)}); }}, 'Remove it'), h('button', {onclick: () => { removing = ''; draw(); }}, 'Keep it'))
+        : h('div', {class: 'row'}, h('button', {'aria-label': `Open ${x.name}`, onclick: () => openMeal(x)}, 'Open'), h('button', {class: 'link', 'aria-label': `Remove ${x.name}`, onclick: () => { removing = x.id; draw(); }}, 'Remove'))))) : null;
+    return !all ? null : dishes(m).length ? h('details', removing ? {open: ''} : {}, h('summary', {}, `Open a saved meal (${list.length})`), all) : [h('h3', {}, 'Saved meals'), all]; };
   const setMeal = patch => mealing = mealing.then(async () => {
     const old = meal(), m = {...old, ...(typeof patch === 'function' ? patch(old) : patch), ids: []}, N = plug()?.LocalNotifications;
     if (N && arr(old.ids).length) await N.cancel({notifications: old.ids.map(n => ({id: n}))}).catch(e => console.error(e));
-    if (!await a.setApp({meal: m}) || !m.remind || !N || !m.items.length) return;
+    if (!m.items.length) m.saved = null;
+    // A saved meal follows the changes made to it while it is open.
+    const meals = m.saved && saved().some(x => x.id === m.saved) ? {meals: saved().map(x => x.id === m.saved ? {...x, items: m.items, eat: m.eat, spare: m.spare, done: m.done} : x)} : {};
+    if (!await a.setApp({meal: m, ...meals}) || !m.remind || !N || !m.items.length) return;
     const l = line(m), d = l.d, base = 1000000000 + Math.floor(Date.now() / 1000) % 1000000 * 100, list = [];
     const add = (at, title, body) => { if (at <= Date.now() || list.length > 90) return; const same = list.find(n => n.schedule.at.getTime() === at); if (same) same.body += '. ' + body; else list.push({id: base + list.length, title, body, channelId: 'steps', smallIcon: 'ic_stat_bbq', schedule: {at: new Date(at), allowWhileIdle: true}, extra: {to: 'meal'}}); };
     const soon = []; for (const x of l.cards) if (!isDone(m, x)) { soon.push([x.at, `${x.r.name}: ${x.items.map(y => y.text).join(' ')}`]); for (const y of x.items) for (const c of y.checks) soon.push([c, `${x.r.name}: quick check and spritz.`]); }
@@ -194,7 +219,8 @@ window.More = a => {
   function viewMeal() {
     const m = meal(), l = line(m), d = l.d, cards = l.cards, now = Date.now(), todo = cards.filter(x => !isDone(m, x)), first = cards[0], late = first && !m.done.length && first.at < now - MIN && m.eat > now;
     const soon = first ? Math.ceil((now + (m.eat - first.at)) / (5 * MIN)) * 5 * MIN : 0, item = (x, patch) => setMeal({items: m.items.map(y => y.id === x.id ? {...y, ...patch} : y)});
-    return [h('h2', {}, 'Plan a whole meal'), d.length ? null : h('p', {}, 'Add your main, sides and sauces, and pick when you want to eat. You get one list that says when to start every step.'),
+    const mine = saved().find(x => x.id === m.saved);
+    return [h('h2', {}, mine ? mine.name : 'Plan a whole meal'), d.length ? null : h('p', {}, 'Add your main, sides and sauces, and pick when you want to eat. You get one list that says when to start every step.'),
       d.map(x => panel(x.r.name, h('p', {class: 'sub'}, [COOKERS[x.c], x.none ? 'no times known, so it is not in the list below' : mins(x.flow.total), (x.r.versions[x.c]?.tempC || x.r.cookTempC) && (x.r.versions[x.c]?.tempC || x.r.cookTempC) + ' °C'].filter(Boolean).join(', ')),
         Object.values(x.r.versions).some(Boolean) ? (() => { const s = h('select', {'aria-label': `How to cook ${x.r.name}`, onchange: e => item(x, {c: e.target.value})}, Object.keys(COOKERS).filter(k => k === 'photo' || x.r.versions[k]).map(k => h('option', {value: k}, COOKERS[k]))); s.value = x.c; return s; })() : null,
         h('label', {class: 'gap'}, h('span', {}, 'Ready how many minutes before eating?'), h('input', {inputmode: 'numeric', value: x.before || 0, onchange: e => { const v = Math.round(Number(e.target.value)); if (v >= 0 && v <= 1440) item(x, {before: v}); else e.target.value = x.before || 0; }})),
@@ -205,12 +231,17 @@ window.More = a => {
           : todo.length ? h('p', {class: 'big'}, m.done.length ? `Next at ${when(todo[0].at, now)}` : `Start at ${when(first.at, now)}`) : cards.length ? h('p', {class: 'big'}, 'All done. Enjoy it.') : null,
         h('p', {style: 'margin:14px 0 6px'}, 'Spare time, in case it runs slow'), h('div', {class: 'even', role: 'group', 'aria-label': 'Spare time'}, [0, 15, 30, 60].map(n => h('button', {'aria-pressed': String(n === m.spare), onclick: () => setMeal({spare: n})}, n ? mins(n) : 'None'))),
         plug()?.LocalNotifications ? h('button', {style: 'width:100%;margin-top:12px', 'aria-pressed': String(!!m.remind), onclick: () => setMeal({remind: !m.remind})}, m.remind ? 'Reminders are on' : 'Remind me at each step') : null,
+        mine ? h('p', {class: 'sub'}, 'This meal is saved, and any changes you make are saved too.')
+          : panel('Save this meal for later', h('input', {id: 'meal-name', 'aria-label': 'Name for this meal', autocomplete: 'off', value: mealName ?? nameFor(m), onfocus: e => e.target.select(), oninput: e => { mealName = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') saveMeal(e.target.value); }}),
+            h('button', {class: 'main', id: 'meal-save', style: 'width:100%;margin-top:10px', onclick: () => saveMeal($('meal-name').value)}, 'Save this meal')),
+        savedMeals(m),
         l.notices.map(n => h('div', {class: 'late'}, h('p', {}, h('strong', {}, `These two clash in the ${n.what}. `), `${n.a} needs ${n.x} °C and ${n.b} needs ${n.y} °C, both from ${when(n.from, now)} to ${clock(n.to)}. Change how one of them is cooked, or have it ready earlier.`))),
         cards.length ? [h('h3', {}, 'What to do when'), h('p', {class: 'sub'}, 'Fitted together so you can get on with one dish while another cooks. Tap a job when it is done.'), h('ul', {class: 'list', id: 'timeline'}, cards.map(x => { const on = isDone(m, x); return h('li', {class: 'buy' + (todo[0] === x ? ' next' : '')}, h('div', {class: 'job'}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(on), onclick: () => setMeal({done: on ? m.done.filter(k => !x.keys.includes(k)) : [...new Set([...m.done, ...x.keys])]})},
             h('span', {class: 'box', 'aria-hidden': 'true'}, on ? '\u2713' : ''), h('span', {}, h('span', {class: 'time'}, when(x.at, now)), h('b', {}, x.r.name), x.items.map(y => [h('span', {class: 'part'}, y.text), on ? null : a.jobNotes(y)]))), on ? null : x.items.map(a.jobHow))); }), h('li', {class: 'buy'}, h('span', {class: 'time'}, `${when(m.eat, now)} Time to eat`))),
           l.notes.length ? h('details', {}, h('summary', {}, 'Good to know'), h('div', {}, l.notes.map(([name, t]) => [h('p', {}, h('b', {}, name)), t.map(y => h('p', {}, y))]))) : null,
           todo.length ? h('button', {style: 'margin-top:14px', onclick: () => setMeal({eat: m.eat + 15 * MIN})}, 'Running late: move it all 15 min') : null] : null,
-        h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => addRecipes(d.map(x => x.r))}, 'Add it all to the shopping list'), h('button', {class: 'link', onclick: () => setMeal({items: [], done: [], remind: false})}, 'Start a new meal'))] : null];
+        h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => addRecipes(d.map(x => x.r))}, 'Add it all to the shopping list'), h('button', {class: 'link', onclick: () => { mealName = null; setMeal({items: [], done: [], remind: false, saved: null}); }}, mine ? 'Put it away and start a new meal' : 'Clear this meal'))] : null,
+      d.length ? null : savedMeals(m)];
   }
   // Choosing the recipes: a search box and the same filters as everywhere else. Each one is added or taken out with a tap.
   let mealFind = '';
