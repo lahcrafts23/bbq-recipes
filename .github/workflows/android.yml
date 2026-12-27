@@ -1,0 +1,67 @@
+# Builds the BBQ Recipes Android app and puts it on the "android-latest" release,
+# ready to download and install over the last one.
+name: Build Android app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: node tests/calc.test.js
+      - run: npx cap sync android
+
+      # android/signing-key.enc is locked with the ANDROID_KEY_PASSWORD secret.
+      # Without that same key, a new build can't update the installed app.
+      - name: Unlock the signing key
+        env:
+          PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$PW" ]; then
+            echo "::warning::No ANDROID_KEY_PASSWORD secret yet: checking that the app builds, but not releasing it."
+            exit 0
+          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in android/signing-key.enc -out "$RUNNER_TEMP/key.jks" -pass env:PW \
+            || { echo "::error::Couldn't unlock the signing key: the ANDROID_KEY_PASSWORD secret is wrong."; exit 1; }
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/key.jks" >> "$GITHUB_ENV"
+
+      # The first copies were built by hand as builds 1 and 2, so these start after 10.
+      - name: Build the app
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export BUILD_NUMBER=$(( ${{ github.run_number }} + 10 ))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Put it on the release
+        if: env.KEYSTORE_FILE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk BBQ-Recipes.apk
+          NOTES="Build $BUILD_NUMBER, $(date -u +'%d %b %Y'). On your Android phone: download BBQ-Recipes.apk, open it and tap Install. Updates install over the top and keep your recipes."
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "BBQ Recipes Android app" --notes "$NOTES"
+          gh release upload android-latest BBQ-Recipes.apk --clobber
+          gh release edit android-latest --notes "$NOTES"
