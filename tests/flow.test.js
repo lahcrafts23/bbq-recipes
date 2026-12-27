@@ -22,4 +22,6 @@ const lit = m.items.filter(x => x.kind === 'fire' && x.dish < 2); a.equal(lit.le
 a.equal(m.notices.length, 0);
 const c = F.meal([{plan: veg, name: 'A', type: 'x', cooker: 'oven', tempC: 200}, {plan: veg, name: 'B', type: 'x', cooker: 'oven', tempC: 120}], E, 0); a.equal(c.notices.length, 1); a.equal(c.notices[0].what, 'oven');
 const g = F.bundle(m.items); a.ok(g.length < m.items.length); a.equal(g.flatMap(x => x.items).length, m.items.length);
+// a bigger joint: only the hands-off cooking grows, the fire is still ready when the food goes on, and the rest moves along
+const q = F.plan({steps, gaps, cooker: 'charcoal'}), big = F.stretch(q, 1.5), o = (l, k) => l.items.find(x => x.key === k); a.equal(F.heat(q).waits, 240); a.equal(big.total, q.total + 120); a.equal(o(big, 3).mins, 135); a.equal(o(big, 4).off, 180); a.equal(o(big, 5).mins, 60); a.equal(o(big, 2).off, o(q, 2).off); a.equal(F.heat(big).waits, 360); a.equal(F.stretch(q, 1), q);
 console.log('flow ok');

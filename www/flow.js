@@ -136,6 +136,24 @@
     }
     return {items: sort(items), total: now + shift, on, off, notes: s.notes.map(i => steps[i])};
   }
+  const sum = l => l.reduce((x, y) => x + y, 0);
+  // The hands-off cooking in a plan, which is the part that a bigger joint or a slower BBQ makes longer.
+  const cooks = p => p.on === null ? [] : p.items.filter(x => x.kind === 'wait' && x.off >= p.on && x.off < p.off);
+  const heat = p => ({span: p.on === null ? 0 : p.off - p.on, waits: sum(cooks(p).map(x => x.mins))});
+  // The same plan with that cooking made longer or shorter. Everything after it moves, and trimming, resting and lighting take as long as they did.
+  function stretch(p, by) {
+    const list = cooks(p); if (!list.length || Math.abs(by - 1) < .01) return p;
+    const grow = new Map(list.map(x => [x, Math.max(5, Math.round(x.mins * by / 5) * 5) - x.mins])), all = sum([...grow.values()]);
+    const moved = t => sum(list.map(x => t >= x.off + x.mins ? grow.get(x) : 0));
+    const items = p.items.map(y => {
+      const more = grow.get(y) || 0, during = list.find(x => x !== y && y.off > x.off && y.off < x.off + x.mins); let off = y.off + moved(y.off);
+      if (during) { const g = grow.get(during); off += y.kind === 'fire' ? g : Math.min(0, Math.round(g * (y.off - during.off) / during.mins)); }      // a fire lit for the next step keeps its distance from that step
+      return {...y, off, mins: y.mins + more, ...(y.checks ? {checks: y.checks.map(c => c + off - y.off).filter(c => c < off + y.mins + more - 5)} : {})};
+    });
+    const early = Math.max(0, -Math.min(...items.map(x => x.off)));
+    if (early) items.forEach(x => { x.off += early; if (x.checks) x.checks = x.checks.map(c => c + early); });
+    return {...p, items: sort(items), total: p.total + all + early, on: p.on + early, off: p.off + all + early};
+  }
   const sort = l => l.sort((x, y) => (x.at ?? x.off) - (y.at ?? y.off) || (y.kind === 'fire') - (x.kind === 'fire') || (x.dish || 0) - (y.dish || 0) || x.n - y.n);
   // How long you are free for once a hands-off job is going: until the next job of any kind.
   function free(items, ready) { items.forEach((y, n) => { const next = items.slice(n + 1).find(z => z.at > y.at)?.at ?? ready; y.free = y.kind === 'wait' && next - y.at >= 15 * M ? next : 0; }); return items; }
@@ -201,6 +219,6 @@
     }
     return out;
   }
-  const api = {plan, times, meal, bundle, known, fix, isLight, longest, spritzes};
+  const api = {plan, stretch, heat, times, meal, bundle, known, fix, isLight, longest, spritzes};
   if (typeof module !== 'undefined') module.exports = api; else root.Flow = api;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -49,6 +49,12 @@ window.More = a => {
   let cooking = load('cooking', {}), timerText = {};
   const keepCooking = () => store('cooking', cooking);
   function startCook(r) { const c = a.chosen(r); if (cooking[r.id]?.c !== c) cooking[r.id] = {at: Date.now(), n: 0, c}; keepCooking(); go('cook-' + r.id); }
+  // From putting it on to taking it off, if cooking mode was followed in real time and not just read through.
+  function onFor(r, s, plan) {
+    const f = a.flowOf(r, s.c, plan?.meat), on = f?.items.find(x => x.on), want = f ? f.off - f.on : 0; if (!on || want < 20) return 0;
+    const off = f.items.find(x => x.off >= f.off && x.kind !== 'fire'), start = s.seen?.[on.key], end = off ? s.seen?.[off.key] : Date.now(), m = start && end ? Math.round((end - start) / MIN) : 0;
+    return m >= want * .4 && m <= want * 2.5 ? m : 0;
+  }
   function viewCook(r) {
     const s = cooking[r.id] ||= {at: Date.now(), n: 0, c: a.chosen(r)};
     if (s.c !== 'photo' && !r.versions[s.c]) s.c = 'photo';
@@ -56,7 +62,8 @@ window.More = a => {
     // With a plan the jobs come in the order of the plan. The place is kept by which job it is, as making or clearing a plan changes the order.
     const keys = timed ? timed.map(x => x.key) : steps.map((_, i) => pre && !i ? 'fire' : i - pre), found = s.key === undefined ? -1 : keys.findIndex(k => String(k) === String(s.key));
     const n = s.n = found >= 0 ? found : Math.min(s.n, steps.length - 1), last = n === steps.length - 1; s.key = keys[n];
-    const move = d => { s.n = n + d; s.key = keys[n + d]; keepCooking(); draw(true); scrollTo(0, 0); };
+    // When each job was reached, so the log can fill in how long it was on for. Going back takes it off again.
+    const move = d => { s.n = n + d; s.key = keys[n + d]; s.seen ||= {}; if (d > 0) s.seen[s.key] ||= Date.now(); else delete s.seen[keys[n]]; keepCooking(); draw(true); scrollTo(0, 0); };
     const j = a.jobs(r, s.c), at = n - pre, job = timed?.[n], key = s.c + (timed ? keys[n] : n), label = pre && !n ? 'set up' : `step ${at + 1}`, {k, rk} = a.scaleOf(r);
     const guess = Calc.stepTime(steps[n]) || (job ? job.mins : j?.full && at >= 0 && j.gaps[at]) || 10, running = timers.find(t => t.recipe === r.id && t.key === key), others = timers.filter(t => t !== running);
     const box = h('input', {id: 'mins', 'aria-label': 'Timer length', autocomplete: 'off', value: timerText[r.id + key] ?? mins(guess), onfocus: e => e.target.select(), oninput: e => { timerText[r.id + key] = e.target.value; }});
@@ -71,7 +78,7 @@ window.More = a => {
       h('div', {class: 'cookbar'}, h('button', {disabled: !n, onclick: () => move(-1)}, 'Back'),
         h('button', {class: 'main', id: 'next', onclick: () => {
           if (!last) return move(1);
-          const m = Math.round((Date.now() - s.at) / MIN); draft(r).time ||= m >= 10 && m < 3 * 1440 ? mins(m) : ''; delete cooking[r.id]; keepCooking(); location.replace('#log-' + r.id);
+          const m = onFor(r, s, plan); delete draft(r).filled; if (m && !draft(r).time) Object.assign(draft(r), {time: mins(m), filled: true}); draft(r).on = s.c; if (plan?.meat?.one !== undefined) draft(r).one = plan.meat.one; delete cooking[r.id]; keepCooking(); location.replace('#log-' + r.id);
         }}, last ? 'Finished' : 'Next')));
   }
 
@@ -109,7 +116,7 @@ window.More = a => {
 
   /* ---------- 3. cook log ---------- */
   const drafts = {}; let removing = '';
-  const draft = r => drafts[r.id] ||= {date: new Date().toLocaleDateString('en-CA'), stars: 0, weight: r.meatGrams ? String(+(r.meatGrams * a.scaleOf(r).k / 1000).toFixed(2)) : '', time: '', text: '', photo: ''};
+  const draft = r => drafts[r.id] ||= {date: new Date().toLocaleDateString('en-CA'), stars: 0, weight: r.meatGrams ? String(+(r.meatGrams * a.scaleOf(r).k / 1000).toFixed(2)) : '', time: '', text: '', photo: '', on: a.chosen(r)};
   const logs = r => arr(my(r.id).log), starText = n => ['\u2605'.repeat(n), h('span', {class: 'faint'}, '\u2605'.repeat(5 - n))];
   // One lasting file box: the screen can be redrawn while the camera or gallery is open.
   let photoFor = null; const camera = h('input', {type: 'file', accept: 'image/*'});
@@ -126,7 +133,9 @@ window.More = a => {
     const field = (k, label, more) => h('label', {class: 'field'}, h('span', {}, label), h('input', {id: 'log-' + k, autocomplete: 'off', value: d[k], oninput: set(k), ...more}));
     return [h('h2', {}, 'Log this cook'), h('p', {}, r.name), field('date', 'Date', {type: 'date'}),
       h('div', {class: 'field'}, h('span', {}, 'How was it?'), h('div', {class: 'stars', role: 'group', 'aria-label': 'Stars'}, [1, 2, 3, 4, 5].map(n => h('button', {'aria-label': count(n, 'star'), 'aria-pressed': String(n === d.stars), class: n <= d.stars ? null : 'faint', onclick: () => { d.stars = d.stars === n ? 0 : n; draw(); }}, '\u2605')))),
-      h('div', {class: 'pair'}, field('weight', 'Meat weight, kg', {inputmode: 'decimal', placeholder: 'Such as 2.3'}), field('time', 'How long it took', {placeholder: 'Such as 5 h 30'})),
+      h('div', {class: 'pair'}, field('weight', 'Meat weight, kg', {inputmode: 'decimal', placeholder: 'Such as 2.3'}), field('time', 'Cooking time', {placeholder: 'Such as 5 h 30'})),
+      h('p', {class: 'sub', id: 'timehelp'}, (d.filled ? 'Filled in from cooking mode, so change it if it is wrong. ' : '') + 'Count from putting it on to taking it off, not the rest. The app can use this to plan your next one.'),
+      Object.values(r.versions).some(Boolean) ? h('div', {class: 'field'}, h('span', {}, 'Cooked how?'), (() => { const s = h('select', {id: 'log-on', 'aria-label': 'Cooked how?', onchange: e => { d.on = e.target.value; }}, Object.keys(COOKERS).filter(k => k === 'photo' || r.versions[k]).map(k => h('option', {value: k}, COOKERS[k]))); s.value = d.on; return s; })()) : null,
       h('label', {class: 'field'}, h('span', {}, 'What would you change next time?'), h('textarea', {id: 'log-text', placeholder: 'What worked, the wood you used, the weather\u2026', value: d.text, oninput: set('text')})),
       d.photo ? h('img', {class: 'pic', src: d.photo, alt: 'Your photo'}) : null,
       h('div', {class: 'row'}, WEB ? null : h('button', {onclick: () => photo(r, true)}, 'Take a photo'), h('button', {onclick: () => photo(r)}, d.photo ? 'Pick a different photo' : 'Pick a photo'), d.photo ? h('button', {class: 'link', onclick: () => { d.photo = ''; draw(); }}, 'Remove photo') : null),
@@ -136,7 +145,7 @@ window.More = a => {
     const d = draft(r), time = str(d.time), took = time ? Calc.duration(time) : null, kg = str(d.weight) ? num(d.weight) : null;
     if (time && !took) { say('The time was not clear. Try something like 45 min or 5 h 30.', true); $('log-time').focus(); return; }
     if (str(d.weight) && !kg) { say('The weight was not clear. Type it in kg, such as 2.3.', true); $('log-weight').focus(); return; }
-    const at = new Date(d.date + 'T12:00').getTime() || Date.now(), pic = d.photo ? 'p' + id() : '', entry = {id: id(), at, stars: d.stars, grams: kg ? Math.round(kg * 1000) : null, mins: took, text: str(d.text), pic};
+    const at = new Date(d.date + 'T12:00').getTime() || Date.now(), pic = d.photo ? 'p' + id() : '', entry = {id: id(), at, stars: d.stars, grams: kg ? Math.round(kg * 1000) : null, mins: took, on: d.on, one: d.one ?? a.oneJoint(r), text: str(d.text), pic};
     const m = {...my(r.id), cooked: true, want: false, log: [entry, ...logs(r)].sort((x, y) => y.at - x.at), changed: Date.now()};
     try { await a.save((_, s, p) => { s.put(m); if (pic) p.put({id: pic, data: d.photo}); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.', true); return; }
     a.mine.set(r.id, m); delete drafts[r.id]; say('Saved. It is on the recipe and under My cooks.'); if (lastBeforeLog === r.id) history.back(); else location.replace('#' + r.id);
@@ -164,7 +173,7 @@ window.More = a => {
 
   /* ---------- 4. a whole meal ---------- */
   const meal = () => app().meal || {eat: 0, spare: 0, remind: false, ids: [], items: [], done: []};
-  const dishes = m => arr(m.items).map(x => ({...x, r: recipes.get(x.id)})).filter(x => x.r).map(x => { const c = x.c !== 'photo' && x.r.versions[x.c] ? x.c : 'photo'; const flow = a.flowOf(x.r, c); return {...x, c, flow, none: !flow}; });
+  const dishes = m => arr(m.items).map(x => ({...x, r: recipes.get(x.id)})).filter(x => x.r).map(x => { const c = x.c !== 'photo' && x.r.versions[x.c] ? x.c : 'photo'; const flow = a.flowOf(x.r, c, x.meat); return {...x, c, flow, none: !flow}; });
   const line = m => { const d = dishes(m), on = d.filter(x => x.flow), f = Flow.meal(on.map(x => ({plan: x.flow, before: x.before || 0, cooker: a.heatOf(x.r, x.c), tempC: x.r.versions[x.c]?.tempC || x.r.cookTempC || 0, type: x.r.type, name: x.r.name})), m.eat, m.spare);
     return {d, ...f, items: f.items.map(x => ({...x, r: on[x.dish].r, key: on[x.dish].id + x.step})), cards: Flow.bundle(f.items).map(g => ({at: g.at, r: on[g.dish].r, id: on[g.dish].id, items: g.items, keys: g.items.map(x => on[g.dish].id + x.step)})), notes: on.map((x, i) => [x.r.name, f.notes[i]]).filter(x => x[1].length)}; };
   const isDone = (m, card) => card.keys.every(k => m.done.includes(k));
@@ -212,8 +221,8 @@ window.More = a => {
   // Worked out from the meal as it is when its turn comes, so two quick taps both count.
   const addDish = (r, c = a.chosen(r)) => setMeal(m => {
     if (m.items.some(x => x.id === r.id)) return {};
-    const items = [...m.items, {id: r.id, c, before: 0}]; let eat = m.eat;
-    if (!m.items.length || eat < Date.now()) { const d = new Date(), need = a.flowOf(r, c)?.total || 60; d.setHours(18, 0, 0, 0); while (d.getTime() - need * MIN < Date.now()) d.setDate(d.getDate() + 1); eat = d.getTime(); }
+    const meat = r.meatGrams ? {grams: Math.round(r.meatGrams * a.scaleOf(r).k)} : null, items = [...m.items, {id: r.id, c, before: 0, ...(meat ? {meat} : {})}]; let eat = m.eat;
+    if (!m.items.length || eat < Date.now()) { const d = new Date(), need = a.flowOf(r, c, meat)?.total || 60; d.setHours(18, 0, 0, 0); while (d.getTime() - need * MIN < Date.now()) d.setDate(d.getDate() + 1); eat = d.getTime(); }
     return {items, eat, ...(m.items.length ? {} : {done: []})};
   });
   function viewMeal() {
@@ -223,6 +232,7 @@ window.More = a => {
     return [h('h2', {}, mine ? mine.name : 'Plan a whole meal'), d.length ? null : h('p', {}, 'Add your main, sides and sauces, and pick when you want to eat. You get one list that says when to start every step.'),
       d.map(x => panel(x.r.name, h('p', {class: 'sub'}, [COOKERS[x.c], x.none ? 'no times known, so it is not in the list below' : mins(x.flow.total), (x.r.versions[x.c]?.tempC || x.r.cookTempC) && (x.r.versions[x.c]?.tempC || x.r.cookTempC) + ' °C'].filter(Boolean).join(', ')),
         Object.values(x.r.versions).some(Boolean) ? (() => { const s = h('select', {'aria-label': `How to cook ${x.r.name}`, onchange: e => item(x, {c: e.target.value})}, Object.keys(COOKERS).filter(k => k === 'photo' || x.r.versions[k]).map(k => h('option', {value: k}, COOKERS[k]))); s.value = x.c; return s; })() : null,
+        a.meatBox(x.r, x.c, x.meat, meat => item(x, {meat})),
         h('label', {class: 'gap'}, h('span', {}, 'Ready how many minutes before eating?'), h('input', {inputmode: 'numeric', value: x.before || 0, onchange: e => { const v = Math.round(Number(e.target.value)); if (v >= 0 && v <= 1440) item(x, {before: v}); else e.target.value = x.before || 0; }})),
         h('div', {class: 'row', style: 'gap:22px'}, h('button', {class: 'link', onclick: () => go(x.id)}, 'Open recipe'), h('button', {class: 'link', onclick: () => takeOut(x.id)}, 'Take out')))),
       h('button', {id: 'pick', class: d.length ? null : 'main', style: 'width:100%', onclick: () => go('meal-add')}, d.length ? 'Add more recipes' : 'Choose recipes'),
@@ -240,7 +250,7 @@ window.More = a => {
             h('span', {class: 'box', 'aria-hidden': 'true'}, on ? '\u2713' : ''), h('span', {}, h('span', {class: 'time'}, when(x.at, now)), h('b', {}, x.r.name), x.items.map(y => [h('span', {class: 'part'}, y.text), on ? null : a.jobNotes(y)]))), on ? null : x.items.map(a.jobHow))); }), h('li', {class: 'buy'}, h('span', {class: 'time'}, `${when(m.eat, now)} Time to eat`))),
           l.notes.length ? h('details', {}, h('summary', {}, 'Good to know'), h('div', {}, l.notes.map(([name, t]) => [h('p', {}, h('b', {}, name)), t.map(y => h('p', {}, y))]))) : null,
           todo.length ? h('button', {style: 'margin-top:14px', onclick: () => setMeal({eat: m.eat + 15 * MIN})}, 'Running late: move it all 15 min') : null] : null,
-        h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => addRecipes(d.map(x => x.r))}, 'Add it all to the shopping list'), h('button', {class: 'link', onclick: () => { mealName = null; setMeal({items: [], done: [], remind: false, saved: null}); }}, mine ? 'Put it away and start a new meal' : 'Clear this meal'))] : null,
+        h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => { for (const x of d) if (x.meat?.grams && Math.abs(a.scaleOf(x.r).k * x.r.meatGrams - x.meat.grams) > 5) a.sizeTo(x.r, x.meat.grams); addRecipes(d.map(x => x.r)); }}, 'Add it all to the shopping list'), h('button', {class: 'link', onclick: () => { mealName = null; setMeal({items: [], done: [], remind: false, saved: null}); }}, mine ? 'Put it away and start a new meal' : 'Clear this meal'))] : null,
       d.length ? null : savedMeals(m)];
   }
   // Choosing the recipes: a search box and the same filters as everywhere else. Each one is added or taken out with a tap.

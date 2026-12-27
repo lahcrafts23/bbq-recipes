@@ -97,7 +97,7 @@ function clean(r) {
   if (!r || typeof r !== 'object' || !str(r.id) || !/^[\w-]{1,80}$/.test(r.id) || !str(r.name)) return null;
   const ver = v => v && (str(v.setup) || arr(v.steps).length) ? {setup: str(v.setup), steps: arr(v.steps).map(str).filter(Boolean), tempC: num(v.tempC), minutes: num(v.minutes), note: str(v.note)} : null;
   return Calc.withMsg(Calc.justRub(reword({id: r.id, msg: r.msg === true, name: str(r.name), nameSuggested: !!r.nameSuggested, type: TYPES.includes(r.type) ? r.type : 'Other',
-    serves: num(r.serves), meatGrams: num(r.meatGrams), prepMin: num(r.prepMin), cookMin: num(r.cookMin), cookTempC: num(r.cookTempC), coreTempC: num(r.coreTempC),
+    serves: num(r.serves), meatGrams: num(r.meatGrams), prepMin: num(r.prepMin), cookMin: num(r.cookMin), cookTempC: num(r.cookTempC), coreTempC: num(r.coreTempC), timedGrams: num(r.timedGrams),
     ingredients: arr(r.ingredients).filter(i => str(i?.item)).map(i => ({item: str(i.item), amount: num(i.amount), unit: str(i.unit), original: str(i.original), grams: num(i.grams), gPerMl: num(i.gPerMl), group: str(i.group), main: !!i.main})),
     steps: arr(r.steps).map(str).filter(Boolean),
     versions: {kettle: ver(r.versions?.kettle), oven: ver(r.versions?.oven), gas: ver(r.versions?.gas)},
@@ -116,7 +116,8 @@ async function openFile(file) {
   const marks = arr(d.mine).filter(m => str(m?.id) && m.id !== '_app' && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, plan: mine.get(m.id)?.plan || null, ask: mine.get(m.id)?.ask || null, conv: mine.get(m.id)?.conv || null, changed: num(m.changed) || 1,
     ...(Array.isArray(m.in) ? {in: m.in.filter(x => typeof x === 'string')} : {}),
     own: m.own && typeof m.own === 'object' ? Object.fromEntries(Object.keys(COOKERS).filter(k => arr(m.own[k]).length && m.own[k].every(x => Number.isFinite(x) && x >= 0)).map(k => [k, m.own[k]])) : {},
-    log: arr(m.log).filter(x => x && num(x.at)).map(x => ({id: str(x.id) || String(x.at), at: x.at, stars: Math.min(5, Math.round(num(x.stars) || 0)), grams: num(x.grams), mins: num(x.mins), text: str(x.text), pic: /^p[\w-]{1,60}$/.test(x.pic) ? x.pic : ''})),
+    ...(m.pace && typeof m.pace === 'object' ? {pace: Object.fromEntries(Object.keys(COOKERS).map(k => [k, m.pace[k] === true]))} : {}),
+    log: arr(m.log).filter(x => x && num(x.at)).map(x => ({id: str(x.id) || String(x.at), at: x.at, stars: Math.min(5, Math.round(num(x.stars) || 0)), grams: num(x.grams), mins: num(x.mins), ...(Object.hasOwn(COOKERS, x.on) ? {on: x.on} : {}), ...(typeof x.one === 'boolean' ? {one: x.one} : {}), text: str(x.text), pic: /^p[\w-]{1,60}$/.test(x.pic) ? x.pic : ''})),
     notes: arr(m.notes).filter(n => str(n?.text)).map(n => ({at: num(n.at) || Date.now(), text: str(n.text)}))}));
   const pics = arr(d.pics).filter(p => /^p[\w-]{1,60}$/.test(p?.id) && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(p.data)).map(p => ({id: p.id, data: p.data}));
   if (!list.length) { say('There are no recipes in that file.', true); return; }
@@ -129,7 +130,7 @@ async function openFile(file) {
   if (shop.length && !arr(app.shop).length) extra.shop = shop;
   if (arr(d.have).length && !arr(app.have).length) extra.have = d.have.map(str).filter(Boolean);
   const meals = arr(d.meals).filter(x => str(x?.id) && str(x.name) && !arr(app.meals).some(y => y.id === x.id)).map(x => ({id: str(x.id), name: str(x.name), eat: num(x.eat) || 0, spare: num(x.spare) || 0, done: arr(x.done).filter(k => typeof k === 'string'),
-    items: arr(x.items).filter(y => str(y?.id)).map(y => ({id: str(y.id), c: Object.hasOwn(COOKERS, y.c) ? y.c : 'photo', before: Math.min(1440, Math.max(0, num(y.before) || 0))}))}));
+    items: arr(x.items).filter(y => str(y?.id)).map(y => ({id: str(y.id), c: Object.hasOwn(COOKERS, y.c) ? y.c : 'photo', before: Math.min(1440, Math.max(0, num(y.before) || 0)), ...(num(y.meat?.grams) ? {meat: {grams: num(y.meat.grams), ...(typeof y.meat.one === 'boolean' ? {one: y.meat.one} : {})}} : {})}))}));
   if (meals.length) extra.meals = [...arr(app.meals), ...meals];
   const nextApp = Object.keys(extra).length ? {...app, ...extra} : app;
   try { await save((r, m, p) => { list.forEach(x => r.put(x)); marks.forEach(x => m.put(x)); pics.forEach(x => p.put(x)); if (nextApp !== app) m.put(nextApp); }); app = nextApp; }
@@ -166,7 +167,8 @@ async function backup() {
 // How big the cook is. `k` multiplies the recipe and `rk` its rub. They only differ when a container is being filled
 // in a recipe that has more than the rub in it: that changes the rub, and the meat and the rest stay as they are.
 function scaleOf(r) {
-  const s = sizing[r.id] || {}, rub = Calc.rubParts(r), all = r.type === 'Rubs';
+  // A plan made for another weight keeps the ingredients at that weight, also after the app has been closed.
+  const planned = my(r.id).plan?.meat?.grams, s = sizing[r.id] || (planned && r.meatGrams && Math.abs(planned / r.meatGrams - 1) > .02 ? {by: 'weight', value: planned / 1000} : {}), rub = Calc.rubParts(r), all = r.type === 'Rubs';
   const by = s.by || (rub && all ? 'fill' : r.serves ? 'people' : r.meatGrams ? 'weight' : 'times');
   const base = by === 'fill' ? rub.ml : by === 'people' ? r.serves : by === 'weight' ? r.meatGrams / 1000 : 1;
   const rest = s.rest || 1, value = s.value ?? base * (by === 'fill' ? rest : 1), rk = value / base;
@@ -214,6 +216,8 @@ function amounts(r) {
     changed ? [p(`The recipe as written fills about ${Calc.millilitres(rub.ml)}.`), back()] : ''].flat().filter(Boolean) : changed ? [h('p', {class: 'sub', style: 'margin:12px 0 0'}, `The recipe is for ${[r.serves && count(r.serves, 'person').replace('persons', 'people'), r.meatGrams && Calc.grams(r.meatGrams) + ' of meat'].filter(Boolean).join(', ') || 'one batch'}. `
     + (r.cookMin || r.coreTempC ? `Cooking time does not change in step with size${r.coreTempC ? `, so go by ${r.coreTempC} °C in the middle` : ', so check it as you go'}.` : '')),
     back()] : [];
+  const plan = my(r.id).plan, want = Math.round((r.meatGrams || 0) * k);
+  if (want && by !== 'fill' && plan && Math.abs((plan.meat?.grams || timedFor(r)) - want) > 20) notes.push(h('button', {class: 'link', id: 'plansize', onclick: () => setPlan(r, {meat: {...plan.meat, grams: want}})}, `Plan your cook for ${Calc.grams(want)} too`));
   $('sizenote')?.replaceChildren(...notes);
   document.querySelectorAll('.stepnote').forEach(e => { e.hidden = !changed; });
 }
@@ -243,13 +247,34 @@ function jobs(r, c) {
 // What has to be hot: 'charcoal', 'gas', 'oven' or nothing.
 const heatOf = (r, c) => c !== 'photo' ? {kettle: 'charcoal', gas: 'gas', oven: 'oven'}[c] : ['Rubs', 'Sauces and marinades'].includes(r.type) ? '' : {charcoal: 'charcoal', gas: 'gas', oven: 'oven', baking: 'oven'}[Calc.section(r)] || '';
 // The jobs with the fire and anything else that can overlap fitted in.
-function flowOf(r, c) {
+function flowOf(r, c, meat) {
+  const p = plainFlow(r, c); if (!p) return null;
+  const l = my(r.id).pace?.[c] ? learned(r, c, p) : null;
+  return Flow.stretch(p, sizeBy(r, meat) * (l?.by || 1));
+}
+// The weight the step times are for. A version Claude worked out for a bigger or smaller cook has times for that size.
+const timedFor = r => r.meatGrams ? r.timedGrams || r.meatGrams : null;
+// One joint takes longer when it is bigger. More ribs, chops or skewers do not, as each piece is still the same size.
+const JOINT = /\b(brisket|butt|shoulder|leg|chuck|shin|roast|loin|whole)\b/i, PIECES = /\b(chops?|cube[sd]?|bites|leftovers?|racks?|ribs|mince|burnt ends|souvla|cheeks?|char siu|skewers?|breasts?|fillets?|wings|steaks?|kebabs)\b/i;
+const oneJoint = r => { const t = [r.name, ...r.ingredients.filter(i => i.main).map(i => `${i.unit} ${i.item}`)].join(' ').replace(/\([^)]*\)/g, ' '); return JOINT.test(t) && !PIECES.test(t); };
+// Heat has to reach the middle, so time goes up with thickness: weight to the power of two thirds.
+function sizeBy(r, meat) {
+  const base = timedFor(r); if (!base || !meat?.grams || !(meat.one ?? oneJoint(r))) return 1;
+  return Math.min(2.5, Math.max(.4, (meat.grams / base) ** (2 / 3)));
+}
+// How your own cooks compare with the recipe, from the last three with a cooking time, each allowed for its weight.
+function learned(r, c, p = plainFlow(r, c)) {
+  const {span, waits} = p ? Flow.heat(p) : {}; if (!waits) return null;
+  const by = arr(my(r.id).log).filter(x => x.on === c && x.mins).map(x => (x.mins - (span - waits)) / (waits * sizeBy(r, {grams: x.grams, one: x.one ?? undefined}))).filter(x => x > .33 && x < 3).slice(0, 3);
+  return by.length ? {n: by.length, by: Math.min(2, Math.max(.5, by.reduce((x, y) => x + y, 0) / by.length))} : null;
+}
+function plainFlow(r, c) {
   const j = jobs(r, c); if (!j) return null;
   const v = r.versions[c], main = v && j.full && r.gaps?.photo ? {steps: r.steps, gaps: Flow.fix(r, r.gaps.photo), k: Flow.known(r)} : null;
   return Flow.plan({steps: j.steps, gaps: j.gaps, usual: j.usual, cooker: heatOf(r, c), setup: v?.setup || '', k: v || !j.full ? null : Flow.known(r), main});
 }
 function planOf(r) {
-  const p = my(r.id).plan, c = chosen(r), j = p && jobs(r, c), f = j && flowOf(r, c);
+  const p = my(r.id).plan, c = chosen(r), j = p && jobs(r, c), f = j && flowOf(r, c, p.meat);
   if (!j) return null;
   const began = p.began && p.began.cooker === c && f.items.some(x => String(x.key) === String(p.began.step)) ? p.began : null;
   return {...p, ...j, began, ...Flow.times(f, p.eat, p.spare, began)};
@@ -291,16 +316,37 @@ const setPlan = (r, patch, other = {}) => planning = planning.then(async () => {
   } catch (e) { console.error(e); await setMine(r.id, {plan: {...plan, remind: false}}); say('Reminders could not be set.'); }
 }).catch(e => { console.error(e); say('That did not work. Try again.'); });
 
+const cookTime = (r, c, meat) => { const p = flowOf(r, c, meat); return p ? Flow.heat(p).span : 0; };
+const sizeTo = (r, grams) => { sizing[r.id] = {by: 'weight', value: grams / 1000}; };
+// The weight of the meat for a plan, and whether a different weight means one bigger joint or more pieces.
+function meatBox(r, c, meat, set) {
+  const base = timedFor(r), p = base && plainFlow(r, c); if (!p || !Flow.heat(p).waits) return null;
+  const grams = meat?.grams || base, one = meat?.one ?? oneJoint(r), off = Math.abs(grams / base - 1) > .05, big = grams > base, diff = cookTime(r, c, {grams, one}) - cookTime(r, c, null);
+  return h('div', {class: 'meat'}, h('label', {class: 'gap'}, h('span', {}, 'How much does your meat weigh, in kg?'), h('input', {inputmode: 'decimal', autocomplete: 'off', value: +(grams / 1000).toFixed(2), onfocus: e => e.target.select(), onchange: e => {
+      const v = num(e.target.value.replace(',', '.')); if (!v || v < .05 || v > 60) { e.target.value = +(grams / 1000).toFixed(2); say('Type the weight in kg, such as 2.3.'); return; }
+      const g = Math.round(v * 1000); sizeTo(r, g); set({...meat, grams: g}); }})),
+    off ? [h('div', {class: 'even', role: 'group', 'aria-label': 'Is it one piece?'}, [[true, big ? 'One bigger piece' : 'One smaller piece'], [false, big ? 'More pieces' : 'Fewer pieces']].map(([v, t]) => h('button', {'aria-pressed': String(v === one), onclick: () => set({...meat, grams, one: v})}, t))),
+      h('p', {class: 'sub'}, one && Math.abs(diff) >= 5 ? `Allows about ${mins(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} cooking than for ${Calc.grams(base)}. ${r.coreTempC ? `It is an estimate, so go by ${r.coreTempC} °C in the middle.` : 'It is an estimate, so check it as you go.'}`
+        : one ? 'That is close enough to the recipe to cook for the same time.' : 'Same cooking time, as each piece is the same size as in the recipe.')] : null);
+}
+// Your own cooks against the recipe. Nothing changes until you say so.
+function learnBox(r, c, meat) {
+  const l = learned(r, c), on = !!my(r.id).pace?.[c]; if (!l || !on && Math.abs(l.by - 1) < .06) return null;
+  const p = Flow.stretch(plainFlow(r, c), sizeBy(r, meat)), usual = Flow.heat(p).span, yours = Flow.heat(Flow.stretch(p, l.by)).span, from = l.n === 1 ? 'your last cook' : `your last ${l.n} cooks`;
+  const set = v => { const pace = {...my(r.id).pace, [c]: v}; if (my(r.id).plan) setPlan(r, {}, {pace}); else setMine(r.id, {pace}); };
+  return h('div', {class: 'learn', id: 'learn'}, h('p', {}, on ? `Using ${mins(yours)} of cooking, going by ${from}. The recipe says ${mins(usual)}.` : `Going by ${from}, this takes you about ${mins(yours)} to cook, not ${mins(usual)}.`),
+    h('button', {class: on ? 'link' : null, onclick: () => set(!on)}, on ? 'Go back to the recipe times' : 'Use my own time'));
+}
 function planPanel(r) {
   const c = chosen(r), j = jobs(r, c); if (!j) return null;
   const p = planOf(r);
   if (!p) {
-    return h('section', {class: 'panel'}, h('h3', {}, 'When do you want to eat?'), h('p', {}, 'Pick a time and see when to start each step.'),
+    return h('section', {class: 'panel'}, h('h3', {}, 'When do you want to eat?'), h('p', {}, 'Pick a time and see when to start each step.'), learnBox(r, c, null),
       h('button', {class: 'main', onclick: () => {
         const d = new Date(); d.setHours(18, 0, 0, 0);
-        const total = flowOf(r, c).total, spare = r.meatGrams && total >= 300 ? 60 : 0;
+        const meat = r.meatGrams ? {grams: Math.round(r.meatGrams * scaleOf(r).k)} : null, total = flowOf(r, c, meat).total, spare = r.meatGrams && total >= 300 ? 60 : 0;
         while (d.getTime() - (total + spare) * MIN < Date.now()) d.setDate(d.getDate() + 1);
-        setPlan(r, {eat: d.getTime(), spare, began: null}); }}, 'Plan my cook'));
+        setPlan(r, {eat: d.getTime(), spare, began: null, meat}); }}, 'Plan my cook'));
   }
   const now = Date.now(), late = !p.began && p.items[0].at < now - MIN, soonest = Math.ceil((now + (p.total + p.spare) * MIN) / (5 * MIN)) * 5 * MIN;
   const next = p.items.findIndex(x => x.at > now), over = p.ready < now;
@@ -311,11 +357,12 @@ function planPanel(r) {
       : h('p', {class: 'big', id: 'planline'}, p.began ? (over ? 'It should be ready now.' : `Ready about ${when(p.ready)}`) : over ? 'That time has passed.' : `Start at ${when(p.items[0].at, now)}`),
     p.began && p.ready > p.eat + MIN ? h('p', {}, `That is ${mins((p.ready - p.eat) / MIN)} later than you wanted.`) : null,
     !late && !over && next >= 0 && (p.began || next > 0) ? h('p', {}, `Next job is at ${when(p.items[next].at)}.`) : null,
+    meatBox(r, c, p.meat, meat => setPlan(r, {meat})), learnBox(r, c, p.meat),
     h('p', {style: 'margin:14px 0 6px'}, 'Spare time, in case it runs slow'),
     h('div', {class: 'even', role: 'group', 'aria-label': 'Spare time'}, [0, 30, 60, 120].map(n => h('button', {'aria-pressed': String(n === p.spare), onclick: () => setPlan(r, {spare: n})}, n ? mins(n) : 'None'))),
     plug()?.LocalNotifications ? h('button', {style: 'width:100%;margin-top:12px', 'aria-pressed': String(!!p.remind), onclick: () => setPlan(r, {remind: !p.remind})}, p.remind ? 'Reminders are on' : 'Remind me at each step') : null,
     j.full ? null : h('p', {class: 'sub', style: 'margin-top:12px'}, 'This recipe has no step times yet. In the sorter, tap Work out step times, save the file again and open it here.'),
-    h('details', {}, h('summary', {}, 'Change how long steps take'), h('div', {}, h('p', {class: 'sub'}, 'Minutes from starting each step to starting the next. Your changes are remembered.'),
+    h('details', {}, h('summary', {}, 'Change how long steps take'), h('div', {}, h('p', {class: 'sub'}, 'Minutes from starting each step to starting the next. Your changes are remembered.' + (Math.abs(sizeBy(r, p.meat) * (my(r.id).pace?.[c] ? learned(r, c)?.by || 1 : 1) - 1) > .01 ? ' These are before allowing for your meat and your own times.' : '')),
       p.steps.map((t, i) => h('label', {class: 'gap'}, h('span', {}, `${i + 1}. ${t}`), h('input', {id: 'gap' + i, inputmode: 'numeric', value: Math.round(p.gaps[i]), onchange: e => {
         const v = Number(e.target.value); if (!(v >= 0 && v <= 600000) || e.target.value.trim() === '') { e.target.value = Math.round(p.gaps[i]); return; }
         const own = [...planOf(r).gaps]; own[i] = v; setPlan(r, {}, {own: {...my(r.id).own, [c]: own}}); }}))),
@@ -396,6 +443,7 @@ async function saveVersion(r) {
   const meat = ingredients.filter(i => i.main && i.grams), id = 'v' + Date.now().toString(36);
   const x = clean({...r, typed: false, id, name, nameSuggested: false, from: root.id, about: [r.about, `${a.want}: ${d.answer}`].filter(Boolean).join('\n\n'), ingredients, steps, versions: {}, unanswered: [],
     meatGrams: r.meatGrams && meat.length === 1 ? meat[0].grams : r.meatGrams, prepMin: now.prepMin, cookMin: now.cookMin, cookTempC: now.cookTempC, coreTempC: now.coreTempC, gaps: {photo: now.minutes}});
+  if (x.meatGrams) x.timedGrams = d.minutes.length && now.minutes ? Math.round(x.meatGrams * a.k) : timedFor(r);
   const m = {...my(r.id), ask: null}, own = {id, notes: [], in: inOf(r), changed: Date.now()};
   try { await save((s, t) => { s.put(x); t.put(m); t.put(own); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.'); return; }
   recipes.set(id, x); mine.set(r.id, m); mine.set(id, own); sizing[id] = {by: 'times', value: a.k};
@@ -581,7 +629,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Save a whole meal you have planned, and open it again when you want it.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
+  ['This version', ['Plans now allow for the size of your meat: type its weight and the cooking time and every step move to match.', 'Log how long a cook took and the app can use your own time next time.', 'Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Save a whole meal you have planned, and open it again when you want it.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
   ['Before that', ['The front screen and the menu now have the filters in place of the list of sections. Your own sections are in the filters too.', 'Plan a whole meal: search and filter to find the recipes you want.', 'The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
   ['Earlier', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
   ['Before those', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
@@ -734,7 +782,7 @@ async function saveTyped(r) {
 }
 
 /* ---------- drawing ---------- */
-const more = window.More({h, $, str, num, arr, count, say, mins, clock, when, local, day, MIN, TYPES, COOKERS, WEB, recipes, mine, my, setMine, save, pic, app: () => app, setApp, draw, plug, allowed, chosen, stepsOf, jobs, flowOf, heatOf, jobNotes, jobHow, goodToKnow, planOf, scaleOf, ingredientRows, shareText, backup, matches: (r, text) => matches(r, wordsIn(text)),
+const more = window.More({h, $, str, num, arr, count, say, mins, clock, when, local, day, MIN, TYPES, COOKERS, WEB, recipes, mine, my, setMine, save, pic, app: () => app, setApp, draw, plug, allowed, chosen, stepsOf, jobs, flowOf, meatBox, sizeTo, oneJoint, heatOf, jobNotes, jobHow, goodToKnow, planOf, scaleOf, ingredientRows, shareText, backup, matches: (r, text) => matches(r, wordsIn(text)),
   filters(id) {
     const f = filter[id] || {}, set = v => { filter[id] = v; draw(); }, v = COOKED_ON[f.cook];
     return {on: FILTERS.some(([k]) => f[k]), set, fits: r => fits(tags(r), f), panel: list => filterPanel(id, list, set), version: r => v && r.versions[v] && guess(r) !== f.cook ? v : chosen(r)};

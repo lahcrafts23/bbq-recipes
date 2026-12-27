@@ -1,0 +1,26 @@
+// Plans that allow for the weight of the meat, and for how long your own cooks took.
+const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8139);
+const steps = ['Rub it.', 'Light the charcoal.', 'Put the meat on and close the lid.', 'Rest it.'], base = {serves: 6, meatGrams: 3000, coreTempC: 95, steps, gaps: {photo: [20, 40, 240, 60]}, versions: {}};
+const file = {format: 'bbq-recipes', version: 1, recipes: [{...base, id: 'joint', name: 'Brisket', type: 'Beef', ingredients: [{item: 'brisket', amount: 3, unit: 'kg', grams: 3000, main: true}]}, {...base, id: 'ribs', name: 'Pork ribs', type: 'Pork', ingredients: [{item: 'racks of ribs', amount: 3, unit: 'kg', grams: 3000, main: true}]}]};
+(async () => {
+  const b = await chromium.launch(), c = await b.newContext({viewport: {width: 360, height: 780}, timezoneId: 'Pacific/Auckland'}), p = await c.newPage(), errs = [], go = h => p.evaluate(x => { location.hash = x; }, h), start = async () => (await p.innerText('#planline')).replace(/[\u202f\u00a0]/g, ' '), until = x => p.waitForFunction(x => document.getElementById('planline')?.textContent.replace(/[\u202f\u00a0]/g, ' ').includes(x), x);
+  p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message)); await p.clock.install({time: new Date('2027-01-08T18:00:00Z')});   // Sat 7 am in NZ
+  await p.goto('http://localhost:8139/'); await p.setInputFiles('#file', {name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file))}); await p.waitForSelector('.section');
+  await go('joint'); await p.click('text=Plan my cook'); await until('11:20 am');      // 40 to light it, with the rub done meanwhile, 4 h on, 1 h of rest and 1 h spare
+  // half as heavy again: 1 h 15 longer for one joint, and nothing extra for two of them
+  await p.fill('.meat input', '4.5'); await p.locator('.meat input').blur(); await until('10:05 am'); await p.waitForSelector('text=1 h 15 min more cooking than for 3 kg'); a.match(await p.innerText('.ing'), /4\.5 kg/); await p.screenshot({path: path.join(__dirname, 'shots/31-size.png'), fullPage: true});
+  await p.click('text=More pieces'); await until('11:20 am'); await p.click('text=One bigger piece'); await until('10:05 am');
+  await p.fill('.meat input', 'x'); await p.locator('.meat input').blur(); await p.waitForSelector('text=Type the weight in kg'); a.equal(await p.inputValue('.meat input'), '4.5');
+  // a cook of your own that took 5 h: offered, used only when asked, and undone again
+  await go('log-joint'); a.equal(await p.inputValue('#log-time'), ''); await p.fill('#log-weight', '3'); await p.fill('#log-time', '5 h'); await p.click('#log-save'); await p.waitForSelector('#learn >> text=this takes you about'); await until('10:05 am'); await p.locator('#learn').scrollIntoViewIfNeeded(); await p.screenshot({path: path.join(__dirname, 'shots/32-learn.png'), fullPage: true});
+  await p.click('text=Use my own time'); await until('8:45 am'); await p.waitForSelector('#learn >> text=going by your last cook'); await p.reload(); await until('8:45 am'); await p.click('text=Go back to the recipe times'); await until('10:05 am');
+  // ribs are more pieces, not a bigger one
+  await go('ribs'); await p.fill('#size', '12'); await p.click('text=Plan my cook'); await until('11:20 am'); await p.waitForSelector('text=Same cooking time'); a.equal(await p.inputValue('.meat input'), '6');
+  await p.fill('#size', '3'); await p.click('#plansize'); await p.waitForFunction(() => document.querySelector('.meat input').value === '1.5'); await until('11:20 am');
+  // cooking mode followed for real fills in the time
+  await go('joint'); await p.click('#startcook'); await p.click('#next'); await p.click('#next'); await p.waitForSelector('text=Put the meat on'); await p.clock.fastForward(5 * 36e5); await p.click('#next'); await p.waitForSelector('.huge >> text=Rest it'); await p.click('#next'); await p.waitForSelector('text=Filled in from cooking mode'); a.equal(await p.inputValue('#log-time'), '5 h');
+  // the whole meal allows for it too
+  await go('meal'); await p.click('#pick'); await p.click('[aria-label="Add Brisket"]'); await p.waitForSelector('text=Done, 1 recipe'); await p.click('#meal-done'); await p.waitForSelector('#timeline'); a.equal(await p.inputValue('.meat input'), '4.5'); const first = await p.innerText('#timeline .time >> nth=0'); await p.fill('.meat input', '9'); await p.locator('.meat input').blur(); await p.waitForFunction(x => document.querySelector('#timeline .time').innerText !== x, first); await p.screenshot({path: path.join(__dirname, 'shots/33-mealsize.png'), fullPage: true});
+  a.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); a.deepEqual(errs, []); console.log('learn ok'); await b.close(); srv.close();
+})().catch(async e => { console.error(e); process.exit(1); });
