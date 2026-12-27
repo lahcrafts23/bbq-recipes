@@ -209,6 +209,19 @@
       .replace(/\b(your|a|my|the) your\b/gi, 'your').replace(/\(\s*\)/g, '').replace(/\s+([,.;:)])/g, '$1').replace(/ {2,}/g, ' ').trim();
     return /^[A-Z]/.test(t) && !/^your favourite/.test(out) ? out.charAt(0).toUpperCase() + out.slice(1) : out;
   }
-  const api = {noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  // Every rub made from scratch gets MSG: 5% of the rub's weight, to the nearest 1/4 tsp. Left alone if the recipe
+  // already has some, if the rub uses a bought or separate rub, or if it is really a flour coating.
+  // `msg` marks a recipe as done, so taking the MSG out again sticks.
+  function withMsg(r) {
+    if (r.msg || r.typed) return r;
+    r.msg = true;
+    const list = r.ingredients || [], rub = rubParts(r), inRub = i => !i.main && (r.type === 'Rubs' ? !/serv|lemon/i.test(i.group) : /\brub\b/i.test(i.group || ''));
+    const own = list.filter(inRub);
+    if (!rub || !own.length || list.some(i => /\bmsg\b|monosodium|glutamate/i.test(i.item)) || own.some(i => /\brub\b|flour/i.test(i.item))) return r;
+    const tsp = Math.max(.25, Math.round(rub.parts.reduce((s, p) => s + p.grams, 0) * .05 / 5 * 4) / 4), last = list.lastIndexOf(own[own.length - 1]);
+    list.splice(last + 1, 0, {item: 'MSG (added, mix in with the rub)', amount: tsp, unit: 'tsp', original: '', grams: tsp * 5, gPerMl: 1, group: own[own.length - 1].group || '', main: false});
+    return r;
+  }
+  const api = {withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);
