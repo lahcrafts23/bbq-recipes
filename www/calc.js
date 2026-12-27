@@ -216,9 +216,17 @@
     if (r.msg || r.typed) return r;
     r.msg = true;
     const list = r.ingredients || [], rub = rubParts(r), inRub = i => !i.main && (r.type === 'Rubs' ? !/serv|lemon/i.test(i.group) : /\brub\b/i.test(i.group || ''));
-    const own = list.filter(inRub);
-    if (!rub || !own.length || list.some(i => /\bmsg\b|monosodium|glutamate/i.test(i.item)) || own.some(i => /\brub\b|flour/i.test(i.item))) return r;
-    const tsp = Math.max(.25, Math.round(rub.parts.reduce((s, p) => s + p.grams, 0) * .05 / 5 * 4) / 4), last = list.lastIndexOf(own[own.length - 1]);
+    const own = list.filter(inRub), isMsg = i => /\bmsg\b|monosodium|glutamate/i.test(i.item);
+    const dose = parts => Math.max(.25, Math.round(parts.reduce((s, p) => s + p.grams, 0) * .05 / 5 * 4) / 4);
+    // A rub recipe that only has a token pinch (under 2%) is brought up to the same strength, but not someone's own version.
+    const pinch = r.type === 'Rubs' && !r.from && rub && list.filter(isMsg).length === 1 && list.find(isMsg);
+    if (pinch && pinch.grams) {
+      const rest = rub.parts.filter(p => !isMsg(p));
+      if (pinch.grams < .02 * rest.reduce((s, p) => s + p.grams, 0)) { const tsp = dose(rest); Object.assign(pinch, {amount: tsp, unit: 'tsp', grams: tsp * 5, gPerMl: 1}); }
+      return r;
+    }
+    if (!rub || !own.length || list.some(isMsg) || own.some(i => /\brub\b|flour/i.test(i.item))) return r;
+    const tsp = dose(rub.parts), last = list.lastIndexOf(own[own.length - 1]);
     list.splice(last + 1, 0, {item: 'MSG (added, mix in with the rub)', amount: tsp, unit: 'tsp', original: '', grams: tsp * 5, gPerMl: 1, group: own[own.length - 1].group || '', main: false});
     return r;
   }

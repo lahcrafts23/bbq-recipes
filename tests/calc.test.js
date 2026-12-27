@@ -47,4 +47,6 @@ a.deepEqual(msgs(made), [[2, 1, 5, 'Rub']]); a.equal(msgs(c.withMsg(made)).lengt
 a.equal(msgs(c.withMsg({...made, ingredients: made.ingredients.filter(i => !/MSG/.test(i.item))})).length, 0);      // taken out, stays out
 for (const ing of [[spice('salt', 5), spice('monosodium glutamate, optional', 5)], [spice('beef rub of your choice', 35), spice('pepper', 2)], [spice('flour', 14), spice('sugar', 100)], [spice('salt', 5, 'Sauce'), spice('sugar', 5, 'Sauce')]]) a.equal(c.withMsg({type: 'Beef', ingredients: ing}).ingredients.length, 2);
 a.equal(msgs(c.withMsg({type: 'Rubs', typed: true, ingredients: [spice('salt', 5), spice('pepper', 5)]})).length, 0);
+const weak = (more, g = 1) => c.withMsg({type: 'Rubs', ingredients: [spice('salt', 100), spice('sugar', 100), {...spice('MSG, optional', g), amount: g / 5, unit: 'tsp'}], ...more});
+a.deepEqual(msgs(weak()), [[2, 2, 10, 'Rub']]); a.deepEqual(msgs(weak({}, 5)), [[2, 1, 5, 'Rub']]); for (const m of [{from: 'x'}, {msg: true}, {type: 'Pork'}]) a.equal(msgs(weak(m))[0][2], 1);
 console.log('calc ok');
