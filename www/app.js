@@ -3,6 +3,8 @@
 const TYPES = ['Beef','Pork','Lamb','Chicken','Other meat','Seafood','Sides and salads','Rubs','Sauces and marinades','Bread and sweets','Other'];
 const MARKS = {fav: 'Favourite', cooked: 'Cooked', want: 'Want to try'}, MARK_LISTS = {fav: 'Favourites', cooked: 'Cooked', want: 'Want to try'};
 const COOKERS = {photo: 'Recipe', kettle: 'Kettle', oven: 'Oven', gas: 'Gas'};
+// The browser version to show people: recipes come with the page, and nothing needs the phone.
+const WEB = document.documentElement.dataset.edition === 'web';
 const $ = id => document.getElementById(id);
 const recipes = new Map(), mine = new Map();     // mine: marks and notes, kept apart so a new recipe file never wipes them
 let find = '', filter = 'All', lastHash = null, listScroll = 0, sizing = {}, cooker = {}, ml = '', askDelete = '', noteDraft = {}, askDraft = {}, pasteOpen = '', timer;
@@ -30,16 +32,19 @@ const day = t => new Date(t).toLocaleDateString('en-NZ', {day: 'numeric', month:
 /* ---------- storage on the phone ---------- */
 let db;
 const opened = new Promise((ok, no) => {
+  if (WEB && !window.indexedDB) return ok();
   const q = indexedDB.open('bbq-recipes', 1);
   q.onupgradeneeded = () => { q.result.createObjectStore('recipes', {keyPath: 'id'}); q.result.createObjectStore('mine', {keyPath: 'id'}); };
-  q.onsuccess = () => ok(db = q.result); q.onerror = () => no(q.error);
-});
+  q.onsuccess = () => ok(db = q.result); q.onerror = () => WEB ? ok() : no(q.error);
+}).catch(e => { if (!WEB) throw e; });
 const save = fn => new Promise((ok, no) => {
+  if (!db) { fn({put() {}, delete() {}}, {put() {}, delete() {}}); return ok(); }      // only on the web, where storage can be blocked
   const t = db.transaction(['recipes', 'mine'], 'readwrite');
   fn(t.objectStore('recipes'), t.objectStore('mine'));
   t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error);
 });
-const all = s => new Promise((ok, no) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+const all = s => new Promise((ok, no) => {
+  if (!db) return ok([]); const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
 const my = id => mine.get(id) || {id, notes: []};
 async function setMine(id, patch) {
   const m = {...my(id), ...patch, changed: Date.now()};
@@ -90,7 +95,7 @@ const cancelled = e => /cancel|abort/i.test((e?.message || '') + (e?.name || '')
 async function shareText(title, text, dialogTitle = 'Send recipe') {
   try {
     if (plug()) await plug().Share.share({title, text, dialogTitle});
-    else if (navigator.share) await navigator.share({title, text});
+    else if (navigator.share && !WEB) await navigator.share({title, text});
     else { await navigator.clipboard.writeText(text); say('Copied.'); }
   } catch (e) { if (!cancelled(e)) { console.error(e); say('That could not be shared.'); } }
 }
@@ -158,7 +163,7 @@ function rubPanel(r) {
       h('p', {style: 'margin-top:12px'}, h('strong', {}, `About ${Calc.grams(f.total)} in total.`), ' Every spice packs a bit differently, so this is close, not exact.'),
       rub.left.length ? h('p', {class: 'sub'}, 'Not counted, because the recipe gives no weight: ' + rub.left.join(', ') + '.') : '');
   };
-  const input = h('input', {id: 'ml', inputmode: 'decimal', placeholder: 'Such as 250', value: ml, autocomplete: 'off', oninput: e => { ml = e.target.value; localStorage.ml = ml; work(); }});
+  const input = h('input', {id: 'ml', inputmode: 'decimal', placeholder: 'Such as 250', value: ml, autocomplete: 'off', oninput: e => { ml = e.target.value; try { localStorage.ml = ml; } catch {} work(); }});
   work();
   return h('section', {class: 'panel'}, h('h3', {}, 'Fill a container'), h('label', {for: 'ml'}, 'Container size in ml'), input, out);
 }
@@ -337,16 +342,16 @@ function changePanel(r) {
   const a = my(r.id).ask, stop = t => h('button', {class: 'link', onclick: () => { askDraft[r.id] = a.want; pasteOpen = ''; setMine(r.id, {ask: null}); }}, t);
   if (!a) {
     const box = h('textarea', {id: 'want', placeholder: 'Such as: make the sauce runnier, or swap honey for maple syrup', 'aria-label': 'What do you want to change?', value: askDraft[r.id] || '', oninput: e => { askDraft[r.id] = e.target.value; }});
-    return h('section', {class: 'panel'}, h('h3', {}, 'Want to change it?'), h('p', {}, 'Claude will tell you if it works and how much to add or take out. This needs internet and the Claude app.'), box,
+    return h('section', {class: 'panel'}, h('h3', {}, 'Want to change it?'), h('p', {}, 'Claude will tell you if it works and how much to add or take out. ' + (WEB ? 'You need your own Claude account.' : 'This needs internet and the Claude app.')), box,
       h('button', {class: 'main', onclick: () => { const t = box.value.trim(); if (t) ask(r, t); else box.focus(); }}, 'Ask Claude'));
   }
   const want = h('p', {class: 'want'}, a.want);
   if (!a.answer) {
     const box = h('textarea', {id: 'reply', placeholder: 'Press and hold here, then tap Paste', 'aria-label': 'Claude\u2019s answer'});
     return h('section', {class: 'panel'}, h('h3', {}, 'Ask Claude'), want,
-      h('ul', {class: 'todo'}, h('li', {}, 'Choose Claude and send the message. If Claude was not in the list, open it yourself and paste: the question is already copied.'), h('li', {}, 'When it has finished, tap Copy under its reply.'), h('li', {}, 'Come back here and tap the button below.')),
-      h('button', {class: 'main', onclick: async () => { let t = ''; try { t = plug() ? (await plug().Clipboard.read()).value : await navigator.clipboard.readText(); } catch (e) { console.error(e); } takeAnswer(r, t); }}, 'Paste Claude\u2019s answer'),
-      pasteOpen === r.id ? h('div', {style: 'margin-top:12px'}, box, h('button', {onclick: () => takeAnswer(r, box.value)}, 'Use this')) : null,
+      h('ul', {class: 'todo'}, h('li', {}, WEB ? 'The question is copied. Open Claude, paste it and send it.' : 'Choose Claude and send the message. If Claude was not in the list, open it yourself and paste: the question is already copied.'), h('li', {}, 'When it has finished, tap Copy under its reply.'), h('li', {}, WEB ? 'Come back here and paste it in the box below.' : 'Come back here and tap the button below.')),
+      WEB ? null : h('button', {class: 'main', onclick: async () => { let t = ''; try { t = plug() ? (await plug().Clipboard.read()).value : await navigator.clipboard.readText(); } catch (e) { console.error(e); } takeAnswer(r, t); }}, 'Paste Claude\u2019s answer'),
+      WEB || pasteOpen === r.id ? h('div', {style: 'margin-top:12px'}, box, h('button', {onclick: () => takeAnswer(r, box.value)}, 'Use this')) : null,
       h('div', {class: 'row'}, h('button', {class: 'link', onclick: () => shareText('Change a recipe', question(r, a.want, a.k, a.cooker), 'Choose Claude')}, 'Send it again'), stop('Cancel')));
   }
   const d = a.answer, {diff} = Calc.change(r.ingredients, d, a.k), t = newTiming(r, d, a.cooker === 'photo' || r.versions[a.cooker] ? a.cooker : 'photo');
@@ -429,8 +434,8 @@ function viewRecipe(r) {
     note, h('button', {class: 'main', onclick: async () => {
       const t = note.value.trim(); if (!t) return;
       if (await setMine(r.id, {cooked: true, want: false, notes: [{at: Date.now(), text: t}, ...arr(my(r.id).notes)]})) { delete noteDraft[r.id]; draw(true); } }}, 'Save note'),
-    h('div', {class: 'row', style: 'margin-top:30px'}, h('button', {onclick: () => shareText(r.name, asText(r))}, 'Send to someone')),
-    askDelete === r.id ? h('div', {class: 'panel'}, h('p', {}, 'Delete this recipe and its notes from the phone?'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => remove(r.id)}, 'Delete recipe'), h('button', {onclick: () => { askDelete = ''; draw(); }}, 'Keep it')))
+    h('div', {class: 'row', style: 'margin-top:30px'}, h('button', {onclick: () => shareText(r.name, asText(r))}, WEB ? 'Copy recipe' : 'Send to someone')),
+    WEB && !r.from ? null : askDelete === r.id ? h('div', {class: 'panel'}, h('p', {}, 'Delete this recipe and its notes from the phone?'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => remove(r.id)}, 'Delete recipe'), h('button', {onclick: () => { askDelete = ''; draw(); }}, 'Keep it')))
       : h('p', {style: 'margin-top:14px'}, h('button', {class: 'link', onclick: () => { askDelete = r.id; draw(); }}, 'Delete this recipe'))];
 }
 async function remove(id) {
@@ -440,7 +445,7 @@ async function remove(id) {
 }
 
 /* ---------- drawing ---------- */
-const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], backup: ['Back up', viewBackup]};
+const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], ...(WEB ? {} : {backup: ['Back up', viewBackup]})};
 let from = 'recipes';
 function draw() {
   const hash = location.hash.slice(1), r = recipes.get(hash), tab = r ? from : VIEWS[hash] ? hash : 'recipes', moved = hash !== lastHash;
@@ -460,12 +465,15 @@ addEventListener('hashchange', draw);
 history.scrollRestoration = 'manual';
 $('file').addEventListener('change', e => { if (e.target.files[0]) openFile(e.target.files[0]); });
 opened.then(async () => {
+  if (WEB) for (const r of arr((await (await fetch('recipes.json')).json())).map(clean).filter(Boolean)) recipes.set(r.id, r);
   for (const r of await all('recipes')) recipes.set(r.id, r);
   for (const m of await all('mine')) mine.set(m.id, m);
   plug()?.LocalNotifications?.addListener('localNotificationActionPerformed', e => { const id = e.notification?.extra?.recipe; if (recipes.has(id)) location.hash = id; });
   // Keep "now" and "next" right while a planned recipe is on screen, unless someone is typing.
   setInterval(() => { const r = recipes.get(location.hash.slice(1)); if (r && my(r.id).plan && !document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); });
-  ml = localStorage.ml || ''; navigator.storage?.persist?.(); draw();
+  try { ml = localStorage.ml || ''; } catch {}
+  if (!WEB) navigator.storage?.persist?.();
+  draw();
 }).catch(e => { console.error(e); say('Your recipes could not be opened. Close the app and open it again.', true); });
 })();

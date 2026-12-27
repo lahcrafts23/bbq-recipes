@@ -1,0 +1,4 @@
+/* Only for the browser version: two tabs, and the viewer's own light or dark choice. */
+nav{grid-template-columns:repeat(2,1fr)}
+:root[data-theme=light]{color-scheme:light;--bg:#fff;--ink:#2a1a16;--soft:#6d5650;--line:#e6d8d2;--panel:#fbf1ec;--redink:#a32015}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1d1715;--ink:#f7ece6;--soft:#c4aea5;--line:#43342f;--panel:#2a211e;--redink:#ff9c8c}
