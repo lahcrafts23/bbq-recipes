@@ -93,3 +93,5 @@ a.link{display:inline-block}
 .menufilters{padding:0 18px}.menufilters .filters{grid-template-columns:1fr;margin:6px 0 10px}.menufilters .filters label:nth-child(3){grid-column:auto}
 .free{display:block;color:var(--greenink);font-weight:600;margin-top:6px}.job{min-width:0}.job .part{display:block}.job .part+.part,.job .free+.part{margin-top:10px}.job details,.plan details{border:0;margin:0 0 4px}.job details{padding-left:44px}.how summary{padding:8px 0}
 .meat{margin-top:14px}.meat .even{margin-top:10px}.meat .sub{margin:10px 0 0}.learn{border-left:6px solid var(--mustard);padding-left:12px;margin:16px 0}.learn p{margin:0 0 8px}
+.plantime{display:block;margin-top:2px}
+.planrow{padding:14px 0;border-bottom:1px solid var(--line)}.planrow .row{margin-top:10px;gap:22px}

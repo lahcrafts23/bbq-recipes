@@ -253,6 +253,32 @@ window.More = a => {
         h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => { for (const x of d) if (x.meat?.grams && Math.abs(a.scaleOf(x.r).k * x.r.meatGrams - x.meat.grams) > 5) a.sizeTo(x.r, x.meat.grams); addRecipes(d.map(x => x.r)); }}, 'Add it all to the shopping list'), h('button', {class: 'link', onclick: () => { mealName = null; setMeal({items: [], done: [], remind: false, saved: null}); }}, mine ? 'Put it away and start a new meal' : 'Clear this meal'))] : null,
       d.length ? null : savedMeals(m)];
   }
+  /* ---------- every plan in one place: whole meals and single recipes ---------- */
+  const dated = t => `${new Date(t).toLocaleDateString('en-NZ', {weekday: 'short', day: 'numeric', month: 'short'}).replace(',', '')}, ${clock(t)}`;
+  function plans() {
+    const m = meal(), open = dishes(m).length > 0, isOpen = x => open && m.saved === x.id;
+    const whole = x => { const l = line(x); return {id: x.id, name: x.name, sub: `Whole meal: ${l.d.map(y => y.r.name.split(/ [\u2013-] |\(/)[0].trim()).join(', ')}`, eat: x.eat, end: x.eat, start: l.cards[0]?.at}; };
+    const list = saved().filter(x => dishes(x).length).map(x => ({...whole(isOpen(x) ? {...x, ...m, id: x.id} : x), open: () => { go('meal'); if (!isOpen(x)) openMeal(x); },
+      drop: async () => { if (isOpen(x)) await setMeal({items: [], done: [], remind: false, saved: null}); await a.setApp({meals: saved().filter(y => y.id !== x.id)}); }}));
+    if (open && !saved().some(isOpen)) list.push({...whole({...m, id: 'open', name: nameFor(m)}), note: 'Not saved yet', open: () => go('meal'), drop: () => setMeal({items: [], done: [], remind: false, saved: null})});
+    for (const r of recipes.values()) {
+      const p = my(r.id).plan && a.planOf(r); if (!p) continue;
+      list.push({id: r.id, name: r.name, sub: `One recipe: ${COOKERS[a.chosen(r)]}`, eat: p.eat, end: Math.max(p.eat, p.ready), start: p.items[0].at, began: !!p.began, ready: p.ready, open: () => go(r.id), drop: () => a.setPlan(r, null)});
+    }
+    return list;
+  }
+  function viewPlans() {
+    const now = Date.now(), all = plans(), next = all.filter(x => x.end > now).sort((x, y) => x.eat - y.eat), past = all.filter(x => !(x.end > now)).sort((x, y) => y.eat - x.eat);
+    const row = (x, old) => h('li', {class: 'planrow'}, h('div', {class: 'pickname'}, h('b', {}, x.name), h('span', {class: 'sub'}, x.sub),
+        h('span', {class: 'plantime'}, old ? `Was for ${dated(x.eat)}` : `Eat ${dated(x.eat)}`),
+        old || !x.start ? null : h('span', {class: 'plantime'}, x.began ? `Cooking now, ready about ${when(x.ready, now)}` : x.start > now ? `Start ${dated(x.start)}` : `Start time was ${dated(x.start)}`), x.note ? h('span', {class: 'sub'}, x.note) : null),
+      removing === x.id ? h('div', {class: 'row'}, h('button', {class: 'main', onclick: async () => { removing = ''; await x.drop(); draw(); }}, 'Remove it'), h('button', {onclick: () => { removing = ''; draw(); }}, 'Keep it'))
+        : h('div', {class: 'row'}, h('button', {'aria-label': `Open ${x.name}`, onclick: x.open}, 'Open'), h('button', {class: 'link', 'aria-label': `Remove ${x.name}`, onclick: () => { removing = x.id; draw(); }}, 'Remove')));
+    return [h('h2', {}, 'My plans'), all.length ? null : h('p', {}, 'Nothing planned yet. Open a recipe and tap Plan my cook, or plan a whole meal.'),
+      next.length ? [h('h3', {}, 'Coming up'), h('ul', {class: 'list', id: 'nextplans'}, next.map(x => row(x)))] : null,
+      past.length ? [h('h3', {}, 'Earlier plans'), h('p', {class: 'sub'}, 'Open one to use it again. Removing a plan never removes the recipe.'), h('ul', {class: 'list', id: 'pastplans'}, past.map(x => row(x, true)))] : null,
+      h('button', {style: 'width:100%;margin-top:18px', onclick: () => go('meal')}, dishes(meal()).length ? 'Go to the meal you have open' : 'Plan a whole meal')];
+  }
   // Choosing the recipes: a search box and the same filters as everywhere else. Each one is added or taken out with a tap.
   let mealFind = '';
   const takeOut = rid => setMeal(m => ({items: m.items.filter(y => y.id !== rid), done: m.done.filter(k => !k.startsWith(rid))}));
@@ -318,8 +344,8 @@ window.More = a => {
   }
 
   let cameFrom = '', lastBeforeLog = '', beforeCook = '', was = '';
-  const VIEWS = {shop: viewShop, cooks: viewCooks, meal: viewMeal, 'meal-add': viewMealAdd, coals: viewCoals, temps: viewTemps, have: viewHave};
-  const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a whole meal'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'Charcoal guide'], ['temps', 'Meat temperatures']];
+  const VIEWS = {shop: viewShop, cooks: viewCooks, meal: viewMeal, plans: viewPlans, 'meal-add': viewMealAdd, coals: viewCoals, temps: viewTemps, have: viewHave};
+  const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a whole meal'], ['plans', 'My plans'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'Charcoal guide'], ['temps', 'Meat temperatures']];
   return {
     TOOLS, nudge, running, shopButton, lastTime, cooksOf, mealLink,
     toBuyCount: () => shop().filter(x => !x.done).length,
