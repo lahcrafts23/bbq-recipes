@@ -4,7 +4,7 @@
   "private": true,
   "description": "Offline BBQ recipe book for Android",
   "scripts": {
-    "test": "node tests/calc.test.js && node tests/app.test.js && node tests/plan.test.js && node tests/change.test.js && node tests/sections.test.js && node tests/menu.test.js && node tests/add.test.js",
+    "test": "node tests/calc.test.js && node tests/app.test.js && node tests/plan.test.js && node tests/change.test.js && node tests/sections.test.js && node tests/menu.test.js && node tests/add.test.js && node tests/way.test.js",
     "sync": "cap sync android"
   },
   "dependencies": {

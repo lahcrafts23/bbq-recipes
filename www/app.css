@@ -74,3 +74,4 @@ ol li.eat{font-weight:600}ol li.eat::before{content:""}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end}
 progress{width:100%;height:14px;accent-color:var(--red)}
 a.link{display:inline-block}
+.ways{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ways button{padding:8px 6px}.small{display:block;font-size:14px;font-weight:500;color:var(--soft);line-height:1.2}[aria-pressed=true] .small{color:#fff}

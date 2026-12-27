@@ -193,6 +193,8 @@
     for (const m of step.matchAll(re)) n += m[1] * (/^h/i.test(m[2]) ? 60 : 1);
     return Math.round(n) || null;
   }
-  const api = {ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  // "Set up the kettle" -> "Set up the charcoal BBQ". A kettle of boiling water stays a kettle.
+  const noKettle = t => String(t || '').replace(/\b(charcoal )?kettle( (bbq|barbecue|grill))?\b(?! (of|kone)\b)/gi, m => (/^[A-Z]/.test(m) ? 'C' : 'c') + 'harcoal BBQ');
+  const api = {noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

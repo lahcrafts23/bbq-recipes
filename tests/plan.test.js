@@ -18,7 +18,7 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [{...base, id: 'full',
   a.deepEqual((await t()).map(x => x.replace(' (now)', '')).slice(1), ['10:45 am', '2:45 pm', '4:45 pm', '5:45 pm']); a.equal(await p.locator('li.now').count(), 1);
   await p.click('summary >> text=Change how long'); await p.fill('#gap1', '300'); await p.locator('#gap1').blur(); await p.waitForSelector('text=later than you wanted'); a.equal((await t())[4], '6:45 pm');
   await p.fill('#eat', '2027-01-09T12:00'); await p.locator('#eat').blur(); await p.waitForSelector('text=You needed to start at'); await p.click('text=instead'); await p.waitForSelector('text=Start at');
-  await p.click('button >> text=Kettle'); await p.waitForFunction(() => document.querySelectorAll('ol .time').length === 3);
+  await p.click('#way button >> text=Charcoal'); await p.waitForFunction(() => document.querySelectorAll('ol .time').length === 3);
   await p.click('text=Clear this plan'); await p.waitForSelector('text=Plan my cook'); a.equal(await p.locator('ol .time').count(), 0); a.equal(await p.evaluate(() => log.on.flat().length - log.off.length), 0);
   await p.goBack(); await p.click('.item >> text=Old one'); await p.click('text=Plan my cook'); await p.waitForSelector('text=no step times yet'); a.ok(await p.isVisible('.ing >> text=Start cooking'));
   await p.evaluate(() => { window.allow = 'denied'; }); await p.click('text=Remind me at each step'); await p.waitForSelector('text=Reminders are blocked');

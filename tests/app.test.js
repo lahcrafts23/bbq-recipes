@@ -19,7 +19,7 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [
   await p.click('text=Meat weight'); assert.equal(await p.inputValue('#size'), '4'); await p.fill('#size', '1'); assert.match(await ing(), /13 g \(1 tbsp\)/);
   await p.click('[aria-label=More]'); assert.equal(await p.inputValue('#size'), '1.1');
   await p.fill('#ml', '250'); assert.match(await p.innerText('.panel:has(#ml)'), /in total/);
-  await p.click('text=Kettle'); await p.waitForSelector('text=Kettle set up.'); await p.click('button >> text=Favourite'); await p.fill('#note', 'Needed more wood'); await p.click('text=Save note'); await p.waitForSelector('.note >> text=Needed more wood');
+  await p.click('#way button >> text=Charcoal'); await p.waitForSelector('text=Charcoal BBQ set up.'); await p.click('button >> text=Favourite'); await p.fill('#note', 'Needed more wood'); await p.click('text=Save note'); await p.waitForSelector('.note >> text=Needed more wood');
   await shot('2-recipe'); await p.goBack(); await p.waitForSelector('h2 >> text=All recipes'); await p.goBack(); await p.waitForSelector('.section >> text=Favourites');
   await c.setOffline(true); await p.click('#menu'); await p.click('#drawer >> text=Rubs for your container'); await p.waitForSelector('text=Pick a rub'); assert.equal(await p.locator('.item').count(), 1); await p.click('#menu'); await p.click('#drawer >> text=Open a file or back up');
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("Save a backup")')]); const bk = JSON.parse(fs.readFileSync(await dl.path())); assert.equal(bk.recipes.length, 2); assert.equal(bk.mine[0].notes.length, 1); await c.setOffline(false);
