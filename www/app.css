@@ -90,3 +90,4 @@ a.link{display:inline-block}
 .tags button{min-height:46px;padding:6px 14px;font-weight:500}
 .faint{opacity:.25}#lasttime{margin-top:14px;white-space:pre-wrap}
 .cookbar.one{grid-template-columns:1fr}.cookbar.one button{min-height:60px;font-size:21px}.pickname{padding:12px 0}.pickname b{display:block;font-weight:600;line-height:1.25}.pickname .sub{display:block}
+.menufilters{padding:0 18px}.menufilters .filters{grid-template-columns:1fr;margin:6px 0 10px}.menufilters .filters label:nth-child(3){grid-column:auto}

@@ -511,12 +511,12 @@ function tags(r) {
   return {meat: [meat], dish: [dish], cook: Object.keys(COOKED_ON).filter(k => own.includes(k) || (COOKED_ON[k] && r.versions[COOKED_ON[k]])).concat(inOf(r).filter(k => !Object.hasOwn(COOKED_ON, k)))};
 }
 const fits = (t, f, but) => FILTERS.every(([k]) => k === but || !f[k] || t[k].includes(f[k]));
-function filterPanel(id, list, change) {
+function filterPanel(id, list, change, pre = 'by-') {
   const f = filter[id] || {}, all = list.map(tags), order = {meat: [...Calc.MEATS, 'No meat'], dish: ['Main meals', ...TYPES.filter(t => !Calc.MEATS.includes(t) && t !== 'Other'), 'Drinks and preserves', 'Other'], cook: [...Object.keys(COOKED_ON), ...sections().map(s => s.id).filter(k => !Object.hasOwn(COOKED_ON, k))]};
   const picks = FILTERS.map(([k, label]) => {
     const here = order[k].filter(v => all.some(t => t[k].includes(v))); if (here.length < 2 && !f[k]) return null;
     const left = v => all.filter(t => fits(t, f, k) && t[k].includes(v)).length;
-    const s = h('select', {id: 'by-' + k, onchange: e => { change({...f, [k]: e.target.value}); $('by-' + k)?.focus(); }}, h('option', {value: ''}, 'Any'), here.map(v => h('option', {value: v, disabled: !left(v) && f[k] !== v}, `${k === 'cook' ? cookName(v) : v} (${left(v)})`)));
+    const s = h('select', {id: pre + k, onchange: e => { change({...f, [k]: e.target.value}); if (!drawer.open) $(pre + k)?.focus(); }}, h('option', {value: ''}, 'Any'), here.map(v => h('option', {value: v, disabled: !left(v) && f[k] !== v}, `${k === 'cook' ? cookName(v) : v} (${left(v)})`)));
     s.value = f[k] || ''; return h('label', {}, h('span', {}, label), s);
   }).filter(Boolean);
   return picks.length ? h('div', {class: 'filters'}, picks) : null;
@@ -564,7 +564,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['The front screen now has the filters in place of the list of sections. Your sections are in the filters, and still in the menu.', 'Plan a whole meal: search and filter to find the recipes you want.', 'The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
+  ['This version', ['The front screen and the menu now have the filters in place of the list of sections. Your own sections are in the filters too.', 'Plan a whole meal: search and filter to find the recipes you want.', 'The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
   ['Before that', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
   ['Earlier', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
   ['Before those', ['Recipe names are tidier, with the brand names taken out.']],
@@ -730,7 +730,9 @@ function openMenu() {
   const go = to => { drawer.close(); if (to === hash) history.back(); else location.replace('#' + to); };
   const line = (to, name, n) => h('button', {class: 'menuitem', 'aria-current': to === hash ? 'page' : null, onclick: () => { if (to.startsWith('s-')) delete filter[to.slice(2)]; go(to); }}, h('span', {}, name), n == null ? null : h('span', {class: 'sub'}, n || 'None yet'));
   drawer.replaceChildren(h('div', {class: 'drawerhead'}, h('h2', {}, 'What\u2019s Cooking'), h('button', {'aria-label': 'Close menu', onclick: () => history.back()}, '\u00d7')),
-    line('recipes', 'Front screen'), recipes.size ? line('s-fav', 'Favourites', lists()[0].list.length) : '', WEB ? '' : line('add', 'Add a recipe'), h('h3', {}, 'Sections'), ...(recipes.size ? lists().slice(1).map(x => line('s-' + x.id, x.name, x.list.length)) : []), line('rubs', 'Rubs for your container'),
+    line('recipes', 'Front screen'), recipes.size ? line('s-fav', 'Favourites', lists()[0].list.length) : '', WEB ? '' : line('add', 'Add a recipe'), ...(recipes.size ? lists().slice(1).filter(x => x.mark || x.id === 'all').map(x => line('s-' + x.id, x.name, x.list.length)) : []),
+    ...(recipes.size ? [h('h3', {}, 'Find by'), h('div', {class: 'menufilters'}, filterPanel(hash === 's-all' ? 'all' : 'home', [...recipes.values()], f => { filter.all = f; if (hash === 's-all') draw(); go('s-all'); }, 'menu-'))] : []),
+    line('rubs', 'Rubs for your container'),
     h('h3', {}, 'Tools'), ...more.TOOLS.map(([to, name]) => line(to, name, to === 'shop' ? more.toBuyCount() || null : null)),
     ...(WEB ? [] : [h('h3', {}, 'The app'), line('sections', 'Add or change sections'), line('backup', 'Open a file or back up'), line('updates', 'Updates', newer() ? 'New version' : null)]));
   try { history.pushState({menu: 1}, ''); } catch {}
