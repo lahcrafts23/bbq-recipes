@@ -93,7 +93,7 @@ function reword(r) {
 function clean(r) {
   if (!r || typeof r !== 'object' || !str(r.id) || !/^[\w-]{1,80}$/.test(r.id) || !str(r.name)) return null;
   const ver = v => v && (str(v.setup) || arr(v.steps).length) ? {setup: str(v.setup), steps: arr(v.steps).map(str).filter(Boolean), tempC: num(v.tempC), minutes: num(v.minutes), note: str(v.note)} : null;
-  return Calc.withMsg(reword({id: r.id, msg: r.msg === true, name: str(r.name), nameSuggested: !!r.nameSuggested, type: TYPES.includes(r.type) ? r.type : 'Other',
+  return Calc.withMsg(Calc.justRub(reword({id: r.id, msg: r.msg === true, name: str(r.name), nameSuggested: !!r.nameSuggested, type: TYPES.includes(r.type) ? r.type : 'Other',
     serves: num(r.serves), meatGrams: num(r.meatGrams), prepMin: num(r.prepMin), cookMin: num(r.cookMin), cookTempC: num(r.cookTempC), coreTempC: num(r.coreTempC),
     ingredients: arr(r.ingredients).filter(i => str(i?.item)).map(i => ({item: str(i.item), amount: num(i.amount), unit: str(i.unit), original: str(i.original), grams: num(i.grams), gPerMl: num(i.gPerMl), group: str(i.group), main: !!i.main})),
     steps: arr(r.steps).map(str).filter(Boolean),
@@ -102,7 +102,7 @@ function clean(r) {
     gaps: times(r.gaps, {photo: r.steps, kettle: r.versions?.kettle?.steps, oven: r.versions?.oven?.steps, gas: r.versions?.gas?.steps}),
     typed: r.typed === true, raw: r.typed === true ? {ing: str(r.raw?.ing), steps: str(r.raw?.steps)} : null,
     from: /^[\w-]{1,80}$/.test(r.from) ? r.from : '', about: str(r.about),
-    unanswered: arr(r.unanswered).map(str).filter(Boolean), warning: str(r.warning)}));
+    unanswered: arr(r.unanswered).map(str).filter(Boolean), warning: str(r.warning)})));
 }
 async function openFile(file) {
   let d;
@@ -526,7 +526,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
+  ['This version', ['Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
   ['Before that', ['Recipe names are tidier, with the brand names taken out.']],
   ['Earlier', ['Cook it another way: switch any recipe between charcoal BBQ, oven and normal BBQ. If a version is missing, Claude can write it.']],
   ['Before those', ['Updates now install from inside the app, and it tells you when there is a new version.']],
@@ -718,7 +718,10 @@ opened.then(async () => {
   if (WEB) for (const r of arr((await (await fetch('recipes.json')).json())).map(clean).filter(Boolean)) recipes.set(r.id, r);
   for (const m of await all('mine')) if (m.id === '_app') app = m; else mine.set(m.id, m);
   // A question waiting on Claude goes by ingredient number, so that recipe's list is not touched until it is finished.
-  for (const r of await all('recipes')) recipes.set(r.id, my(r.id).ask ? reword(r) : Calc.withMsg(reword(r)));
+  for (const r of await all('recipes')) {
+    const was = r.steps.length; recipes.set(r.id, my(r.id).ask ? reword(r) : Calc.withMsg(Calc.justRub(reword(r))));
+    if (r.steps.length !== was && my(r.id).plan) mine.set(r.id, {...my(r.id), plan: null});      // a plan made for steps that are gone
+  }
   plug()?.LocalNotifications?.addListener('localNotificationActionPerformed', e => { const id = e.notification?.extra?.recipe; if (recipes.has(id)) location.hash = id; });
   // Keep "now" and "next" right while a planned recipe is on screen, unless someone is typing.
   setInterval(() => { const r = recipes.get(location.hash.slice(1)); if (r && my(r.id).plan && !document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); }, 30000);

@@ -229,6 +229,18 @@
     list.splice(last + 1, 0, {item: 'MSG (added, mix in with the rub)', amount: tsp, unit: 'tsp', original: '', grams: tsp * 5, gPerMl: 1, group: own[own.length - 1].group || '', main: false});
     return r;
   }
-  const api = {inRub, withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  // A rub recipe is just the rub: takes out the meat, anything to serve with it, and how to cook it.
+  // Recipes someone typed in, or changed and saved as their own, are left alone.
+  function justRub(r) {
+    if (r.type !== 'Rubs' || r.typed || r.from || !(r.ingredients || []).some(i => i.main)) return r;
+    r.ingredients = r.ingredients.filter(i => !i.main && !/\bserv/i.test(i.group || ''));
+    const keep = r.steps.map(s => !/^(cook|roast|grill|smoke|once cooked|when cooked|serve)\b/i.test(s)), g = r.gaps?.photo;
+    r.steps = r.steps.filter((_, n) => keep[n]);
+    r.gaps = g?.length === keep.length ? {photo: g.filter((_, n) => keep[n])} : {};
+    r.versions = {kettle: null, oven: null, gas: null};
+    r.serves = r.meatGrams = r.cookMin = r.cookTempC = r.coreTempC = null;
+    return r;
+  }
+  const api = {justRub, inRub, withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

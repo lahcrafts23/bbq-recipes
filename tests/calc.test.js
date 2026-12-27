@@ -49,4 +49,7 @@ for (const ing of [[spice('salt', 5), spice('monosodium glutamate, optional', 5)
 a.equal(msgs(c.withMsg({type: 'Rubs', typed: true, ingredients: [spice('salt', 5), spice('pepper', 5)]})).length, 0);
 const weak = (more, g = 1) => c.withMsg({type: 'Rubs', ingredients: [spice('salt', 100), spice('sugar', 100), {...spice('MSG, optional', g), amount: g / 5, unit: 'tsp'}], ...more});
 a.deepEqual(msgs(weak()), [[2, 2, 10, 'Rub']]); a.deepEqual(msgs(weak({}, 5)), [[2, 1, 5, 'Rub']]); for (const m of [{from: 'x'}, {msg: true}, {type: 'Pork'}]) a.equal(msgs(weak(m))[0][2], 1);
+const bird = more => ({type: 'Rubs', serves: 6, meatGrams: 4500, cookMin: 90, cookTempC: 180, coreTempC: 75, ingredients: [spice('salt', 5), {...spice('whole chickens', 4500, ''), main: true}, spice('lemon', 50, 'To serve')], steps: ['Combine it.', 'Rub the meat.', 'Cook the chicken.', 'Once cooked, add lemon.'], gaps: {photo: [5, 20, 90, 2], oven: [1]}, versions: {oven: {}}, ...more});
+const plain = c.justRub(bird()); a.deepEqual([plain.ingredients.length, plain.steps, plain.gaps, plain.serves, plain.cookMin, plain.versions.oven], [1, ['Combine it.', 'Rub the meat.'], {photo: [5, 20]}, null, null, null]);
+for (const m of [{typed: true}, {from: 'x'}, {type: 'Chicken'}]) a.equal(c.justRub(bird(m)).steps.length, 4);
 console.log('calc ok');
