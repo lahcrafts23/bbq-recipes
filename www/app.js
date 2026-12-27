@@ -230,19 +230,32 @@ const chosen = r => { const p = my(r.id).plan, c = cooker[r.id] || p?.cooker || 
 const stepsOf = (r, c) => c === 'photo' ? r.steps : r.versions[c].steps;
 // The steps to plan with. Without step times it falls back to just two: get ready, then cook.
 function jobs(r, c) {
-  const st = stepsOf(r, c), own = my(r.id).own?.[c], base = r.gaps?.[c];
-  if (base) return {full: true, steps: st, gaps: own?.length === st.length ? own : base};
+  const st = stepsOf(r, c), own = my(r.id).own?.[c], base = r.gaps?.[c] && (c === 'photo' ? Flow.fix(r, r.gaps.photo) : r.gaps[c]);
+  if (base) return {full: true, steps: st, gaps: own?.length === st.length ? own : base, usual: base};
   const cook = (c === 'photo' ? r.cookMin : r.versions[c].minutes) || r.cookMin;
   if (!cook) return null;
   const gaps = [r.prepMin || 0, cook];
   return {full: false, steps: ['Start getting ready', 'Start cooking'], gaps: own?.length === 2 && own || gaps};
 }
-function planOf(r) {
-  const p = my(r.id).plan, c = chosen(r), j = p && jobs(r, c);
-  if (!j) return null;
-  const began = p.began && p.began.cooker === c && p.began.step < j.steps.length ? p.began : null;
-  return {...p, ...j, began, ...Calc.schedule(j.gaps, p.eat, p.spare, began)};
+// What has to be hot: 'charcoal', 'gas', 'oven' or nothing.
+const heatOf = (r, c) => c !== 'photo' ? {kettle: 'charcoal', gas: 'gas', oven: 'oven'}[c] : ['Rubs', 'Sauces and marinades'].includes(r.type) ? '' : {charcoal: 'charcoal', gas: 'gas', oven: 'oven', baking: 'oven'}[Calc.section(r)] || '';
+// The jobs with the fire and anything else that can overlap fitted in.
+function flowOf(r, c) {
+  const j = jobs(r, c); if (!j) return null;
+  const v = r.versions[c], main = v && j.full && r.gaps?.photo ? {steps: r.steps, gaps: Flow.fix(r, r.gaps.photo), k: Flow.known(r)} : null;
+  return Flow.plan({steps: j.steps, gaps: j.gaps, usual: j.usual, cooker: heatOf(r, c), setup: v?.setup || '', k: v || !j.full ? null : Flow.known(r), main});
 }
+function planOf(r) {
+  const p = my(r.id).plan, c = chosen(r), j = p && jobs(r, c), f = j && flowOf(r, c);
+  if (!j) return null;
+  const began = p.began && p.began.cooker === c && f.items.some(x => String(x.key) === String(p.began.step)) ? p.began : null;
+  return {...p, ...j, began, ...Flow.times(f, p.eat, p.spare, began)};
+}
+// What to know about a job while it is going: how long you are free, when to check on it, and the fuller instructions.
+const jobNotes = x => [x.free ? h('span', {class: 'free'}, `Then you are free until ${when(x.free, x.at)}.`) : null,
+  x.checks?.length ? h('span', {class: 'free'}, `Quick spritz at ${x.checks.map(c => clock(c)).join(', ').replace(/, ([^,]*)$/, ' and $1')}.`) : null, x.keep ? h('span', {class: 'free'}, 'This can wait: cover it and keep it in the fridge until it goes on.') : null];
+const jobHow = x => x.how?.length ? h('details', {class: 'how'}, h('summary', {}, 'Show me how'), h('div', {}, x.how.map(t => h('p', {}, t)))) : null;
+const goodToKnow = notes => notes.length ? h('details', {}, h('summary', {}, 'Good to know'), h('div', {}, notes.map(t => h('p', {}, t)))) : null;
 // Asks for notifications if they are not allowed yet, and makes sure the channel for them is there.
 async function allowed(N) {
   let ok = (await N.checkPermissions()).display;
@@ -266,7 +279,7 @@ const setPlan = (r, patch, other = {}) => planning = planning.then(async () => {
     const same = list.find(n => n.schedule.at.getTime() === at);
     if (same) same.body += ' ' + body; else list.push({id: base + list.length, title, body, channelId: 'steps', smallIcon: 'ic_stat_bbq', schedule: {at: new Date(at), allowWhileIdle: true}, extra: {recipe: r.id}});
   };
-  s.steps.forEach((t, i) => add(s.starts[i], `${clock(s.starts[i])}: step ${i + 1}, ${r.name}`, t));
+  for (const x of s.items) { add(x.at, `${clock(x.at)}: ${r.name}`, x.text); for (const c of x.checks) add(c, `${clock(c)}: ${r.name}`, 'Quick check and spritz.'); }
   add(s.ready + (s.began ? 0 : s.spare * MIN), 'Time to eat', r.name);
   try {
     if (!await allowed(N)) { await setMine(r.id, {plan: {...plan, remind: false}}); say('Reminders are blocked. Allow notifications for What\u2019s Cooking in your phone settings, then try again.', true); return; }
@@ -282,19 +295,19 @@ function planPanel(r) {
     return h('section', {class: 'panel'}, h('h3', {}, 'When do you want to eat?'), h('p', {}, 'Pick a time and see when to start each step.'),
       h('button', {class: 'main', onclick: () => {
         const d = new Date(); d.setHours(18, 0, 0, 0);
-        const total = j.gaps.reduce((a, b) => a + b, 0), spare = r.meatGrams && total >= 300 ? 60 : 0;
+        const total = flowOf(r, c).total, spare = r.meatGrams && total >= 300 ? 60 : 0;
         while (d.getTime() - (total + spare) * MIN < Date.now()) d.setDate(d.getDate() + 1);
         setPlan(r, {eat: d.getTime(), spare, began: null}); }}, 'Plan my cook'));
   }
-  const now = Date.now(), late = !p.began && p.starts[0] < now - MIN, soonest = Math.ceil((now + (p.total + p.spare) * MIN) / (5 * MIN)) * 5 * MIN;
-  const next = p.starts.findIndex(t => t > now), over = p.ready < now;
+  const now = Date.now(), late = !p.began && p.items[0].at < now - MIN, soonest = Math.ceil((now + (p.total + p.spare) * MIN) / (5 * MIN)) * 5 * MIN;
+  const next = p.items.findIndex(x => x.at > now), over = p.ready < now;
   const eat = h('input', {id: 'eat', type: 'datetime-local', value: local(p.eat), onchange: e => { const t = new Date(e.target.value).getTime(); if (t) setPlan(r, {eat: t, began: null}); }});
   return h('section', {class: 'panel'}, h('h3', {}, 'When do you want to eat?'), eat,
-    late && !over ? h('div', {class: 'late'}, h('p', {}, h('strong', {}, `You needed to start at ${when(p.starts[0], now)}. `), `If you start now, it will be ready about ${when(soonest)}.`),
+    late && !over ? h('div', {class: 'late'}, h('p', {}, h('strong', {}, `You needed to start at ${when(p.items[0].at, now)}. `), `If you start now, it will be ready about ${when(soonest)}.`),
         h('button', {class: 'main', onclick: () => setPlan(r, {eat: soonest, began: null})}, `Eat at ${when(soonest)} instead`))
-      : h('p', {class: 'big', id: 'planline'}, p.began ? (over ? 'It should be ready now.' : `Ready about ${when(p.ready)}`) : over ? 'That time has passed.' : `Start at ${when(p.starts[0], now)}`),
+      : h('p', {class: 'big', id: 'planline'}, p.began ? (over ? 'It should be ready now.' : `Ready about ${when(p.ready)}`) : over ? 'That time has passed.' : `Start at ${when(p.items[0].at, now)}`),
     p.began && p.ready > p.eat + MIN ? h('p', {}, `That is ${mins((p.ready - p.eat) / MIN)} later than you wanted.`) : null,
-    !late && !over && next >= 0 && (p.began || next > 0) ? h('p', {}, `Next is step ${next + 1} at ${when(p.starts[next])}.`) : null,
+    !late && !over && next >= 0 && (p.began || next > 0) ? h('p', {}, `Next job is at ${when(p.items[next].at)}.`) : null,
     h('p', {style: 'margin:14px 0 6px'}, 'Spare time, in case it runs slow'),
     h('div', {class: 'even', role: 'group', 'aria-label': 'Spare time'}, [0, 30, 60, 120].map(n => h('button', {'aria-pressed': String(n === p.spare), onclick: () => setPlan(r, {spare: n})}, n ? mins(n) : 'None'))),
     plug()?.LocalNotifications ? h('button', {style: 'width:100%;margin-top:12px', 'aria-pressed': String(!!p.remind), onclick: () => setPlan(r, {remind: !p.remind})}, p.remind ? 'Reminders are on' : 'Remind me at each step') : null,
@@ -308,13 +321,14 @@ function planPanel(r) {
 }
 function stepList(r, c) {
   const p = planOf(r), st = stepsOf(r, c); let list = st;
-  if (!p || !p.full) return [p ? h('ul', {class: 'ing'}, p.steps.map((t, i) => h('li', {}, h('b', {}, when(p.starts[i])), t))) : null, h('ol', {}, list.map(s => h('li', {}, h('span', {}, s))))];
-  const now = Date.now(), cur = p.starts.findLastIndex(t => t <= now), live = p.ready > now && (p.began || p.starts[0] <= now);
-  return h('ol', {}, list.map((s, i) => h('li', {class: live && i === cur ? 'now' : null}, h('div', {},
-    h('div', {class: 'time'}, when(p.starts[i], now), live && i === cur ? ' (now)' : ''), h('span', {}, s),
-    p.began?.step === i ? h('div', {class: 'sub'}, `You started this at ${clock(p.began.at)}. `, h('button', {class: 'link', onclick: () => setPlan(r, {began: null})}, 'Undo'))
-      : p.starts[i] - now < 12 * 60 * MIN ? h('button', {class: 'link', onclick: () => setPlan(r, {began: {step: i, at: Date.now(), cooker: c}})}, 'Starting this now') : null))),
+  if (!p) return h('ol', {}, list.map(s => h('li', {}, h('span', {}, s))));
+  const now = Date.now(), cur = p.items.findLastIndex(x => x.at <= now), live = p.ready > now && (p.began || p.items[0].at <= now);
+  const timed = h('ol', {class: 'plan'}, p.items.map((x, i) => h('li', {class: live && i === cur ? 'now' : null}, h('div', {},
+    h('div', {class: 'time'}, when(x.at, now), live && i === cur ? ' (now)' : ''), h('span', {}, x.text), jobNotes(x), jobHow(x),
+    p.began && String(p.began.step) === String(x.key) ? h('div', {class: 'sub'}, `You started this at ${clock(p.began.at)}. `, h('button', {class: 'link', onclick: () => setPlan(r, {began: null})}, 'Undo'))
+      : x.at - now < 12 * 60 * MIN ? h('button', {class: 'link', onclick: () => setPlan(r, {began: {step: x.key, at: Date.now(), cooker: c}})}, 'Starting this now') : null))),
     h('li', {class: 'eat'}, h('div', {}, h('div', {class: 'time'}, when(p.began ? p.ready : p.eat, now)), 'Time to eat')));
+  return [h('p', {class: 'sub'}, 'In the order to do them, with the BBQ or oven heating while you get the food ready.'), timed, goodToKnow(p.notes), p.full ? null : h('ol', {}, list.map(s => h('li', {}, h('span', {}, s))))];
 }
 
 /* ---------- changing a recipe, with Claude's help ---------- */
@@ -564,10 +578,10 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['The front screen and the menu now have the filters in place of the list of sections. Your own sections are in the filters too.', 'Plan a whole meal: search and filter to find the recipes you want.', 'The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
-  ['Before that', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
-  ['Earlier', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
-  ['Before those', ['Recipe names are tidier, with the brand names taken out.']],
+  ['This version', ['Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
+  ['Before that', ['The front screen and the menu now have the filters in place of the list of sections. Your own sections are in the filters too.', 'Plan a whole meal: search and filter to find the recipes you want.', 'The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
+  ['Earlier', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
+  ['Before those', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
 ];
 const DOWNLOADS = 'https://github.com/lahcrafts23/bbq-recipes/releases/tag/android-latest';
 let build = 0;
@@ -717,7 +731,7 @@ async function saveTyped(r) {
 }
 
 /* ---------- drawing ---------- */
-const more = window.More({h, $, str, num, arr, count, say, mins, clock, when, local, day, MIN, TYPES, COOKERS, WEB, recipes, mine, my, setMine, save, pic, app: () => app, setApp, draw, plug, allowed, chosen, stepsOf, jobs, planOf, scaleOf, ingredientRows, shareText, backup, matches: (r, text) => matches(r, wordsIn(text)),
+const more = window.More({h, $, str, num, arr, count, say, mins, clock, when, local, day, MIN, TYPES, COOKERS, WEB, recipes, mine, my, setMine, save, pic, app: () => app, setApp, draw, plug, allowed, chosen, stepsOf, jobs, flowOf, heatOf, jobNotes, jobHow, goodToKnow, planOf, scaleOf, ingredientRows, shareText, backup, matches: (r, text) => matches(r, wordsIn(text)),
   filters(id) {
     const f = filter[id] || {}, set = v => { filter[id] = v; draw(); }, v = COOKED_ON[f.cook];
     return {on: FILTERS.some(([k]) => f[k]), set, fits: r => fits(tags(r), f), panel: list => filterPanel(id, list, set), version: r => v && r.versions[v] && guess(r) !== f.cook ? v : chosen(r)};

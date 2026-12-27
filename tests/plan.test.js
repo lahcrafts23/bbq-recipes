@@ -20,7 +20,7 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [{...base, id: 'full',
   await p.fill('#eat', '2027-01-09T12:00'); await p.locator('#eat').blur(); await p.waitForSelector('text=You needed to start at'); await p.click('text=instead'); await p.waitForSelector('text=Start at');
   await p.click('#way button >> text=Charcoal'); await p.waitForFunction(() => document.querySelectorAll('ol .time').length === 3);
   await p.click('text=Clear this plan'); await p.waitForSelector('text=Plan my cook'); a.equal(await p.locator('ol .time').count(), 0); a.equal(await p.evaluate(() => log.on.flat().length - log.off.length), 0);
-  await p.goBack(); await p.click('.item >> text=Old one'); await p.click('text=Plan my cook'); await p.waitForSelector('text=no step times yet'); a.ok(await p.isVisible('.ing >> text=Start cooking'));
+  await p.goBack(); await p.click('.item >> text=Old one'); await p.click('text=Plan my cook'); await p.waitForSelector('text=no step times yet'); a.ok(await p.isVisible('.plan >> text=Start cooking')); a.ok(await p.isVisible('.plan >> text=Light the BBQ'));
   await p.evaluate(() => { window.allow = 'denied'; }); await p.click('text=Remind me at each step'); await p.waitForSelector('text=Reminders are blocked');
   await p.evaluate(() => tap({notification: {extra: {recipe: 'full'}}})); await p.waitForSelector('h2 >> text=Brisket');
   await p.evaluate(() => { location.hash = 'wine'; }); await p.click('text=Plan my cook'); await p.waitForSelector('ol .time'); const w = await t(); a.equal(w.length, 5); a.match(w[4], /7 Aug/); a.match(w[3], /8 Feb/);   // months of ageing: dates, not just weekdays

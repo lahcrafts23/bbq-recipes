@@ -10,8 +10,6 @@ a.equal(K.aisle('paper towels'), null); a.equal(K.aisle('garlic powder'), 'Herbs
 a.ok(K.covers('chicken', i('chicken breasts', 1, '', {main: true}))); a.ok(!K.covers('chicken', i('chicken stock', 1, ''))); a.ok(K.covers('lemon', i('lemon juice', 1, ''))); a.ok(!K.covers('garlic', i('garlic powder', 1, '')));
 const m = K.match({ingredients: [i('beef brisket', 4, 'kg', {main: true}), i('salt', 1, 'g'), i('beef rub', 1, 'g'), i('wood chunks', 2, '')]}, ['brisket'], true); a.equal(m.got, 1); a.deepEqual(m.missing.map(x => x.item), ['beef rub']); a.ok(m.meat);
 // a meal: everything finishes together, less the dish that should be ready early
-const M = 60000, t = K.timeline([{steps: ['a', 'b'], gaps: [30, 60]}, {steps: ['c'], gaps: [20], before: 10}], 1000 * M, 0);
-a.deepEqual(t.map(x => [x.text, x.at / M]), [['a', 910], ['b', 940], ['c', 970]]);
 // charcoal
 a.deepEqual(K.charcoal('mid', 1).total, [36, 40]); a.deepEqual(K.charcoal('mid', 3).total, [64, 68]); a.equal(K.charcoal('snake', 5).circle, 'half'); a.ok(K.charcoal('snake', 14).refill); a.ok(K.charcoal('direct', 1).relight);
 console.log('kitchen ok');

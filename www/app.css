@@ -2,9 +2,9 @@
 @font-face{font-family:Barlow;font-weight:500;src:url(fonts/barlow-latin-500-normal.woff2)}
 @font-face{font-family:Barlow;font-weight:600;src:url(fonts/barlow-latin-600-normal.woff2)}
 @font-face{font-family:"Barlow Condensed";font-weight:700;src:url(fonts/barlow-condensed-latin-700-normal.woff2)}
-:root{color-scheme:light;--bg:#fff;--ink:#2a1a16;--soft:#6d5650;--line:#e6d8d2;--panel:#fbf1ec;--red:#b3261a;--redink:#a32015;--mustard:#f4b92f;--onmustard:#2a1a16;
+:root{color-scheme:light;--bg:#fff;--ink:#2a1a16;--soft:#6d5650;--line:#e6d8d2;--panel:#fbf1ec;--red:#b3261a;--redink:#a32015;--mustard:#f4b92f;--greenink:#2c6a3a;--onmustard:#2a1a16;
 --t:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--b:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1d1715;--ink:#f7ece6;--soft:#c4aea5;--line:#43342f;--panel:#2a211e;--redink:#ff9c8c}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1d1715;--ink:#f7ece6;--soft:#c4aea5;--line:#43342f;--panel:#2a211e;--redink:#ff9c8c;--greenink:#8fd19e}}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html{background:var(--bg);scroll-padding-top:90px}
@@ -91,3 +91,4 @@ a.link{display:inline-block}
 .faint{opacity:.25}#lasttime{margin-top:14px;white-space:pre-wrap}
 .cookbar.one{grid-template-columns:1fr}.cookbar.one button{min-height:60px;font-size:21px}.pickname{padding:12px 0}.pickname b{display:block;font-weight:600;line-height:1.25}.pickname .sub{display:block}
 .menufilters{padding:0 18px}.menufilters .filters{grid-template-columns:1fr;margin:6px 0 10px}.menufilters .filters label:nth-child(3){grid-column:auto}
+.free{display:block;color:var(--greenink);font-weight:600;margin-top:6px}.job{min-width:0}.job .part{display:block}.job .part+.part,.job .free+.part{margin-top:10px}.job details,.plan details{border:0;margin:0 0 4px}.job details{padding-left:44px}.how summary{padding:8px 0}

@@ -93,17 +93,6 @@
     return {got, missing, meat};
   }
 
-  /* ---------- a whole meal ---------- */
-  // Every step of every dish in one list, in the order to start them. `before` is how many minutes early a dish should be ready.
-  function timeline(dishes, eat, spare) {
-    const all = [];
-    dishes.forEach((d, n) => {
-      const s = Calc.schedule(d.gaps, eat - (d.before || 0) * 60000, spare, null);
-      d.steps.forEach((text, i) => all.push({at: s.starts[i], dish: n, step: i, text}));
-    });
-    return all.sort((a, b) => a.at - b.at || a.dish - b.dish || a.step - b.step);
-  }
-
   /* ---------- charcoal, for a 57 cm kettle ---------- */
   // Amounts are Weber's for its own briquettes: a basket on each side for indirect, one layer in the middle for direct.
   const FIRES = {
@@ -134,6 +123,6 @@
     ['Fish and seafood', [['Fish', '63 °C', 'Or when it flakes easily'], ['Prawns', '63 °C', 'Pink and firm'], ['Mussels and clams', 'When the shells open', 'Throw out any that stay shut']]],
     ['Leftovers', [['Anything reheated', '75 °C', 'Steaming hot all the way through']]],
   ];
-  const api = {plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, timeline, FIRES, TOP_UP, charcoal, TEMPS};
+  const api = {plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, FIRES, TOP_UP, charcoal, TEMPS};
   if (typeof module !== 'undefined') module.exports = api; else root.Kitchen = api;
 })(typeof window === 'undefined' ? globalThis : window);
