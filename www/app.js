@@ -147,62 +147,62 @@ async function backup() {
 }
 
 /* ---------- scaling ---------- */
+// How big the cook is. `k` multiplies the recipe and `rk` its rub. They only differ when a container is being filled
+// in a recipe that has more than the rub in it: that changes the rub, and the meat and the rest stay as they are.
 function scaleOf(r) {
-  const s = sizing[r.id] || {}, by = s.by || (r.serves ? 'people' : r.meatGrams ? 'weight' : 'times');
-  const base = by === 'people' ? r.serves : by === 'weight' ? r.meatGrams / 1000 : 1;
-  const value = s.value ?? base;
-  return {by, base, value, k: value / base};
+  const s = sizing[r.id] || {}, rub = Calc.rubParts(r), all = r.type === 'Rubs';
+  const by = s.by || (rub && all ? 'fill' : r.serves ? 'people' : r.meatGrams ? 'weight' : 'times');
+  const base = by === 'fill' ? rub.ml : by === 'people' ? r.serves : by === 'weight' ? r.meatGrams / 1000 : 1;
+  const rest = s.rest || 1, value = s.value ?? base * (by === 'fill' ? rest : 1), rk = value / base;
+  return {by, base, value, rk, k: by === 'fill' && !all ? rest : rk, rub};
 }
 function sizer(r) {
-  const s = scaleOf(r), ways = [r.serves && ['people', 'People'], r.meatGrams && ['weight', 'Meat weight'], ['times', 'Times']].filter(Boolean);
-  const set = (v, redraw = true) => { sizing[r.id] = {by: s.by, value: v}; if (redraw) draw(); else amounts(r); };
-  const inc = s.by === 'people' ? 1 : s.by === 'weight' ? .1 : .5, unit = {people: 'people', weight: 'kg', times: 'times'}[s.by];
-  const show = +s.value.toFixed(2);
-  const input = h('input', {id: 'size', inputmode: 'decimal', 'aria-label': unit, value: show, autocomplete: 'off',
-    oninput: e => { const v = num(e.target.value); if (v && v < 1000) set(v, false); }, onfocus: e => e.target.select()});   // no redraw on leaving the box: that would swallow the next tap
-  const bump = d => set(Math.min(999, Math.max(inc, Math.round((scaleOf(r).value + d) / inc) * inc)));
+  const s = scaleOf(r), fill = s.by === 'fill', baseOf = {people: r.serves, weight: r.meatGrams / 1000, fill: s.rub?.ml, times: 1};
+  const ways = [s.rub && ['fill', 'Container'], r.serves && ['people', 'People'], r.meatGrams && ['weight', 'Meat weight'], ['times', 'Times']].filter(Boolean);
+  if (r.type !== 'Rubs' && s.rub) ways.push(ways.shift());
+  const set = (v, redraw = true) => {
+    sizing[r.id] = {...sizing[r.id], by: s.by, value: v}; if (fill) { ml = String(v); try { localStorage.ml = ml; } catch {} }
+    if (redraw) draw(); else amounts(r);
+  };
+  const inc = fill ? 50 : s.by === 'people' ? 1 : s.by === 'weight' ? .1 : .5, max = fill ? 20000 : 999, unit = {fill: 'ml', people: 'people', weight: 'kg', times: 'times'}[s.by];
+  const input = h('input', {id: 'size', inputmode: 'decimal', 'aria-label': unit, value: fill ? Math.round(s.value) : +s.value.toFixed(2), autocomplete: 'off',
+    oninput: e => { const v = num(e.target.value); if (v && v <= max) set(v, false); }, onfocus: e => e.target.select()});   // no redraw on leaving the box: that would swallow the next tap
+  const bump = d => set(Math.min(max, Math.max(inc, Math.round((scaleOf(r).value + d) / inc) * inc)));
+  const last = fill && num(ml);
   return h('section', {class: 'panel'}, h('h3', {}, 'How much are you making?'),
-    ways.length > 1 ? h('div', {class: 'even', role: 'group'}, ways.map(([k, t]) => h('button', {'aria-pressed': String(k === s.by), onclick: () => {
-      const base = k === 'people' ? r.serves : k === 'weight' ? r.meatGrams / 1000 : 1;
-      sizing[r.id] = {by: k, value: base * scaleOf(r).k}; draw(true); }}, t))) : null,
+    ways.length > 1 ? h('div', {class: 'even' + (ways.length > 3 ? ' two' : ''), role: 'group'}, ways.map(([k, t]) => h('button', {'aria-pressed': String(k === s.by), onclick: () => {
+      const now = scaleOf(r).k; sizing[r.id] = {by: k, value: baseOf[k] * now, rest: now}; draw(true); }}, t))) : null,
+    fill ? h('p', {class: 'sub', style: 'margin:12px 0 0'}, 'How many ml does your container hold?') : null,
     h('div', {class: 'step'}, h('button', {'aria-label': 'Less', onclick: () => bump(-inc)}, '−'), h('label', {}, input, h('span', {}, unit)), h('button', {'aria-label': 'More', onclick: () => bump(inc)}, '+')),
+    last && last <= max && Math.abs(last - s.value) > 1 ? h('button', {class: 'link', id: 'lastml', onclick: () => set(last)}, `Use my ${Calc.millilitres(last)} container`) : null,
     h('div', {id: 'sizenote'}));
 }
-function ingredientRows(r, k) {
+function ingredientRows(r, k, rk = k) {
   let g = '';
   return r.ingredients.flatMap(i => {
     const head = i.group !== g && i.group ? h('li', {class: 'g'}, i.group) : null; g = i.group;
-    const a = Calc.amount(i, k);
+    const a = Calc.amount(i, Calc.inRub(r, i) ? rk : k);
     return [head, h('li', {}, a ? h('b', {}, a) : null, i.item)];
   }).filter(Boolean);
 }
 // Refresh just the numbers, so typing a size keeps the keyboard open.
 function amounts(r) {
-  const {k} = scaleOf(r), changed = Math.abs(k - 1) > .005;
-  $('ing')?.replaceChildren(...ingredientRows(r, k));
-  const notes = changed ? [h('p', {class: 'sub', style: 'margin:12px 0 0'}, `The recipe is for ${[r.serves && count(r.serves, 'person').replace('persons', 'people'), r.meatGrams && Calc.grams(r.meatGrams) + ' of meat'].filter(Boolean).join(', ') || 'one batch'}. `
+  const {k, rk, by, rub} = scaleOf(r), off = x => Math.abs(x - 1) > .005, changed = off(k) || off(rk), alone = r.type === 'Rubs';
+  $('ing')?.replaceChildren(...ingredientRows(r, k, rk));
+  const back = () => h('button', {class: 'link', onclick: () => { sizing[r.id] = {by}; draw(true); }}, 'Back to the original size');
+  const p = (...t) => h('p', {class: 'sub', style: 'margin:12px 0 0'}, ...t);
+  if (by === 'fill') $('lastml')?.toggleAttribute('hidden', Math.abs(num(ml) - scaleOf(r).value) <= 1);
+  const notes = by === 'fill' ? [
+    p(h('strong', {}, `About ${Calc.grams(rub.parts.reduce((s, x) => s + x.grams, 0) * rk)} of rub.`), ' Every spice packs a bit differently, so this is close, not exact.', alone ? '' : ' Only the rub changes. The meat and everything else stay the same.'),
+    rub.left.length ? p('Not counted in the ml, because the recipe gives no weight: ' + rub.left.join(', ') + '.') : '',
+    changed ? [p(`The recipe as written fills about ${Calc.millilitres(rub.ml)}.`), back()] : ''].flat().filter(Boolean) : changed ? [h('p', {class: 'sub', style: 'margin:12px 0 0'}, `The recipe is for ${[r.serves && count(r.serves, 'person').replace('persons', 'people'), r.meatGrams && Calc.grams(r.meatGrams) + ' of meat'].filter(Boolean).join(', ') || 'one batch'}. `
     + (r.cookMin || r.coreTempC ? `Cooking time does not change in step with size${r.coreTempC ? `, so go by ${r.coreTempC} °C in the middle` : ', so check it as you go'}.` : '')),
-    h('button', {class: 'link', onclick: () => { delete sizing[r.id]; draw(true); }}, 'Back to the original size')] : [];
+    back()] : [];
   $('sizenote')?.replaceChildren(...notes);
   document.querySelectorAll('.stepnote').forEach(e => { e.hidden = !changed; });
 }
 
 /* ---------- rub container ---------- */
-function rubPanel(r) {
-  const rub = Calc.rubParts(r); if (!rub) return null;
-  const out = h('div', {});
-  const work = () => {
-    const v = num(ml);
-    if (!v) { out.replaceChildren(h('p', {class: 'sub', style: 'margin:10px 0 0'}, `The recipe as written fills about ${Calc.millilitres(rub.ml)}.`)); return; }
-    const f = Calc.fill(rub, v);
-    out.replaceChildren(h('ul', {class: 'ing'}, f.parts.map(p => h('li', {}, h('b', {}, `${Calc.grams(p.grams)} (${Calc.spoons(p.ml)})`), p.item))),
-      h('p', {style: 'margin-top:12px'}, h('strong', {}, `About ${Calc.grams(f.total)} in total.`), ' Every spice packs a bit differently, so this is close, not exact.'),
-      rub.left.length ? h('p', {class: 'sub'}, 'Not counted, because the recipe gives no weight: ' + rub.left.join(', ') + '.') : '');
-  };
-  const input = h('input', {id: 'ml', inputmode: 'decimal', placeholder: 'Such as 250', value: ml, autocomplete: 'off', oninput: e => { ml = e.target.value; try { localStorage.ml = ml; } catch {} work(); }});
-  work();
-  return h('section', {class: 'panel'}, h('h3', {}, 'Fill a container'), h('label', {for: 'ml'}, 'Container size in ml'), input, out);
-}
 
 /* ---------- planning backwards from when you want to eat ---------- */
 const MIN = 60000;
@@ -476,13 +476,13 @@ function wayPanel(r) {
 
 /* ---------- screens ---------- */
 const hasMark = (id, k) => !!my(id)[k];
-function row(r) {
+function row(r, first) {
   const m = my(r.id), bits = [r.type, r.cookMin && mins(r.cookMin), ...Object.keys(MARKS).filter(k => m[k]).map(k => MARKS[k])].filter(Boolean);
-  return h('li', {}, h('button', {class: 'item', onclick: () => { listScroll = scrollY; location.hash = r.id; }}, h('b', {}, r.name), h('span', {class: 'sub'}, bits.join(', '))));
+  return h('li', {}, h('button', {class: 'item', onclick: () => { first?.(); listScroll = scrollY; location.hash = r.id; }}, h('b', {}, r.name), h('span', {class: 'sub'}, bits.join(', '))));
 }
 function listItems(list, words, kind = 'All') {
   const hit = list.filter(r => (kind === 'All' || r.type === kind) && words.every(w => (r.name + ' ' + r.type + ' ' + r.ingredients.map(i => i.item).join(' ')).toLowerCase().includes(w))).sort((a, b) => a.name.localeCompare(b.name));
-  return hit.length ? h('ul', {class: 'list'}, hit.map(row)) : h('p', {class: 'late'}, words.length ? 'Nothing matches that.' : WEB ? 'Nothing here yet.' : 'Nothing here yet. To put a recipe here, open it and tap Section near the bottom.');
+  return hit.length ? h('ul', {class: 'list'}, hit.map(r => row(r))) : h('p', {class: 'late'}, words.length ? 'Nothing matches that.' : WEB ? 'Nothing here yet.' : 'Nothing here yet. To put a recipe here, open it and tap Section near the bottom.');
 }
 const wordsIn = t => (t || '').toLowerCase().split(/\s+/).filter(Boolean);
 function viewRecipes() {
@@ -521,12 +521,12 @@ function viewSections() {
 }
 function viewRubs() {
   const rubs = [...recipes.values()].filter(r => Calc.rubParts(r)).sort((a, b) => a.name.localeCompare(b.name));
-  return [h('h2', {}, 'Rubs'), h('p', {}, rubs.length ? 'Pick a rub, then type the size of your container in ml. You will get the grams and spoons to fill it.' : 'Recipes with a dry rub made from scratch will show up here, ready to work out for your container.'),
-    h('ul', {class: 'list'}, rubs.map(row))];
+  return [h('h2', {}, 'Rubs'), h('p', {}, rubs.length ? 'Pick a rub, then type the size of your container in ml. The recipe changes to fill it.' : 'Recipes with a dry rub made from scratch will show up here, ready to work out for your container.'),
+    h('ul', {class: 'list'}, rubs.map(r => row(r, () => { if (sizing[r.id]?.by !== 'fill') sizing[r.id] = {by: 'fill', rest: scaleOf(r).k}; })))];
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
+  ['This version', ['Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
   ['Before that', ['Recipe names are tidier, with the brand names taken out.']],
   ['Earlier', ['Cook it another way: switch any recipe between charcoal BBQ, oven and normal BBQ. If a version is missing, Claude can write it.']],
   ['Before those', ['Updates now install from inside the app, and it tells you when there is a new version.']],
@@ -576,14 +576,14 @@ function viewBackup() {
     h('button', {class: 'main', disabled: !recipes.size, onclick: backup}, 'Save a backup')];
 }
 function asText(r) {
-  const {k} = scaleOf(r), c = chosen(r), v = r.versions[c], L = [r.name, ''];
+  const {k, rk} = scaleOf(r), c = chosen(r), v = r.versions[c], L = [r.name, ''];
   if (r.serves) L.push('Serves about ' + Calc.fraction(r.serves * k));
   if (r.coreTempC) L.push(`Cook to ${r.coreTempC} °C in the middle`);
   L.push('', 'Ingredients'); let g = '';
-  for (const i of r.ingredients) { if (i.group !== g) { g = i.group; if (g) L.push('', g); } L.push('- ' + [Calc.amount(i, k), i.item].filter(Boolean).join(' ')); }
+  for (const i of r.ingredients) { if (i.group !== g) { g = i.group; if (g) L.push('', g); } L.push('- ' + [Calc.amount(i, Calc.inRub(r, i) ? rk : k), i.item].filter(Boolean).join(' ')); }
   L.push('', v ? `Method (${COOKERS[c]})` : 'Method'); if (v?.setup) L.push(v.setup);
   (v ? v.steps : r.steps).forEach((s, i) => L.push(`${i + 1}. ${s}`));
-  if (Math.abs(k - 1) > .005) L.push('', 'Ingredient amounts were changed to suit. Any amounts in the method are for the original size.');
+  if (Math.abs(k - 1) > .005 || Math.abs(rk - 1) > .005) L.push('', 'Ingredient amounts were changed to suit. Any amounts in the method are for the original size.');
   return L.join('\n');
 }
 function viewRecipe(r) {
@@ -600,7 +600,7 @@ function viewRecipe(r) {
     r.warning ? h('p', {class: 'note'}, h('strong', {}, 'Check this: '), r.warning) : null,
     r.unanswered.length ? h('p', {class: 'note'}, h('strong', {}, 'Missing from the photo: '), r.unanswered.join(' ')) : null,
     r.ingredients.length ? [sizer(r), h('h3', {}, 'Ingredients'), h('ul', {class: 'ing', id: 'ing'})] : null,
-    rubPanel(r), steps.length ? planPanel(r) : null,
+    steps.length ? planPanel(r) : null,
     v?.setup ? [h('h3', {}, 'Set up'), h('p', {}, v.setup)] : null,
     steps.length ? [h('h3', {id: 'method'}, 'Method'), v ? h('p', {class: 'sub'}, 'This version was written by Claude. Tap As written near the top for the original.') : null,
       h('p', {class: 'note stepnote', hidden: true}, 'Any amounts in these steps are for the original size. Use the ingredient list for your size.'), stepList(r, c)] : null,

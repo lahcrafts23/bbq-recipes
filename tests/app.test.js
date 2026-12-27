@@ -18,7 +18,10 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [
   await p.fill('#size', '16'); assert.match(await ing(), /4 kg/); assert.match(await ing(), /50 g \(4 tbsp\)/); assert.ok(await p.isVisible('.stepnote'));
   await p.click('text=Meat weight'); assert.equal(await p.inputValue('#size'), '4'); await p.fill('#size', '1'); assert.match(await ing(), /13 g \(1 tbsp\)/);
   await p.click('[aria-label=More]'); assert.equal(await p.inputValue('#size'), '1.1');
-  await p.fill('#ml', '250'); assert.match(await p.innerText('.panel:has(#ml)'), /in total/);
+  const meat = (await ing()).split('\n')[0]; await p.click('button >> text=Container'); assert.equal((await ing()).split('\n')[0], meat);      // changing the way of sizing changes nothing yet
+  const was = await ing(); await p.fill('#size', '250'); assert.notEqual(await ing(), was); assert.equal((await ing()).split('\n')[0], meat); assert.match(await p.innerText('#sizenote'), /About .* of rub.*Only the rub changes/s); await shot('2-fill');
+  await p.click('text=Back to the original size'); assert.match(await ing(), /25 g \(2 tbsp\)/); await p.click('text=Use my 250 ml container'); assert.equal(await p.inputValue('#size'), '250'); assert.equal(await p.locator('#ml').count(), 0);
+  await p.click('text=Meat weight'); assert.equal(await p.inputValue('#size'), '2');
   await p.click('#way button >> text=Charcoal'); await p.waitForSelector('text=Charcoal BBQ set up.'); await p.click('button >> text=Favourite'); await p.fill('#note', 'Needed more wood'); await p.click('text=Save note'); await p.waitForSelector('.note >> text=Needed more wood');
   await shot('2-recipe'); await p.goBack(); await p.waitForSelector('h2 >> text=All recipes'); await p.goBack(); await p.waitForSelector('.section >> text=Favourites');
   await c.setOffline(true); await p.click('#menu'); await p.click('#drawer >> text=Rubs for your container'); await p.waitForSelector('text=Pick a rub'); assert.equal(await p.locator('.item').count(), 1); await p.click('#menu'); await p.click('#drawer >> text=Open a file or back up');

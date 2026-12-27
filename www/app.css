@@ -33,7 +33,7 @@ button:active{background:var(--panel)}
 .link{border:0;background:none;padding:8px 0;color:var(--redink);text-decoration:underline;text-underline-offset:3px}
 :focus-visible{outline:3px solid var(--mustard);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.even{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.even button{padding:8px 4px}
+.even{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.even button{padding:8px 4px}.even.two{grid-auto-flow:row;grid-template-columns:1fr 1fr}
 .chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:4px 16px 8px;scrollbar-width:none}
 .chips button{flex:none;min-height:46px;padding:6px 15px;font-size:17px}
 input:not([type=file]),textarea,select{width:100%;min-height:52px;padding:10px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);font-size:19px}

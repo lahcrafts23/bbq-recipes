@@ -11,7 +11,7 @@ const root = process.argv[2], srv = http.createServer((q, r) => { const f = path
     await p.fill('#find', 'pastrami'); await p.click('.item >> text=Pastrami'); await p.click('text=Favourite'); await p.click('text=Plan my cook'); await p.waitForSelector('ol .time');
     a.equal(await p.locator('text=Remind me').count() + await p.locator('text=Delete this').count(), 0); await p.click('text=Copy recipe'); await p.waitForSelector('text=Copied.');
     await p.fill('#want', 'less salt'); await p.click('text=Ask Claude'); await p.waitForSelector('text=Open Claude, paste it'); await p.fill('#reply', '{"bbq":1,"works":"yes","answer":"Fine.","changes":[{"do":"remove","n":2}],"minutes":null}'); await p.click('text=Use this'); await p.click('text=Save as my version'); await p.waitForSelector('h2 >> text=(my version)');
-    await p.click('#menu'); await p.click('#drawer >> text=Rubs for your container'); await p.locator('.item').first().click(); await p.fill('#ml', '250'); await p.waitForSelector('text=in total');
+    await p.click('#menu'); await p.click('#drawer >> text=Rubs for your container'); await p.locator('.item').first().click(); const rubBefore = await p.innerText('#ing'); await p.fill('#size', '250'); await p.waitForSelector('text=of rub.'); a.notEqual(await p.innerText('#ing'), rubBefore); await p.screenshot({path: path.join(__dirname, 'shots/16-fill.png'), fullPage: true});
     a.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); a.deepEqual(errs, []);
   }
   console.log('web ok', total); await b.close(); srv.close();

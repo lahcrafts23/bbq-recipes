@@ -59,10 +59,9 @@
     return null;
   }
   // The dry mix in a recipe: each part's weight and the room it takes up.
+  const inRub = (r, i) => !i.main && (r.type === 'Rubs' || /rub|season|spice|dry/i.test(i.group || ''));
   function rubParts(r) {
-    const all = (r.ingredients || []).filter(i => !i.main);
-    const isRub = i => /rub|season|spice|dry/i.test(i.group || '');
-    const pool = r.type === 'Rubs' ? all : all.filter(isRub);
+    const pool = (r.ingredients || []).filter(i => inRub(r, i));
     const parts = [], left = [];
     for (const i of pool) {
       const vol = volumeMl(i), u = unitOf(i.unit);
@@ -215,8 +214,8 @@
   function withMsg(r) {
     if (r.msg || r.typed) return r;
     r.msg = true;
-    const list = r.ingredients || [], rub = rubParts(r), inRub = i => !i.main && (r.type === 'Rubs' ? !/serv|lemon/i.test(i.group) : /\brub\b/i.test(i.group || ''));
-    const own = list.filter(inRub), isMsg = i => /\bmsg\b|monosodium|glutamate/i.test(i.item);
+    const list = r.ingredients || [], rub = rubParts(r), mix = i => !i.main && (r.type === 'Rubs' ? !/serv|lemon/i.test(i.group) : /\brub\b/i.test(i.group || ''));
+    const own = list.filter(mix), isMsg = i => /\bmsg\b|monosodium|glutamate/i.test(i.item);
     const dose = parts => Math.max(.25, Math.round(parts.reduce((s, p) => s + p.grams, 0) * .05 / 5 * 4) / 4);
     // A rub recipe that only has a token pinch (under 2%) is brought up to the same strength, but not someone's own version.
     const pinch = r.type === 'Rubs' && !r.from && rub && list.filter(isMsg).length === 1 && list.find(isMsg);
@@ -230,6 +229,6 @@
     list.splice(last + 1, 0, {item: 'MSG (added, mix in with the rub)', amount: tsp, unit: 'tsp', original: '', grams: tsp * 5, gPerMl: 1, group: own[own.length - 1].group || '', main: false});
     return r;
   }
-  const api = {withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {inRub, withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);
