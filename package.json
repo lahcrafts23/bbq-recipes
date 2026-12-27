@@ -4,13 +4,14 @@
   "private": true,
   "description": "Offline BBQ recipe book for Android",
   "scripts": {
-    "test": "node tests/calc.test.js && node tests/app.test.js",
+    "test": "node tests/calc.test.js && node tests/app.test.js && node tests/plan.test.js",
     "sync": "cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/core": "^9.2.1",
     "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.1",
     "@capacitor/share": "^9.0.3"
   },
   "devDependencies": {

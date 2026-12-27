@@ -14,4 +14,8 @@ const p = c.rubParts(rub); a.equal(Math.round(p.ml), 90); a.deepEqual(p.left, ['
 const f = c.fill(p, 180); a.equal(Math.round(f.parts[0].grams), 72); a.equal(Math.round(f.parts[1].grams), 60); a.equal(Math.round(f.parts.reduce((s, x) => s + x.ml, 0)), 180);
 a.equal(c.rubParts({type: 'Pork', ingredients: [{item: 'pork rub', amount: 150, unit: 'g', grams: 150, gPerMl: .6, group: 'Rub'}]}), null);
 a.equal(c.rubParts({type: 'Pork', ingredients: [{item: 'butter', amount: 150, unit: 'g', grams: 150, gPerMl: .9, group: 'Sauce'}, ...rub.ingredients]}), null);
+const H = 3600000, eat = 100 * H; let s = c.schedule([30, 90, 60], eat, 0);
+a.deepEqual(s.starts, [eat - 3 * H, eat - 2.5 * H, eat - H]); a.equal(s.ready, eat);
+s = c.schedule([30, 90, 60], eat, 60); a.equal(s.starts[0], eat - 4 * H); a.equal(s.ready, eat - H);
+s = c.schedule([30, 90, 60], eat, 60, {step: 1, at: eat - 2 * H}); a.equal(s.starts[1], eat - 2 * H); a.equal(s.starts[2], eat - .5 * H); a.equal(s.ready, eat + .5 * H);
 console.log('calc ok');

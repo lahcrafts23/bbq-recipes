@@ -74,6 +74,15 @@
     const k = ml / rub.ml;
     return {k, total: rub.parts.reduce((s, p) => s + p.grams, 0) * k, parts: rub.parts.map(p => ({item: p.item, grams: p.grams * k, ml: p.grams / p.density * k}))};
   }
-  const api = {fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  // Start time (ms) of every step. `gaps` is minutes from starting each step to starting the next;
+  // the last one runs to eating. Normally counted back from `eat`, with `spare` minutes up the sleeve.
+  // Once the cook says a step has started, everything is counted from that instead.
+  function schedule(gaps, eat, spare, began) {
+    const before = []; let total = 0;
+    for (const g of gaps) { before.push(total); total += g; }
+    const first = began ? began.at - before[began.step] * 60000 : eat - (spare + total) * 60000;
+    return {starts: before.map(b => first + b * 60000), ready: first + total * 60000, total};
+  }
+  const api = {schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

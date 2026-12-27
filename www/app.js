@@ -48,6 +48,12 @@ async function setMine(id, patch) {
 }
 
 /* ---------- recipe files ---------- */
+// Minutes per step, kept only where there is exactly one for every step.
+function times(g, steps) {
+  const out = {};
+  for (const k of Object.keys(COOKERS)) { const v = arr(g?.[k]), n = arr(steps[k]).map(str).filter(Boolean).length; if (n && v.length === n && v.every(x => Number.isFinite(x) && x >= 0 && x < 20000)) out[k] = v; }
+  return out;
+}
 function clean(r) {
   if (!r || typeof r !== 'object' || !str(r.id) || !/^[\w-]{1,80}$/.test(r.id) || !str(r.name)) return null;
   const ver = v => v && (str(v.setup) || arr(v.steps).length) ? {setup: str(v.setup), steps: arr(v.steps).map(str).filter(Boolean), tempC: num(v.tempC), minutes: num(v.minutes)} : null;
@@ -57,6 +63,7 @@ function clean(r) {
     steps: arr(r.steps).map(str).filter(Boolean),
     versions: {kettle: ver(r.versions?.kettle), oven: ver(r.versions?.oven), gas: ver(r.versions?.gas)},
     swaps: arr(r.swaps).filter(s => str(s?.from) && str(s?.to)).map(s => ({from: str(s.from), to: str(s.to), how: str(s.how)})),
+    gaps: times(r.gaps, {photo: r.steps, kettle: r.versions?.kettle?.steps, oven: r.versions?.oven?.steps, gas: r.versions?.gas?.steps}),
     unanswered: arr(r.unanswered).map(str).filter(Boolean), warning: str(r.warning)};
 }
 async function openFile(file) {
@@ -65,7 +72,8 @@ async function openFile(file) {
   if (d?.format !== 'bbq-recipes') { say('That is not a recipe file. Look for bbq-recipes.json, usually in Downloads.', true); return; }
   if (d.version > 1) { say('That file is from a newer version of the app. Update the app first.', true); return; }
   const list = arr(d.recipes).map(clean).filter(Boolean), fresh = list.filter(r => !recipes.has(r.id)).length;
-  const marks = arr(d.mine).filter(m => str(m?.id) && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, changed: num(m.changed) || 1,
+  const marks = arr(d.mine).filter(m => str(m?.id) && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, plan: mine.get(m.id)?.plan || null, changed: num(m.changed) || 1,
+    own: m.own && typeof m.own === 'object' ? Object.fromEntries(Object.keys(COOKERS).filter(k => arr(m.own[k]).length && m.own[k].every(x => Number.isFinite(x) && x >= 0)).map(k => [k, m.own[k]])) : {},
     notes: arr(m.notes).filter(n => str(n?.text)).map(n => ({at: num(n.at) || Date.now(), text: str(n.text)}))}));
   if (!list.length) { say('There are no recipes in that file.', true); return; }
   try { await save((r, m) => { list.forEach(x => r.put(x)); marks.forEach(x => m.put(x)); }); }
@@ -87,7 +95,7 @@ async function shareText(title, text) {
 }
 async function backup() {
   const name = `bbq-recipes-backup-${new Date().toLocaleDateString('en-CA')}.json`;
-  const data = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), recipes: [...recipes.values()], mine: [...mine.values()]});
+  const data = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), recipes: [...recipes.values()], mine: [...mine.values()].map(({plan, ...m}) => m)});
   try {
     if (plug()) {
       const {uri} = await plug().Filesystem.writeFile({path: name, data, directory: 'CACHE', encoding: 'utf8'});
@@ -154,6 +162,100 @@ function rubPanel(r) {
   return h('section', {class: 'panel'}, h('h3', {}, 'Fill a container'), h('label', {for: 'ml'}, 'Container size in ml'), input, out);
 }
 
+/* ---------- planning backwards from when you want to eat ---------- */
+const MIN = 60000;
+const clock = t => new Date(t).toLocaleTimeString('en-NZ', {hour: 'numeric', minute: '2-digit', hour12: true});
+const weekday = t => new Date(t).toLocaleDateString('en-NZ', {weekday: 'short'});
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+const when = (t, near = Date.now()) => (sameDay(t, near) ? '' : weekday(t) + ' ') + clock(t);
+const local = t => { const d = new Date(t); return new Date(t - d.getTimezoneOffset() * MIN).toISOString().slice(0, 16); };
+const chosen = r => { const p = my(r.id).plan, c = cooker[r.id] || p?.cooker || 'photo'; return c === 'photo' || r.versions[c] ? c : 'photo'; };
+const stepsOf = (r, c) => c === 'photo' ? r.steps : r.versions[c].steps;
+// The steps to plan with. Without step times it falls back to just two: get ready, then cook.
+function jobs(r, c) {
+  const st = stepsOf(r, c), own = my(r.id).own?.[c], base = r.gaps?.[c];
+  if (base) return {full: true, steps: st, gaps: own?.length === st.length ? own : base};
+  const cook = (c === 'photo' ? r.cookMin : r.versions[c].minutes) || r.cookMin;
+  if (!cook) return null;
+  const gaps = [r.prepMin || 0, cook];
+  return {full: false, steps: ['Start getting ready', 'Start cooking'], gaps: own?.length === 2 && own || gaps};
+}
+function planOf(r) {
+  const p = my(r.id).plan, c = chosen(r), j = p && jobs(r, c);
+  if (!j) return null;
+  const began = p.began && p.began.cooker === c && p.began.step < j.steps.length ? p.began : null;
+  return {...p, ...j, began, ...Calc.schedule(j.gaps, p.eat, p.spare, began)};
+}
+// Any change to a plan goes through here, so the reminders on the phone always match it.
+let planning = Promise.resolve();
+const setPlan = (r, patch, other = {}) => planning = planning.then(async () => {
+  const old = my(r.id).plan, plan = patch && {eat: 0, spare: 0, remind: false, ids: [], ...old, cooker: chosen(r), ...patch};
+  const N = plug()?.LocalNotifications;
+  if (N && old?.ids?.length) await N.cancel({notifications: old.ids.map(id => ({id}))}).catch(e => console.error(e));
+  if (plan) plan.ids = [];
+  if (!await setMine(r.id, {...other, plan: plan || null})) return;
+  if (!plan?.remind || !N) return;
+  const s = planOf(r); if (!s) return;
+  const base = Math.floor(Date.now() / 1000) % 10000000 * 100, list = [];
+  const add = (at, title, body) => {
+    if (at <= Date.now()) return;
+    const same = list.find(n => n.schedule.at.getTime() === at);
+    if (same) same.body += ' ' + body; else list.push({id: base + list.length, title, body, channelId: 'steps', smallIcon: 'ic_stat_bbq', schedule: {at: new Date(at), allowWhileIdle: true}, extra: {recipe: r.id}});
+  };
+  s.steps.forEach((t, i) => add(s.starts[i], `${clock(s.starts[i])}: step ${i + 1}, ${r.name}`, t));
+  add(s.ready + (s.began ? 0 : s.spare * MIN), 'Time to eat', r.name);
+  try {
+    let ok = (await N.checkPermissions()).display;
+    if (ok !== 'granted') ok = (await N.requestPermissions()).display;
+    if (ok !== 'granted') { await setMine(r.id, {plan: {...plan, remind: false}}); say('Reminders are blocked. Allow notifications for BBQ Recipes in your phone settings, then try again.', true); return; }
+    await N.createChannel({id: 'steps', name: 'Cooking steps', importance: 5, vibration: true});
+    if (list.length) await N.schedule({notifications: list});
+    await setMine(r.id, {plan: {...plan, ids: list.map(n => n.id)}});
+  } catch (e) { console.error(e); await setMine(r.id, {plan: {...plan, remind: false}}); say('Reminders could not be set.'); }
+}).catch(e => { console.error(e); say('That did not work. Try again.'); });
+
+function planPanel(r) {
+  const c = chosen(r), j = jobs(r, c); if (!j) return null;
+  const p = planOf(r);
+  if (!p) {
+    return h('section', {class: 'panel'}, h('h3', {}, 'When do you want to eat?'), h('p', {}, 'Pick a time and see when to start each step.'),
+      h('button', {class: 'main', onclick: () => {
+        const d = new Date(); d.setHours(18, 0, 0, 0);
+        const total = j.gaps.reduce((a, b) => a + b, 0), spare = r.meatGrams && total >= 300 ? 60 : 0;
+        while (d.getTime() - (total + spare) * MIN < Date.now()) d.setDate(d.getDate() + 1);
+        setPlan(r, {eat: d.getTime(), spare, began: null}); }}, 'Plan my cook'));
+  }
+  const now = Date.now(), late = !p.began && p.starts[0] < now - MIN, soonest = Math.ceil((now + (p.total + p.spare) * MIN) / (5 * MIN)) * 5 * MIN;
+  const next = p.starts.findIndex(t => t > now), over = p.ready < now;
+  const eat = h('input', {id: 'eat', type: 'datetime-local', value: local(p.eat), onchange: e => { const t = new Date(e.target.value).getTime(); if (t) setPlan(r, {eat: t, began: null}); }});
+  return h('section', {class: 'panel'}, h('h3', {}, 'When do you want to eat?'), eat,
+    late && !over ? h('div', {class: 'late'}, h('p', {}, h('strong', {}, `You needed to start at ${when(p.starts[0], now)}. `), `If you start now, it will be ready about ${when(soonest)}.`),
+        h('button', {class: 'main', onclick: () => setPlan(r, {eat: soonest, began: null})}, `Eat at ${when(soonest)} instead`))
+      : h('p', {class: 'big', id: 'planline'}, p.began ? (over ? 'It should be ready now.' : `Ready about ${when(p.ready)}`) : over ? 'That time has passed.' : `Start at ${when(p.starts[0], now)}`),
+    p.began && p.ready > p.eat + MIN ? h('p', {}, `That is ${mins((p.ready - p.eat) / MIN)} later than you wanted.`) : null,
+    !late && !over && next >= 0 && (p.began || next > 0) ? h('p', {}, `Next is step ${next + 1} at ${when(p.starts[next])}.`) : null,
+    h('p', {style: 'margin:14px 0 6px'}, 'Spare time, in case it runs slow'),
+    h('div', {class: 'even', role: 'group', 'aria-label': 'Spare time'}, [0, 30, 60, 120].map(n => h('button', {'aria-pressed': String(n === p.spare), onclick: () => setPlan(r, {spare: n})}, n ? mins(n) : 'None'))),
+    plug()?.LocalNotifications ? h('button', {style: 'width:100%;margin-top:12px', 'aria-pressed': String(!!p.remind), onclick: () => setPlan(r, {remind: !p.remind})}, p.remind ? 'Reminders are on' : 'Remind me at each step') : null,
+    j.full ? null : h('p', {class: 'sub', style: 'margin-top:12px'}, 'This recipe has no step times yet. In the sorter, tap Work out step times, save the file again and open it here.'),
+    h('details', {}, h('summary', {}, 'Change how long steps take'), h('div', {}, h('p', {class: 'sub'}, 'Minutes from starting each step to starting the next. Your changes are remembered.'),
+      p.steps.map((t, i) => h('label', {class: 'gap'}, h('span', {}, `${i + 1}. ${t}`), h('input', {id: 'gap' + i, inputmode: 'numeric', value: Math.round(p.gaps[i]), onchange: e => {
+        const v = Number(e.target.value); if (!(v >= 0 && v < 20000) || e.target.value.trim() === '') { e.target.value = Math.round(p.gaps[i]); return; }
+        const own = [...planOf(r).gaps]; own[i] = v; setPlan(r, {}, {own: {...my(r.id).own, [c]: own}}); }}))),
+      my(r.id).own?.[c] ? h('button', {class: 'link', onclick: () => { const own = {...my(r.id).own}; delete own[c]; setPlan(r, {}, {own}); }}, 'Go back to the usual times') : null)),
+    h('button', {class: 'link', onclick: () => setPlan(r, null)}, 'Clear this plan'));
+}
+function stepList(r, c) {
+  const p = planOf(r), st = stepsOf(r, c); let list = st;
+  if (!p || !p.full) return [p ? h('ul', {class: 'ing'}, p.steps.map((t, i) => h('li', {}, h('b', {}, when(p.starts[i])), t))) : null, h('ol', {}, list.map(s => h('li', {}, h('span', {}, s))))];
+  const now = Date.now(), cur = p.starts.findLastIndex(t => t <= now), live = p.ready > now && (p.began || p.starts[0] <= now);
+  return h('ol', {}, list.map((s, i) => h('li', {class: live && i === cur ? 'now' : null}, h('div', {},
+    h('div', {class: 'time'}, when(p.starts[i], now), live && i === cur ? ' (now)' : ''), h('span', {}, s),
+    p.began?.step === i ? h('div', {class: 'sub'}, `You started this at ${clock(p.began.at)}. `, h('button', {class: 'link', onclick: () => setPlan(r, {began: null})}, 'Undo'))
+      : p.starts[i] - now < 12 * 60 * MIN ? h('button', {class: 'link', onclick: () => setPlan(r, {began: {step: i, at: Date.now(), cooker: c}})}, 'Starting this now') : null))),
+    h('li', {class: 'eat'}, h('div', {}, h('div', {class: 'time'}, when(p.began ? p.ready : p.eat, now)), 'Time to eat')));
+}
+
 /* ---------- screens ---------- */
 const hasMark = (id, k) => !!my(id)[k];
 function row(r) {
@@ -185,7 +287,7 @@ function viewBackup() {
     h('button', {class: 'main', disabled: !recipes.size, onclick: backup}, 'Save a backup')];
 }
 function asText(r) {
-  const {k} = scaleOf(r), c = cooker[r.id] || 'photo', v = r.versions[c], L = [r.name, ''];
+  const {k} = scaleOf(r), c = chosen(r), v = r.versions[c], L = [r.name, ''];
   if (r.serves) L.push('Serves about ' + Calc.fraction(r.serves * k));
   if (r.coreTempC) L.push(`Cook to ${r.coreTempC} °C in the middle`);
   L.push('', 'Ingredients'); let g = '';
@@ -196,22 +298,22 @@ function asText(r) {
   return L.join('\n');
 }
 function viewRecipe(r) {
-  const m = my(r.id), c = cooker[r.id] || 'photo', v = r.versions[c], ways = Object.keys(COOKERS).filter(k => k === 'photo' || r.versions[k]);
+  const m = my(r.id), c = chosen(r), v = r.versions[c], ways = Object.keys(COOKERS).filter(k => k === 'photo' || r.versions[k]);
   const temp = v ? v.tempC : r.cookTempC, time = v ? v.minutes : r.cookMin;
   const facts = [['Prep', r.prepMin && mins(r.prepMin)], ['Cook', time && mins(time)], ['Heat', temp && temp + ' °C'], ['Meat middle', r.coreTempC && r.coreTempC + ' °C']].filter(f => f[1]);
   const steps = v ? v.steps : r.steps;
   const note = h('textarea', {id: 'note', placeholder: 'What worked? What would you change next time?', 'aria-label': 'New note', value: noteDraft[r.id] || '', oninput: e => { noteDraft[r.id] = e.target.value; }});
   return [h('h2', {}, r.name),
     h('div', {class: 'even'}, Object.entries(MARKS).map(([k, t]) => h('button', {'aria-pressed': String(!!m[k]), onclick: () => setMine(r.id, {[k]: !m[k], ...(k === 'cooked' && !m.cooked ? {want: false} : {})})}, t))),
-    ways.length > 1 ? [h('h3', {}, 'Cooking it on'), h('div', {class: 'even', role: 'group', 'aria-label': 'Cooker'}, ways.map(k => h('button', {'aria-pressed': String(k === c), onclick: () => { cooker[r.id] = k; draw(true); }}, COOKERS[k])))] : null,
+    ways.length > 1 ? [h('h3', {}, 'Cooking it on'), h('div', {class: 'even', role: 'group', 'aria-label': 'Cooker'}, ways.map(k => h('button', {'aria-pressed': String(k === c), onclick: () => { cooker[r.id] = k; if (m.plan) setPlan(r, {cooker: k, began: null}); else draw(true); }}, COOKERS[k])))] : null,
     facts.length ? h('dl', {}, facts.map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b)))) : null,
     r.warning ? h('p', {class: 'note'}, h('strong', {}, 'Check this: '), r.warning) : null,
     r.unanswered.length ? h('p', {class: 'note'}, h('strong', {}, 'Missing from the photo: '), r.unanswered.join(' ')) : null,
     r.ingredients.length ? [sizer(r), h('h3', {}, 'Ingredients'), h('ul', {class: 'ing', id: 'ing'})] : null,
-    rubPanel(r),
+    rubPanel(r), steps.length ? planPanel(r) : null,
     v?.setup ? [h('h3', {}, 'Set up'), h('p', {}, v.setup)] : null,
     steps.length ? [h('h3', {}, 'Method'), v ? h('p', {class: 'sub'}, 'This version was written by Claude. Tap Recipe above for the one from your photo.') : null,
-      h('p', {class: 'note stepnote', hidden: true}, 'Any amounts in these steps are for the original size. Use the ingredient list for your size.'), h('ol', {}, steps.map(s => h('li', {}, h('span', {}, s))))] : null,
+      h('p', {class: 'note stepnote', hidden: true}, 'Any amounts in these steps are for the original size. Use the ingredient list for your size.'), stepList(r, c)] : null,
     r.swaps.length ? h('details', {}, h('summary', {}, 'Ingredient swaps'), h('div', {}, r.swaps.map(s => h('p', {}, h('strong', {}, `${s.from}: `), `use ${s.to}. ${s.how}`)))) : null,
     r.ingredients.some(i => i.original) ? h('details', {}, h('summary', {}, 'Ingredients as written in the photo'), h('div', {}, r.ingredients.filter(i => i.original).map(i => h('p', {}, i.original)))) : null,
     h('h3', {}, 'My notes'), arr(m.notes).map(n => h('div', {class: 'note'}, h('div', {class: 'sub'}, day(n.at)), n.text, h('div', {}, h('button', {class: 'link', onclick: async () => {
@@ -224,6 +326,7 @@ function viewRecipe(r) {
       : h('p', {style: 'margin-top:14px'}, h('button', {class: 'link', onclick: () => { askDelete = r.id; draw(); }}, 'Delete this recipe'))];
 }
 async function remove(id) {
+  if (my(id).plan) await setPlan(recipes.get(id), null);
   try { await save((r, m) => { r.delete(id); m.delete(id); }); } catch (e) { console.error(e); say('That did not delete. Try again.'); return; }
   recipes.delete(id); mine.delete(id); askDelete = ''; history.back();
 }
@@ -251,6 +354,10 @@ $('file').addEventListener('change', e => { if (e.target.files[0]) openFile(e.ta
 opened.then(async () => {
   for (const r of await all('recipes')) recipes.set(r.id, r);
   for (const m of await all('mine')) mine.set(m.id, m);
+  plug()?.LocalNotifications?.addListener('localNotificationActionPerformed', e => { const id = e.notification?.extra?.recipe; if (recipes.has(id)) location.hash = id; });
+  // Keep "now" and "next" right while a planned recipe is on screen, unless someone is typing.
+  setInterval(() => { const r = recipes.get(location.hash.slice(1)); if (r && my(r.id).plan && !document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); });
   ml = localStorage.ml || ''; navigator.storage?.persist?.(); draw();
 }).catch(e => { console.error(e); say('Your recipes could not be opened. Close the app and open it again.', true); });
 })();
