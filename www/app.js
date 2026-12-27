@@ -33,18 +33,19 @@ const day = t => new Date(t).toLocaleDateString('en-NZ', {day: 'numeric', month:
 let db;
 const opened = new Promise((ok, no) => {
   if (WEB && !window.indexedDB) return ok();
-  const q = indexedDB.open('bbq-recipes', 1);
-  q.onupgradeneeded = () => { q.result.createObjectStore('recipes', {keyPath: 'id'}); q.result.createObjectStore('mine', {keyPath: 'id'}); };
+  const q = indexedDB.open('bbq-recipes', 2);      // 2 added pics, the photos in the cook log
+  q.onupgradeneeded = () => { for (const s of ['recipes', 'mine', 'pics']) if (!q.result.objectStoreNames.contains(s)) q.result.createObjectStore(s, {keyPath: 'id'}); };
   q.onsuccess = () => ok(db = q.result); q.onerror = () => WEB ? ok() : no(q.error);
 }).catch(e => { if (!WEB) throw e; });
 const save = fn => new Promise((ok, no) => {
-  if (!db) { fn({put() {}, delete() {}}, {put() {}, delete() {}}); return ok(); }      // only on the web, where storage can be blocked
-  const t = db.transaction(['recipes', 'mine'], 'readwrite');
-  fn(t.objectStore('recipes'), t.objectStore('mine'));
+  if (!db) { const no = {put() {}, delete() {}}; fn(no, no, no); return ok(); }      // only on the web, where storage can be blocked
+  const t = db.transaction(['recipes', 'mine', 'pics'], 'readwrite');
+  fn(t.objectStore('recipes'), t.objectStore('mine'), t.objectStore('pics'));
   t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error);
 });
 const all = s => new Promise((ok, no) => {
   if (!db) return ok([]); const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+const pic = id => new Promise((ok, no) => { if (!db) return ok(); const q = db.transaction('pics').objectStore('pics').get(id); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
 const my = id => mine.get(id) || {id, notes: []};
 async function setMine(id, patch) {
   const m = {...my(id), ...patch, changed: Date.now()};
@@ -59,8 +60,9 @@ const sections = () => app.sections || FIRST;
 const guess = r => { if (!guesses.has(r)) guesses.set(r, Calc.section(r)); return guesses.get(r); };
 const inOf = r => { const own = my(r.id).in; return (Array.isArray(own) ? own : [guess(r)]).filter(id => sections().some(s => s.id === id)); };
 const cleanSections = v => arr(v).filter(s => /^[\w-]{1,40}$/.test(s?.id) && str(s.name)).map(s => ({id: s.id, name: str(s.name).slice(0, 40)}));
-async function setSections(list, redraw = true) {
-  const was = app, next = app = {...app, sections: list};      // at once, so a tap straight after a rename builds on it
+const setSections = (list, redraw) => setApp({sections: list}, redraw);
+async function setApp(patch, redraw = true) {
+  const was = app, next = app = {...app, ...patch};      // at once, so a tap straight after a rename builds on it
   try { await save((_, s) => s.put(next)); if (redraw) draw(); return true; }
   catch (e) { console.error(e); if (app === next) app = was; say('That did not save. Your phone may be out of storage.'); return false; }
 }
@@ -114,12 +116,20 @@ async function openFile(file) {
   const marks = arr(d.mine).filter(m => str(m?.id) && m.id !== '_app' && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, plan: mine.get(m.id)?.plan || null, ask: mine.get(m.id)?.ask || null, conv: mine.get(m.id)?.conv || null, changed: num(m.changed) || 1,
     ...(Array.isArray(m.in) ? {in: m.in.filter(x => typeof x === 'string')} : {}),
     own: m.own && typeof m.own === 'object' ? Object.fromEntries(Object.keys(COOKERS).filter(k => arr(m.own[k]).length && m.own[k].every(x => Number.isFinite(x) && x >= 0)).map(k => [k, m.own[k]])) : {},
+    log: arr(m.log).filter(x => x && num(x.at)).map(x => ({id: str(x.id) || String(x.at), at: x.at, stars: Math.min(5, Math.round(num(x.stars) || 0)), grams: num(x.grams), mins: num(x.mins), text: str(x.text), pic: /^p[\w-]{1,60}$/.test(x.pic) ? x.pic : ''})),
     notes: arr(m.notes).filter(n => str(n?.text)).map(n => ({at: num(n.at) || Date.now(), text: str(n.text)}))}));
+  const pics = arr(d.pics).filter(p => /^p[\w-]{1,60}$/.test(p?.id) && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(p.data)).map(p => ({id: p.id, data: p.data}));
   if (!list.length) { say('There are no recipes in that file.', true); return; }
   // A version added in the app is not in the sorter's file, so opening that file again must not lose it.
   for (const x of list) { const old = recipes.get(x.id); if (old) for (const k of Object.keys(x.versions)) if (!x.versions[k] && old.versions[k]) { x.versions[k] = old.versions[k]; if (old.gaps?.[k]) x.gaps[k] = old.gaps[k]; } }
-  const secs = cleanSections(d.sections), nextApp = secs.length ? {...app, sections: app.sections ? [...app.sections, ...secs.filter(s => !app.sections.some(x => x.id === s.id))] : secs} : app;
-  try { await save((r, m) => { list.forEach(x => r.put(x)); marks.forEach(x => m.put(x)); if (nextApp !== app) m.put(nextApp); }); app = nextApp; }
+  const secs = cleanSections(d.sections), extra = {};
+  if (secs.length) extra.sections = app.sections ? [...app.sections, ...secs.filter(s => !app.sections.some(x => x.id === s.id))] : secs;
+  // The shopping list and what is in the cupboard come back only onto a phone that has none of its own.
+  const shop = arr(d.shop).filter(x => str(x?.text) || str(x?.name)).map(x => ({id: str(x.id) || Math.random().toString(36).slice(2), name: str(x.name), key: str(x.key), text: str(x.text), aisle: Kitchen.AISLES.includes(x.aisle) ? x.aisle : 'Other things', g: num(x.g), ml: num(x.ml), n: num(x.n), unit: str(x.unit), from: arr(x.from).map(str), done: !!x.done}));
+  if (shop.length && !arr(app.shop).length) extra.shop = shop;
+  if (arr(d.have).length && !arr(app.have).length) extra.have = d.have.map(str).filter(Boolean);
+  const nextApp = Object.keys(extra).length ? {...app, ...extra} : app;
+  try { await save((r, m, p) => { list.forEach(x => r.put(x)); marks.forEach(x => m.put(x)); pics.forEach(x => p.put(x)); if (nextApp !== app) m.put(nextApp); }); app = nextApp; }
   catch (e) { console.error(e); say('Those recipes did not save. Your phone may be out of storage.', true); return; }
   list.forEach(r => recipes.set(r.id, r)); marks.forEach(m => mine.set(m.id, m));
   const upd = list.length - fresh;
@@ -137,13 +147,15 @@ async function shareText(title, text, dialogTitle = 'Send recipe') {
   } catch (e) { if (!cancelled(e)) { console.error(e); say('That could not be shared.'); } }
 }
 async function backup() {
+  let pics = []; try { pics = await all('pics'); } catch (e) { console.error(e); }
   const name = `whats-cooking-backup-${new Date().toLocaleDateString('en-CA')}.json`;
-  const data = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), ...(app.sections ? {sections: app.sections} : {}), recipes: [...recipes.values()], mine: [...mine.values()].map(({plan, ask, conv, ...m}) => m)});
+  const data = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), ...(app.sections ? {sections: app.sections} : {}), shop: arr(app.shop), have: arr(app.have), pics, recipes: [...recipes.values()], mine: [...mine.values()].map(({plan, ask, conv, ...m}) => m)});
   try {
     if (plug()) {
       const {uri} = await plug().Filesystem.writeFile({path: name, data, directory: 'CACHE', encoding: 'utf8'});
       await plug().Share.share({title: name, files: [uri], dialogTitle: 'Save your backup'});
     } else { const a = h('a', {href: URL.createObjectURL(new Blob([data])), download: name}); a.click(); }
+    await setApp({backedUp: Date.now()});
   } catch (e) { if (!cancelled(e)) { console.error(e); say('The backup did not save. Try again.'); } }
 }
 
@@ -231,6 +243,13 @@ function planOf(r) {
   const began = p.began && p.began.cooker === c && p.began.step < j.steps.length ? p.began : null;
   return {...p, ...j, began, ...Calc.schedule(j.gaps, p.eat, p.spare, began)};
 }
+// Asks for notifications if they are not allowed yet, and makes sure the channel for them is there.
+async function allowed(N) {
+  let ok = (await N.checkPermissions()).display;
+  if (ok !== 'granted') ok = (await N.requestPermissions()).display;
+  if (ok === 'granted') await N.createChannel({id: 'steps', name: 'Cooking steps', importance: 5, vibration: true});
+  return ok === 'granted';
+}
 // Any change to a plan goes through here, so the reminders on the phone always match it.
 let planning = Promise.resolve();
 const setPlan = (r, patch, other = {}) => planning = planning.then(async () => {
@@ -250,10 +269,7 @@ const setPlan = (r, patch, other = {}) => planning = planning.then(async () => {
   s.steps.forEach((t, i) => add(s.starts[i], `${clock(s.starts[i])}: step ${i + 1}, ${r.name}`, t));
   add(s.ready + (s.began ? 0 : s.spare * MIN), 'Time to eat', r.name);
   try {
-    let ok = (await N.checkPermissions()).display;
-    if (ok !== 'granted') ok = (await N.requestPermissions()).display;
-    if (ok !== 'granted') { await setMine(r.id, {plan: {...plan, remind: false}}); say('Reminders are blocked. Allow notifications for What\u2019s Cooking in your phone settings, then try again.', true); return; }
-    await N.createChannel({id: 'steps', name: 'Cooking steps', importance: 5, vibration: true});
+    if (!await allowed(N)) { await setMine(r.id, {plan: {...plan, remind: false}}); say('Reminders are blocked. Allow notifications for What\u2019s Cooking in your phone settings, then try again.', true); return; }
     if (list.length) await N.schedule({notifications: list});
     await setMine(r.id, {plan: {...plan, ids: list.map(n => n.id)}});
   } catch (e) { console.error(e); await setMine(r.id, {plan: {...plan, remind: false}}); say('Reminders could not be set.'); }
@@ -507,7 +523,7 @@ function filterPanel(id, list, change) {
 function viewRecipes() {
   if (!recipes.size) return [h('h2', {}, 'Bring in your recipes'), h('p', {}, 'Type one in, or open a file. For a file, go to the recipe sorter, open Save and tap Save recipe file. It is called bbq-recipes.json and is usually in Downloads.'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: pickFile}, 'Open recipe file'), h('button', {onclick: () => { location.hash = 'add'; }}, 'Type a recipe in'))];
   const open = x => h('li', {}, h('button', {class: 'item section', onclick: () => { delete filter[x.id]; location.hash = 's-' + x.id; }}, h('b', {}, x.name), h('span', {class: 'sub'}, x.list.length || 'None yet')));
-  return [newer() ? h('p', {}, h('button', {class: 'main', onclick: () => { location.hash = 'updates'; }}, 'A new version is ready')) : null, h('h2', {}, 'What\u2019s Cooking'), filterPanel('home', [...recipes.values()], f => { filter.all = f; location.hash = 's-all'; }), h('ul', {class: 'list'}, lists().map(open)), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'main', onclick: () => { location.hash = 'add'; }}, 'Add a recipe')), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'link', onclick: () => { location.hash = 'sections'; }}, 'Add or change sections'))];
+  return [newer() ? h('p', {}, h('button', {class: 'main', onclick: () => { location.hash = 'updates'; }}, 'A new version is ready')) : null, more.running(), more.nudge(), h('h2', {}, 'What\u2019s Cooking'), filterPanel('home', [...recipes.values()], f => { filter.all = f; location.hash = 's-all'; }), h('ul', {class: 'list'}, lists().map(open)), h('h3', {}, 'Tools'), h('div', {class: 'even two', id: 'tools'}, more.TOOLS.map(([to, name]) => h('button', {onclick: () => { location.hash = to; }}, name))), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'main', onclick: () => { location.hash = 'add'; }}, 'Add a recipe')), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'link', onclick: () => { location.hash = 'sections'; }}, 'Add or change sections'))];
 }
 function viewSearch() {
   const words = wordsIn(find);
@@ -547,10 +563,10 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
-  ['Before that', ['Recipe names are tidier, with the brand names taken out.']],
-  ['Earlier', ['Cook it another way: switch any recipe between charcoal BBQ, oven and normal BBQ. If a version is missing, Claude can write it.']],
-  ['Before those', ['Updates now install from inside the app, and it tells you when there is a new version.']],
+  ['This version', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
+  ['Before that', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
+  ['Earlier', ['Recipe names are tidier, with the brand names taken out.']],
+  ['Before those', ['Cook it another way: switch any recipe between charcoal BBQ, oven and normal BBQ. If a version is missing, Claude can write it.']],
 ];
 const DOWNLOADS = 'https://github.com/lahcrafts23/bbq-recipes/releases/tag/android-latest';
 let build = 0;
@@ -616,12 +632,12 @@ function viewRecipe(r) {
   return [h('h2', {}, r.name),
     r.about ? h('div', {class: 'note'}, h('strong', {}, 'What you changed'), '\n' + r.about, recipes.has(r.from) ? h('div', {}, h('button', {class: 'link', onclick: () => { location.hash = r.from; }}, 'See the original')) : null) : null,
     h('div', {class: 'even'}, Object.entries(MARKS).map(([k, t]) => h('button', {'aria-pressed': String(!!m[k]), onclick: () => setMine(r.id, {[k]: !m[k], ...(k === 'cooked' && !m.cooked ? {want: false} : {})})}, t))),
-    wayPanel(r),
+    more.running(), more.lastTime(r), wayPanel(r),
     facts.length ? h('dl', {}, facts.map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b)))) : null,
     r.warning ? h('p', {class: 'note'}, h('strong', {}, 'Check this: '), r.warning) : null,
     r.unanswered.length ? h('p', {class: 'note'}, h('strong', {}, 'Missing from the photo: '), r.unanswered.join(' ')) : null,
-    r.ingredients.length ? [sizer(r), h('h3', {}, 'Ingredients'), h('ul', {class: 'ing', id: 'ing'})] : null,
-    steps.length ? planPanel(r) : null,
+    r.ingredients.length ? [sizer(r), h('h3', {}, 'Ingredients'), h('ul', {class: 'ing', id: 'ing'}), more.shopButton(r)] : null,
+    steps.length ? [planPanel(r), more.mealLink(r), more.cookButton(r)] : null,
     v?.setup ? [h('h3', {}, 'Set up'), h('p', {}, v.setup)] : null,
     steps.length ? [h('h3', {id: 'method'}, 'Method'), v ? h('p', {class: 'sub'}, 'This version was written by Claude. Tap As written near the top for the original.') : null,
       h('p', {class: 'note stepnote', hidden: true}, 'Any amounts in these steps are for the original size. Use the ingredient list for your size.'), stepList(r, c)] : null,
@@ -630,7 +646,7 @@ function viewRecipe(r) {
     r.ingredients.length ? changePanel(r) : null,
     WEB ? null : h('details', {id: 'where'}, h('summary', {}, 'Section: ' + (sections().filter(s => inOf(r).includes(s.id)).map(s => s.name).join(', ') || 'none yet')), h('div', {}, h('p', {}, 'Tap to move it. It can be in more than one.'),
       h('div', {class: 'row'}, sections().map(s => { const now = inOf(r), on = now.includes(s.id); return h('button', {'aria-pressed': String(on), onclick: () => setMine(r.id, {in: on ? now.filter(x => x !== s.id) : [...now, s.id]})}, s.name); })))),
-    h('h3', {}, 'My notes'), arr(m.notes).map(n => h('div', {class: 'note'}, h('div', {class: 'sub'}, day(n.at)), n.text, h('div', {}, h('button', {class: 'link', onclick: async () => {
+    more.cooksOf(r), h('h3', {}, 'My notes'), arr(m.notes).map(n => h('div', {class: 'note'}, h('div', {class: 'sub'}, day(n.at)), n.text, h('div', {}, h('button', {class: 'link', onclick: async () => {
       if (await setMine(r.id, {notes: my(r.id).notes.filter(x => x !== n)}) && !noteDraft[r.id]) { noteDraft[r.id] = n.text; draw(true); say('Note removed. Its text is in the box if you want it back.'); } }}, 'Remove')))),
     note, h('button', {class: 'main', onclick: async () => {
       const t = note.value.trim(); if (!t) return;
@@ -641,8 +657,9 @@ function viewRecipe(r) {
 }
 async function remove(id) {
   if (my(id).plan) await setPlan(recipes.get(id), null);
-  try { await save((r, m) => { r.delete(id); m.delete(id); }); } catch (e) { console.error(e); say('That did not delete. Try again.'); return; }
-  recipes.delete(id); mine.delete(id); askDelete = ''; history.back();
+  const pics = arr(my(id).log).map(x => x.pic).filter(Boolean);
+  try { await save((r, m, p) => { r.delete(id); m.delete(id); pics.forEach(x => p.delete(x)); }); } catch (e) { console.error(e); say('That did not delete. Try again.'); return; }
+  recipes.delete(id); mine.delete(id); more.gone(id); askDelete = ''; history.back();
 }
 
 /* ---------- typing a recipe in ---------- */
@@ -699,6 +716,7 @@ async function saveTyped(r) {
 }
 
 /* ---------- drawing ---------- */
+const more = window.More({h, $, str, num, arr, count, say, mins, clock, when, local, day, MIN, TYPES, COOKERS, WEB, recipes, mine, my, setMine, save, pic, app: () => app, setApp, draw, plug, allowed, chosen, stepsOf, jobs, planOf, scaleOf, ingredientRows, shareText, backup});
 const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], ...(WEB ? {} : {backup: ['Back up', viewBackup]})};
 // The menu: opening it adds a step to the phone's history, so Back closes it.
 const drawer = $('drawer');
@@ -708,6 +726,7 @@ function openMenu() {
   const line = (to, name, n) => h('button', {class: 'menuitem', 'aria-current': to === hash ? 'page' : null, onclick: () => { if (to.startsWith('s-')) delete filter[to.slice(2)]; go(to); }}, h('span', {}, name), n == null ? null : h('span', {class: 'sub'}, n || 'None yet'));
   drawer.replaceChildren(h('div', {class: 'drawerhead'}, h('h2', {}, 'What\u2019s Cooking'), h('button', {'aria-label': 'Close menu', onclick: () => history.back()}, '\u00d7')),
     line('recipes', 'Front screen'), recipes.size ? line('s-fav', 'Favourites', lists()[0].list.length) : '', WEB ? '' : line('add', 'Add a recipe'), h('h3', {}, 'Sections'), ...(recipes.size ? lists().slice(1).map(x => line('s-' + x.id, x.name, x.list.length)) : []), line('rubs', 'Rubs for your container'),
+    h('h3', {}, 'Tools'), ...more.TOOLS.map(([to, name]) => line(to, name, to === 'shop' ? more.toBuyCount() || null : null)),
     ...(WEB ? [] : [h('h3', {}, 'The app'), line('sections', 'Add or change sections'), line('backup', 'Open a file or back up'), line('updates', 'Updates', newer() ? 'New version' : null)]));
   try { history.pushState({menu: 1}, ''); } catch {}
   drawer.showModal(); drawer.scrollTop = 0;
@@ -720,16 +739,16 @@ $('find').addEventListener('input', e => { find = e.target.value; if (location.h
 $('find').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });      // puts the keyboard away
 
 function draw() {
-  const hash = location.hash.slice(1), r = recipes.get(hash), typed = hash.startsWith('edit-') && recipes.get(hash.slice(5)), editing = typed?.typed ? typed : null, sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = VIEWS[hash] ? hash : 'recipes', moved = hash !== lastHash;
+  const hash = location.hash.slice(1), r = recipes.get(hash), typed = hash.startsWith('edit-') && recipes.get(hash.slice(5)), editing = typed?.typed ? typed : null, sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = Object.hasOwn(VIEWS, hash) ? hash : 'recipes', extra = !r && more.view(hash), moved = hash !== lastHash;
   if (!r && hash !== 'search' && find) { find = ''; $('find').value = ''; }
   const open = moved ? [] : [...document.querySelectorAll('#view details')].map(d => d.open), focus = !moved && document.activeElement?.id;
-  $('view').replaceChildren(...[r ? viewRecipe(r) : sec ? viewSection(sec) : hash === 'search' && recipes.size ? viewSearch() : hash === 'sections' && !WEB ? viewSections() : hash === 'add' && !WEB ? viewAdd() : editing && !WEB ? viewAdd(editing) : hash === 'updates' && !WEB ? viewUpdates() : VIEWS[tab][1]()].flat(9).filter(Boolean));
+  $('view').replaceChildren(...[r ? viewRecipe(r) : extra ? extra : sec ? viewSection(sec) : hash === 'search' && recipes.size ? viewSearch() : hash === 'sections' && !WEB ? viewSections() : hash === 'add' && !WEB ? viewAdd() : editing && !WEB ? viewAdd(editing) : hash === 'updates' && !WEB ? viewUpdates() : VIEWS[tab][1]()].flat(9).filter(Boolean));
   if (r?.ingredients.length) amounts(r);
   document.querySelectorAll('#view details').forEach((d, i) => { if (open[i]) d.open = true; });
-  if (['note', 'want'].includes(focus)) $(focus)?.focus();
+  if (['note', 'want', 'shop-add', 'shop-edit', 'have-add', 'log-text', 'mins'].includes(focus)) $(focus)?.focus();
   if (moved) { scrollTo(0, !r && wasRecipe ? listScroll : 0); askDelete = askRemove = ''; }
   lastHash = hash; wasRecipe = !!r;
-  plug()?.ScreenOn?.set({on: !!r}).catch(() => {});      // the Android side keeps the screen lit while a recipe is open
+  plug()?.ScreenOn?.set({on: !!r || !!extra && /^(cook-|meal$)/.test(hash)}).catch(() => {});      // the Android side keeps the screen lit while a recipe is open
 }
 addEventListener('hashchange', draw);
 history.scrollRestoration = 'manual';
@@ -742,9 +761,9 @@ opened.then(async () => {
     const was = r.steps.length; recipes.set(r.id, my(r.id).ask ? reword(r) : Calc.withMsg(Calc.justRub(reword(r))));
     if (r.steps.length !== was && my(r.id).plan) mine.set(r.id, {...my(r.id), plan: null});      // a plan made for steps that are gone
   }
-  plug()?.LocalNotifications?.addListener('localNotificationActionPerformed', e => { const id = e.notification?.extra?.recipe; if (recipes.has(id)) location.hash = id; });
+  plug()?.LocalNotifications?.addListener('localNotificationActionPerformed', e => { const x = e.notification?.extra || {}; if (recipes.has(x.recipe)) location.hash = x.recipe; else if (x.to === 'meal' || (/^cook-/.test(x.to) && recipes.has(x.to.slice(5)))) location.hash = x.to; });
   // Keep "now" and "next" right while a planned recipe is on screen, unless someone is typing.
-  setInterval(() => { const r = recipes.get(location.hash.slice(1)); if (r && my(r.id).plan && !document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); }, 30000);
+  setInterval(() => { const r = recipes.get(location.hash.slice(1)); if ((r && my(r.id).plan || location.hash === '#meal') && !document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); });
   plug()?.Updater?.addListener('progress', ({percent}) => { upd.percent = percent; if ($('bar')) { $('bar').value = percent; $('percent').textContent = `Downloading\u2026 ${percent}%`; } });
   plug()?.ScreenOn?.build?.().then(x => {

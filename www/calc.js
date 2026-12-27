@@ -248,6 +248,6 @@
     return {meat: MEATS.includes(r.type) ? r.type : named ? named[0] : 'No meat',
       dish: MEATS.includes(r.type) ? 'Main meals' : r.type === 'Other' && section(r) === 'drinks' ? 'Drinks and preserves' : r.type};
   }
-  const api = {MEATS, kindOf, justRub, inRub, withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {MEATS, kindOf, dry, justRub, inRub, withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

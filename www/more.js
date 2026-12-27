@@ -1,0 +1,274 @@
+// Everything beyond the recipes themselves: cooking mode, shopping list, cook log, whole meals, what can I make,
+// the charcoal guide, the temperature chart and the backup reminder. app.js hands over the tools it needs in `a`.
+window.More = a => {
+  'use strict';
+  const {h, $, str, num, arr, count, say, mins, clock, when, local, day, MIN, recipes, my, setMine, draw, plug, WEB, COOKERS} = a, K = window.Kitchen;
+  const app = () => a.app(), id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const go = to => { location.hash = to; }, here = () => location.hash.slice(1);
+  const load = (k, v) => { try { return JSON.parse(localStorage[k]) ?? v; } catch { return v; } }, store = (k, v) => { try { localStorage[k] = JSON.stringify(v); } catch {} };
+  const panel = (title, ...kids) => h('section', {class: 'panel'}, title && h('h3', {}, title), ...kids);
+  const pickRecipe = (label, taken, onpick) => {
+    const s = h('select', {'aria-label': label, id: 'pick', onchange: e => { if (e.target.value) onpick(recipes.get(e.target.value)); }}, h('option', {value: ''}, label),
+      a.TYPES.map(t => [t, [...recipes.values()].filter(r => r.type === t && !taken.includes(r.id)).sort((x, y) => x.name.localeCompare(y.name))]).filter(x => x[1].length)
+        .map(([t, list]) => h('optgroup', {label: t}, list.map(r => h('option', {value: r.id}, r.name)))));
+    return s;
+  };
+
+  /* ---------- timers ---------- */
+  // Kept outside the page, so a timer survives closing the app. The phone's own notification goes off even when the app is shut.
+  let timers = load('timers', []), sound;
+  const keepTimers = () => store('timers', timers);
+  const left = t => { const s = Math.max(0, Math.ceil((t.end - Date.now()) / 1000)), p = n => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
+  function beep() {
+    try { navigator.vibrate?.([400, 200, 400, 200, 400]); } catch {}
+    try { for (let i = 0; i < 6; i++) { const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime + i * .45; o.frequency.value = 880; g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.001, t + .35); o.connect(g).connect(sound.destination); o.start(t); o.stop(t + .36); } } catch {}
+  }
+  const cancel = t => plug()?.LocalNotifications?.cancel({notifications: [{id: t.nid}]}).catch(e => console.error(e));
+  async function arm(t) {
+    const N = plug()?.LocalNotifications; if (!N) return;
+    try {
+      if (!await a.allowed(N)) { say('The timer is running, but your phone is blocking notifications, so it only sounds while the app is open.', true); return; }
+      if (timers.includes(t)) await N.schedule({notifications: [{id: t.nid, title: 'Timer finished', body: `${t.name}: ${t.label}`, channelId: 'steps', smallIcon: 'ic_stat_bbq', schedule: {at: new Date(t.end), allowWhileIdle: true}, extra: {to: 'cook-' + t.recipe}}]});
+    } catch (e) { console.error(e); say('The timer is running, but it only sounds while the app is open.', true); }
+  }
+  function startTimer(r, key, label, m) {
+    try { sound ||= new AudioContext(); sound.resume?.(); } catch {}
+    const t = {id: id(), nid: 1500000000 + Math.floor(Date.now() / 100) % 500000000, recipe: r.id, key, name: r.name, label, end: Date.now() + m * MIN};
+    timers.push(t); keepTimers(); draw(); arm(t);
+  }
+  function stopTimer(t) { timers = timers.filter(x => x !== t); keepTimers(); cancel(t); draw(); }
+  function longer(t, m) { cancel(t); const n = {...t, end: Math.max(Date.now(), t.end) + m * MIN, rang: false, nid: t.nid + 1}; timers = timers.map(x => x === t ? n : x); keepTimers(); draw(); arm(n); }
+  setInterval(() => {
+    let rang = false;
+    for (const t of timers) {
+      if (!t.rang && t.end <= Date.now()) { t.rang = rang = true; if (Date.now() - t.end < MIN) { beep(); say(`Timer finished. ${t.name}: ${t.label}`, true); } }
+      const el = document.querySelector(`[data-timer="${t.id}"]`); if (el) el.textContent = t.rang ? 'Done' : left(t);
+    }
+    if (rang) { keepTimers(); if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) draw(); }
+  }, 500);
+  const timerBox = (t, where) => h('div', {class: 'timer' + (t.rang ? ' rang' : '')}, h('div', {}, where ? h('div', {class: 'sub'}, `${t.name}: ${t.label}`) : null, h('div', {class: 'count', 'data-timer': t.id, role: 'timer'}, t.rang ? 'Done' : left(t))),
+    h('div', {class: 'row'}, h('button', {onclick: () => longer(t, 5)}, '+5 min'), h('button', {class: t.rang ? 'main' : null, onclick: () => stopTimer(t)}, t.rang ? 'OK' : 'Stop')));
+
+  const running = () => timers.length ? panel('Timers', timers.map(t => timerBox(t, true))) : null;
+
+  /* ---------- 1. cooking mode ---------- */
+  let cooking = load('cooking', {}), timerText = {};
+  const keepCooking = () => store('cooking', cooking);
+  function startCook(r) { const c = a.chosen(r); if (cooking[r.id]?.c !== c) cooking[r.id] = {at: Date.now(), n: 0, c}; keepCooking(); go('cook-' + r.id); }
+  function viewCook(r) {
+    const s = cooking[r.id] ||= {at: Date.now(), n: 0, c: a.chosen(r)};
+    if (s.c !== 'photo' && !r.versions[s.c]) s.c = 'photo';
+    const v = r.versions[s.c], own = a.stepsOf(r, s.c), pre = v?.setup ? 1 : 0, steps = pre ? [v.setup, ...own] : own, n = s.n = Math.min(s.n, steps.length - 1), last = n === steps.length - 1;
+    const move = d => { s.n = n + d; keepCooking(); draw(true); scrollTo(0, 0); };
+    const j = a.jobs(r, s.c), at = n - pre, plan = a.planOf(r), key = s.c + n, label = pre && !n ? 'set up' : `step ${at + 1}`, {k, rk} = a.scaleOf(r);
+    const guess = Calc.stepTime(steps[n]) || (j?.full && at >= 0 && j.gaps[at]) || 10, running = timers.find(t => t.recipe === r.id && t.key === key), others = timers.filter(t => t !== running);
+    const box = h('input', {id: 'mins', 'aria-label': 'Timer length', autocomplete: 'off', value: timerText[r.id + key] ?? mins(guess), onfocus: e => e.target.select(), oninput: e => { timerText[r.id + key] = e.target.value; }});
+    return h('div', {class: 'cook'}, h('p', {class: 'sub'}, r.name + (s.c === 'photo' ? '' : `, ${COOKERS[s.c]}`)),
+      h('div', {class: 'found'}, h('h2', {}, pre && !n ? 'Set up' : `Step ${at + 1} of ${own.length}`), plan?.full && plan.cooker === s.c && at >= 0 ? h('span', {class: 'time'}, when(plan.starts[at], Date.now())) : null),
+      h('progress', {max: steps.length, value: n + 1, 'aria-label': 'How far through'}),
+      h('p', {class: 'huge'}, steps[n]),
+      running ? timerBox(running) : h('div', {class: 'timer'}, box, h('button', {onclick: () => { const m = Calc.duration(box.value); if (!m || m > 7 * 1440) { say('Type a time such as 45 min or 2 h 30.'); box.focus(); return; } startTimer(r, key, label, m); }}, 'Start timer')),
+      others.length ? [h('h3', {}, 'Other timers'), others.map(t => timerBox(t, true))] : null,
+      r.ingredients.length ? h('details', {}, h('summary', {}, 'Ingredients'), h('ul', {class: 'ing'}, a.ingredientRows(r, k, rk)), Math.abs(k - 1) > .005 || Math.abs(rk - 1) > .005 ? h('p', {class: 'note'}, 'These are for your size. Any amounts written in the steps are for the original size.') : null) : null,
+      h('button', {class: 'link', onclick: () => { delete cooking[r.id]; keepCooking(); history.back(); }}, 'Stop cooking mode'),
+      h('div', {class: 'cookbar'}, h('button', {disabled: !n, onclick: () => move(-1)}, 'Back'),
+        h('button', {class: 'main', id: 'next', onclick: () => {
+          if (!last) return move(1);
+          const m = Math.round((Date.now() - s.at) / MIN); draft(r).time ||= m >= 10 && m < 3 * 1440 ? mins(m) : ''; delete cooking[r.id]; keepCooking(); location.replace('#log-' + r.id);
+        }}, last ? 'Finished' : 'Next')));
+  }
+
+  /* ---------- 2. shopping list ---------- */
+  let shopText = '', editing = '', editText = '', clearing = false;
+  const shop = () => arr(app().shop), setShop = list => a.setApp({shop: list});
+  const things = r => { const {k, rk} = a.scaleOf(r); return r.ingredients.map(i => K.toBuy(i, Calc.inRub(r, i) ? rk : k)); };
+  async function addRecipes(list) {
+    let out = shop(); for (const r of list) out = K.addTo(out, things(r), r.name, id);
+    if (await setShop(out)) say(`Added to your shopping list. Open it from the menu to change anything.`);
+  }
+  const shopButton = r => h('button', {id: 'toshop', style: 'width:100%;margin-top:14px', onclick: () => addRecipes([r])}, shop().some(x => !x.done && arr(x.from).includes(r.name)) ? 'On your shopping list. Add again?' : 'Add to shopping list');
+  function viewShop() {
+    const list = shop(), done = list.filter(x => x.done);
+    const box = h('input', {id: 'shop-add', placeholder: 'Such as: paper towels', 'aria-label': 'Add something else', autocomplete: 'off', enterkeyhint: 'done', value: shopText, oninput: e => { shopText = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') add(); }});
+    const add = () => { const t = box.value.trim(); if (!t) { box.focus(); return; } shopText = ''; setShop([...list, {id: id(), text: t.slice(0, 200), aisle: K.aisle(t) || 'Other things', from: [], done: false}]); };
+    const change = (x, patch) => setShop(list.map(y => y.id === x.id ? {...y, ...patch} : y));
+    const rowOf = x => {
+      if (editing === x.id) {
+        const inp = h('input', {id: 'shop-edit', 'aria-label': 'Change this item', autocomplete: 'off', value: editText, oninput: e => { editText = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') keep(); }});
+        const keep = () => { const t = inp.value.trim(); editing = ''; if (t && t !== K.line(x)) change(x, {text: t.slice(0, 200)}); else draw(); };
+        return h('li', {class: 'secrow'}, inp, h('div', {class: 'row'}, h('button', {class: 'link', onclick: keep}, 'Save'), h('button', {class: 'link', onclick: () => { editing = ''; setShop(list.filter(y => y.id !== x.id)); }}, 'Remove'), h('button', {class: 'link', onclick: () => { editing = ''; draw(); }}, 'Cancel')));
+      }
+      return h('li', {class: 'buy'}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(!!x.done), onclick: () => change(x, {done: !x.done})}, h('span', {class: 'box', 'aria-hidden': 'true'}, x.done ? '\u2713' : ''), h('span', {}, K.line(x), arr(x.from).length ? h('span', {class: 'sub'}, x.from.join(', ')) : null)),
+        h('button', {class: 'link', 'aria-label': `Edit ${K.line(x)}`, onclick: () => { editing = x.id; editText = K.line(x); draw(); $('shop-edit')?.focus(); }}, 'Edit'));
+    };
+    return [h('h2', {}, 'Shopping list'), h('div', {class: 'adder'}, box, h('button', {class: 'main', onclick: add}, 'Add')),
+      list.length ? null : h('p', {class: 'late'}, 'Your list is empty. Type things in above, or open a recipe and tap Add to shopping list.'),
+      K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, items]) => [h('h3', {}, n), h('ul', {class: 'list'}, items.map(rowOf))]),
+      done.length ? [h('h3', {}, 'Got it'), h('ul', {class: 'list got'}, done.map(rowOf))] : null,
+      list.length ? h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => a.shareText('Shopping list', K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, l]) => n + '\n' + l.map(x => '- ' + K.line(x)).join('\n')).join('\n\n') || 'Everything is ticked off.', 'Send list')}, WEB ? 'Copy list' : 'Send list'),
+        done.length ? h('button', {onclick: () => setShop(list.filter(x => !x.done))}, 'Remove ticked') : null,
+        clearing ? h('button', {class: 'main', onclick: () => { clearing = false; setShop([]); }}, 'Yes, clear it all') : h('button', {onclick: () => { clearing = true; draw(); }}, 'Clear list')) : null];
+  }
+
+  /* ---------- 3. cook log ---------- */
+  const drafts = {}; let removing = '';
+  const draft = r => drafts[r.id] ||= {date: new Date().toLocaleDateString('en-CA'), stars: 0, weight: r.meatGrams ? String(+(r.meatGrams * a.scaleOf(r).k / 1000).toFixed(2)) : '', time: '', text: '', photo: ''};
+  const logs = r => arr(my(r.id).log), starText = n => ['\u2605'.repeat(n), h('span', {class: 'faint'}, '\u2605'.repeat(5 - n))];
+  // One lasting file box: the screen can be redrawn while the camera or gallery is open.
+  let photoFor = null; const camera = h('input', {type: 'file', accept: 'image/*'});
+  camera.addEventListener('change', async () => {
+    const f = camera.files[0], r = photoFor; if (!f || !r) return;
+    try {
+      const im = await createImageBitmap(f), s = Math.min(1, 1100 / Math.max(im.width, im.height)), c = h('canvas', {width: Math.round(im.width * s), height: Math.round(im.height * s)});
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); draft(r).photo = c.toDataURL('image/jpeg', .8); draw();
+    } catch (e) { console.error(e); say('That photo could not be opened. Try another one.'); }
+  });
+  const photo = (r, take) => { photoFor = r; camera.value = ''; if (take) camera.setAttribute('capture', 'environment'); else camera.removeAttribute('capture'); camera.click(); };
+  function viewLog(r) {
+    const d = draft(r), set = k => e => { d[k] = e.target.value; };
+    const field = (k, label, more) => h('label', {class: 'field'}, h('span', {}, label), h('input', {id: 'log-' + k, autocomplete: 'off', value: d[k], oninput: set(k), ...more}));
+    return [h('h2', {}, 'Log this cook'), h('p', {}, r.name), field('date', 'Date', {type: 'date'}),
+      h('div', {class: 'field'}, h('span', {}, 'How was it?'), h('div', {class: 'stars', role: 'group', 'aria-label': 'Stars'}, [1, 2, 3, 4, 5].map(n => h('button', {'aria-label': count(n, 'star'), 'aria-pressed': String(n === d.stars), class: n <= d.stars ? null : 'faint', onclick: () => { d.stars = d.stars === n ? 0 : n; draw(); }}, '\u2605')))),
+      h('div', {class: 'pair'}, field('weight', 'Meat weight, kg', {inputmode: 'decimal', placeholder: 'Such as 2.3'}), field('time', 'How long it took', {placeholder: 'Such as 5 h 30'})),
+      h('label', {class: 'field'}, h('span', {}, 'What would you change next time?'), h('textarea', {id: 'log-text', placeholder: 'What worked, the wood you used, the weather\u2026', value: d.text, oninput: set('text')})),
+      d.photo ? h('img', {class: 'pic', src: d.photo, alt: 'Your photo'}) : null,
+      h('div', {class: 'row'}, WEB ? null : h('button', {onclick: () => photo(r, true)}, 'Take a photo'), h('button', {onclick: () => photo(r)}, d.photo ? 'Pick a different photo' : 'Pick a photo'), d.photo ? h('button', {class: 'link', onclick: () => { d.photo = ''; draw(); }}, 'Remove photo') : null),
+      h('p', {style: 'margin-top:22px'}, h('button', {class: 'main', id: 'log-save', style: 'width:100%', onclick: () => saveLog(r)}, 'Save this cook'))];
+  }
+  async function saveLog(r) {
+    const d = draft(r), time = str(d.time), took = time ? Calc.duration(time) : null, kg = str(d.weight) ? num(d.weight) : null;
+    if (time && !took) { say('The time was not clear. Try something like 45 min or 5 h 30.', true); $('log-time').focus(); return; }
+    if (str(d.weight) && !kg) { say('The weight was not clear. Type it in kg, such as 2.3.', true); $('log-weight').focus(); return; }
+    const at = new Date(d.date + 'T12:00').getTime() || Date.now(), pic = d.photo ? 'p' + id() : '', entry = {id: id(), at, stars: d.stars, grams: kg ? Math.round(kg * 1000) : null, mins: took, text: str(d.text), pic};
+    const m = {...my(r.id), cooked: true, want: false, log: [entry, ...logs(r)].sort((x, y) => y.at - x.at), changed: Date.now()};
+    try { await a.save((_, s, p) => { s.put(m); if (pic) p.put({id: pic, data: d.photo}); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.', true); return; }
+    a.mine.set(r.id, m); delete drafts[r.id]; say('Saved. It is on the recipe and under My cooks.'); if (lastBeforeLog === r.id) history.back(); else location.replace('#' + r.id);
+  }
+  async function dropLog(r, x) {
+    const m = {...my(r.id), log: logs(r).filter(y => y !== x), changed: Date.now()};
+    try { await a.save((_, s, p) => { s.put(m); if (x.pic) p.delete(x.pic); }); a.mine.set(r.id, m); removing = ''; draw(); } catch (e) { console.error(e); say('That did not save. Try again.'); }
+  }
+  const picBox = x => { const im = h('img', {class: 'pic', alt: 'Photo of this cook'}); a.pic(x.pic).then(p => { if (p?.data) im.src = p.data; else im.remove(); }).catch(() => im.remove()); return im; };
+  const logCard = (r, x, named) => h('div', {class: 'note logcard'}, named ? h('button', {class: 'link', onclick: () => go(r.id)}, r.name) : null, h('div', {class: 'sub'}, [day(x.at), x.grams && Calc.grams(x.grams), x.mins && mins(x.mins)].filter(Boolean).join(', ')),
+    x.stars ? h('div', {class: 'gold', 'aria-label': count(x.stars, 'star')}, starText(x.stars)) : null, x.text ? h('div', {}, x.text) : null, x.pic ? picBox(x) : null,
+    removing === x.id ? h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => dropLog(r, x)}, 'Remove this cook'), h('button', {onclick: () => { removing = ''; draw(); }}, 'Keep it')) : h('button', {class: 'link', onclick: () => { removing = x.id; draw(); }}, 'Remove'));
+  function took(r) {
+    const t = logs(r).filter(x => x.mins).map(x => x.mins).sort((x, y) => x - y), per = logs(r).filter(x => x.mins && x.grams).map(x => x.mins / x.grams * 1000);
+    if (!t.length) return null;
+    return `Took you ${t.length === 1 || t[0] === t.at(-1) ? mins(t[0]) : `${mins(t[0])} to ${mins(t.at(-1))}`}${t.length > 1 ? ` over ${t.length} cooks` : ''}${per.length ? `, about ${mins(Math.round(per.reduce((x, y) => x + y, 0) / per.length))} a kilo` : ''}.`;
+  }
+  // Goes near the top of a recipe: what you learned last time is most use before you start.
+  const lastTime = r => { const l = logs(r)[0]; if (!l) return null; const t = took(r); return h('div', {class: 'note', id: 'lasttime'}, h('strong', {}, 'Last time '), l.stars ? h('span', {class: 'gold'}, starText(l.stars)) : null, l.text ? '\n' + l.text : null, t ? '\n' + t : null); };
+  const cooksOf = r => [h('h3', {}, 'My cooks'), logs(r).map(x => logCard(r, x)), h('button', {id: 'tolog', onclick: () => go('log-' + r.id)}, 'Log a cook')];
+  function viewCooks() {
+    const list = [...recipes.values()].flatMap(r => logs(r).map(x => [r, x])).sort((x, y) => y[1].at - x[1].at);
+    return [h('h2', {}, 'My cooks'), list.length ? [h('p', {}, count(list.length, 'cook') + ' so far.'), list.map(([r, x]) => logCard(r, x, true))] : h('p', {}, 'Nothing here yet. After you cook something, open the recipe and tap Log a cook. Finishing cooking mode takes you there too.')];
+  }
+
+  /* ---------- 4. a whole meal ---------- */
+  const meal = () => app().meal || {eat: 0, spare: 0, remind: false, ids: [], items: [], done: []};
+  const dishes = m => arr(m.items).map(x => ({...x, r: recipes.get(x.id)})).filter(x => x.r).map(x => { const c = x.c !== 'photo' && x.r.versions[x.c] ? x.c : 'photo'; return {...x, c, ...(a.jobs(x.r, c) || {steps: [], gaps: [], none: true})}; });
+  let mealing = Promise.resolve();
+  const setMeal = patch => mealing = mealing.then(async () => {
+    const old = meal(), m = {...old, ...patch, ids: []}, N = plug()?.LocalNotifications;
+    if (N && arr(old.ids).length) await N.cancel({notifications: old.ids.map(n => ({id: n}))}).catch(e => console.error(e));
+    if (!await a.setApp({meal: m}) || !m.remind || !N || !m.items.length) return;
+    const d = dishes(m), base = 1000000000 + Math.floor(Date.now() / 1000) % 1000000 * 100, list = [];
+    const add = (at, title, body) => { if (at <= Date.now() || list.length > 90) return; const same = list.find(n => n.schedule.at.getTime() === at); if (same) same.body += '. ' + body; else list.push({id: base + list.length, title, body, channelId: 'steps', smallIcon: 'ic_stat_bbq', schedule: {at: new Date(at), allowWhileIdle: true}, extra: {to: 'meal'}}); };
+    for (const x of K.timeline(d, m.eat, m.spare)) if (!m.done.includes(d[x.dish].id + x.step)) add(x.at, `${clock(x.at)}: next step`, `${d[x.dish].r.name}: ${x.text}`);
+    add(m.eat, 'Time to eat', d.map(x => x.r.name).join(', '));
+    try {
+      if (!await a.allowed(N)) { await a.setApp({meal: {...m, remind: false}}); say('Reminders are blocked. Allow notifications for What\u2019s Cooking in your phone settings, then try again.', true); return; }
+      if (list.length) await N.schedule({notifications: list});
+      await a.setApp({meal: {...m, ids: list.map(n => n.id)}});
+    } catch (e) { console.error(e); await a.setApp({meal: {...m, remind: false}}); say('Reminders could not be set.'); }
+  }).catch(e => { console.error(e); say('That did not work. Try again.'); });
+  function addDish(r) {
+    const m = meal(), items = [...m.items, {id: r.id, c: a.chosen(r), before: 0}]; let eat = m.eat;
+    if (!m.items.length || eat < Date.now()) { const d = new Date(), j = a.jobs(r, a.chosen(r)), need = j ? j.gaps.reduce((x, y) => x + y, 0) : 60; d.setHours(18, 0, 0, 0); while (d.getTime() - need * MIN < Date.now()) d.setDate(d.getDate() + 1); eat = d.getTime(); }
+    return setMeal({items, eat, ...(m.items.length ? {} : {done: []})});
+  }
+  function viewMeal() {
+    const m = meal(), d = dishes(m), line = K.timeline(d, m.eat, m.spare), now = Date.now(), key = x => d[x.dish].id + x.step, todo = line.filter(x => !m.done.includes(key(x))), first = line[0], late = first && !m.done.length && first.at < now - MIN && m.eat > now;
+    const soon = first ? Math.ceil((now + (m.eat - first.at)) / (5 * MIN)) * 5 * MIN : 0, item = (x, patch) => setMeal({items: m.items.map(y => y.id === x.id ? {...y, ...patch} : y)});
+    return [h('h2', {}, 'Plan a whole meal'), d.length ? null : h('p', {}, 'Add your main, sides and sauces, and pick when you want to eat. You get one list that says when to start every step.'),
+      d.map(x => panel(x.r.name, h('p', {class: 'sub'}, [COOKERS[x.c], x.none ? 'no times known, so it is not in the list below' : mins(x.gaps.reduce((p, q) => p + q, 0)), (x.r.versions[x.c]?.tempC || x.r.cookTempC) && (x.r.versions[x.c]?.tempC || x.r.cookTempC) + ' °C'].filter(Boolean).join(', ')),
+        Object.values(x.r.versions).some(Boolean) ? (() => { const s = h('select', {'aria-label': `How to cook ${x.r.name}`, onchange: e => item(x, {c: e.target.value})}, Object.keys(COOKERS).filter(k => k === 'photo' || x.r.versions[k]).map(k => h('option', {value: k}, COOKERS[k]))); s.value = x.c; return s; })() : null,
+        h('label', {class: 'gap'}, h('span', {}, 'Ready how many minutes before eating?'), h('input', {inputmode: 'numeric', value: x.before || 0, onchange: e => { const v = Math.round(Number(e.target.value)); if (v >= 0 && v <= 1440) item(x, {before: v}); else e.target.value = x.before || 0; }})),
+        h('div', {class: 'row', style: 'gap:22px'}, h('button', {class: 'link', onclick: () => go(x.id)}, 'Open recipe'), h('button', {class: 'link', onclick: () => setMeal({items: m.items.filter(y => y.id !== x.id), done: m.done.filter(k => !k.startsWith(x.id))})}, 'Take out')))),
+      pickRecipe(d.length ? 'Add another recipe' : 'Add a recipe', d.map(x => x.id), addDish),
+      d.length ? [h('h3', {}, 'When do you want to eat?'), h('input', {id: 'mealeat', type: 'datetime-local', 'aria-label': 'When do you want to eat?', value: local(m.eat), onchange: e => { const t = new Date(e.target.value).getTime(); if (t) setMeal({eat: t}); }}),
+        late ? h('div', {class: 'late'}, h('p', {}, h('strong', {}, `You needed to start at ${when(first.at, now)}. `), `If you start now, it will be ready about ${when(soon)}.`), h('button', {class: 'main', onclick: () => setMeal({eat: soon})}, `Eat at ${when(soon)} instead`))
+          : todo.length ? h('p', {class: 'big'}, m.done.length ? `Next at ${when(todo[0].at, now)}` : `Start at ${when(first.at, now)}`) : line.length ? h('p', {class: 'big'}, 'All done. Enjoy it.') : null,
+        h('p', {style: 'margin:14px 0 6px'}, 'Spare time, in case it runs slow'), h('div', {class: 'even', role: 'group', 'aria-label': 'Spare time'}, [0, 15, 30, 60].map(n => h('button', {'aria-pressed': String(n === m.spare), onclick: () => setMeal({spare: n})}, n ? mins(n) : 'None'))),
+        plug()?.LocalNotifications ? h('button', {style: 'width:100%;margin-top:12px', 'aria-pressed': String(!!m.remind), onclick: () => setMeal({remind: !m.remind})}, m.remind ? 'Reminders are on' : 'Remind me at each step') : null,
+        line.length ? [h('h3', {}, 'What to do when'), h('p', {class: 'sub'}, 'Tap a step when it is done.'), h('ul', {class: 'list', id: 'timeline'}, line.map(x => { const on = m.done.includes(key(x)); return h('li', {class: 'buy' + (todo[0] === x ? ' next' : '')}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(on), onclick: () => setMeal({done: on ? m.done.filter(k => k !== key(x)) : [...m.done, key(x)]})},
+            h('span', {class: 'box', 'aria-hidden': 'true'}, on ? '\u2713' : ''), h('span', {}, h('span', {class: 'time'}, when(x.at, now)), h('b', {}, d[x.dish].r.name), h('span', {}, x.text)))); }), h('li', {class: 'buy'}, h('span', {class: 'time'}, `${when(m.eat, now)} Time to eat`))),
+          todo.length ? h('button', {style: 'margin-top:14px', onclick: () => setMeal({eat: m.eat + 15 * MIN})}, 'Running late: move it all 15 min') : null] : null,
+        h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => addRecipes(d.map(x => x.r))}, 'Add it all to the shopping list'), h('button', {class: 'link', onclick: () => setMeal({items: [], done: [], remind: false})}, 'Start a new meal'))] : null];
+  }
+  const mealLink = r => meal().items.some(x => x.id === r.id) ? h('button', {class: 'link', onclick: () => go('meal')}, 'Part of your meal plan. Open it') : h('button', {class: 'link', onclick: async () => { await addDish(r); go('meal'); }}, 'Cooking other things too? Plan a whole meal');
+
+  /* ---------- 5. charcoal guide ---------- */
+  let fire = 'snake', hours = 5;
+  function viewCoals() {
+    const f = K.FIRES[fire], c = K.charcoal(fire, hours), snake = fire === 'snake', range = x => `${x[0]} to ${x[1]}`, li = (...t) => h('li', {}, h('span', {}, ...t));
+    const s = h('select', {id: 'fire', onchange: e => { fire = e.target.value; draw(); }}, Object.entries(K.FIRES).map(([k, x]) => h('option', {value: k}, `${x.name} (${x.heat})`))); s.value = fire;
+    const steps = snake ? [li(`Lay two rows of briquettes side by side around ${c.circle} of the edge of the charcoal grate, then two more rows on top. That is the snake.`), c.refill ? li('That is more than one snake will last. Add more briquettes to the unlit end as it burns.') : null, li('Put wood chunks along the first part of it, and a foil tray of water beside it.'), li('Light about 10 briquettes in the chimney. When they are ashed over, tip them against one end.'), li('Put the food over the side with no coals. Open the bottom vent about a quarter and the top vent halfway, then adjust.')]
+      : f.side ? [li(`Light ${range(f.side.map(x => x * 2))} briquettes in the chimney and wait until they are mostly grey, about 20 to 30 minutes.`), li(`Put ${range(f.side)} on each side, with a foil tray in the middle and the food above the tray.`), li('Bottom and top vents open. Lid on.'), c.extra ? li(`Add about ${K.TOP_UP} new briquettes to each side at the end of every hour. For ${mins(hours * 60)} that is about ${range(c.total)} altogether.`) : null]
+      : [li(`Light ${range(f.all)} briquettes and wait until they are mostly grey, about 20 to 30 minutes.`), li('Spread them in one layer under the food. Leave a third of the grill with no coals, for anything that flares up.'), li('Bottom vent open. Keep the lid on between turns.'), c.relight ? li('This fire is best for the first 45 minutes. Light a second lot after about half an hour if you need longer.') : null];
+    return [h('h2', {}, 'Charcoal guide'), h('p', {}, 'For a round 57 cm charcoal BBQ, the usual size, with briquettes.'), h('label', {class: 'field'}, h('span', {}, 'What kind of fire?'), s), h('p', {class: 'sub', style: 'margin-top:8px'}, 'Good for: ' + f.use.toLowerCase() + '.'),
+      f.all ? null : [h('p', {style: 'margin:14px 0 0;font-weight:600'}, 'How long do you need it?'), h('div', {class: 'step'}, h('button', {'aria-label': 'Less', onclick: () => { hours = Math.max(1, hours - 1); draw(); }}, '\u2212'), h('p', {class: 'big', id: 'hours', style: 'text-align:center;margin:0'}, count(hours, 'hour')), h('button', {'aria-label': 'More', onclick: () => { hours = Math.min(14, hours + 1); draw(); }}, '+'))],
+      h('h3', {}, 'What to do'), h('ol', {id: 'coals'}, steps),
+      h('h3', {}, 'Vents'), h('ul', {class: 'todo'}, h('li', {}, 'More air means more heat. Open the vents to go hotter and close them a little to cool down.'), h('li', {}, 'Change one vent a little, then wait 10 to 15 minutes before changing it again.'), h('li', {}, 'Keep the top vent at least partly open while you cook, or the smoke turns bitter.'), h('li', {}, 'To put the fire out, close both and leave the lid on.')),
+      h('h3', {}, 'Good to know'), h('ul', {class: 'todo'}, h('li', {}, 'Lump charcoal burns hotter and faster. Fill the same space, and check it sooner.'), h('li', {}, 'Wind, cold and opening the lid all use more fuel.'), h('li', {}, 'A smaller BBQ needs less, roughly two thirds for a 47 cm.'), h('li', {}, 'Never use charcoal inside, in a tent or in a closed garage. It gives off a gas you cannot smell that can kill.')),
+      h('p', {class: 'sub'}, 'Briquette amounts are based on Weber\u2019s guides. Temperatures and times are a starting point, so go by your thermometer.')];
+  }
+
+  /* ---------- 6. meat temperatures ---------- */
+  const viewTemps = () => [h('h2', {}, 'Meat temperatures'), h('p', {}, 'Measured in the thickest part, away from bone.'),
+    K.TEMPS.map(([t, rows]) => [h('h3', {}, t), h('ul', {class: 'list temps'}, rows.map(([n, c, note]) => h('li', {}, h('div', {}, h('span', {}, n), note ? h('span', {class: 'sub'}, note) : null), h('b', {}, c))))]),
+    h('h3', {}, 'Good to know'), h('ul', {class: 'todo'}, h('li', {}, 'Take steaks and roasts off about 3 °C early. They keep cooking while they rest.'), h('li', {}, 'Rolled, stuffed, injected or tenderised meat can have germs in the middle, so cook it to 75 °C, not rare.'), h('li', {}, 'For anyone pregnant, elderly, very young or unwell, cook all meat to 75 °C.'), h('li', {}, 'Big cuts often stop rising for hours at around 65 to 75 °C. That is normal.')),
+    h('p', {class: 'sub'}, 'Safe temperatures follow New Zealand and US food safety advice. The low and slow ones are for tenderness, and are well past safe.')];
+
+  /* ---------- 7. what can I make ---------- */
+  let haveText = '';
+  const COMMON = ['Chicken', 'Beef', 'Pork', 'Lamb', 'Mince', 'Brisket', 'Bacon', 'Prawns', 'Onion', 'Garlic', 'Lemon', 'Butter', 'Eggs', 'Honey', 'Soy sauce', 'Paprika', 'Garlic powder', 'Thyme', 'Rosemary', 'Flour'];
+  function viewHave() {
+    const have = arr(app().have), basics = app().basics !== false, has = t => have.some(x => K.keyOf(x) === K.keyOf(t)), toggle = t => a.setApp({have: has(t) ? have.filter(x => K.keyOf(x) !== K.keyOf(t)) : [...have, t]});
+    const box = h('input', {id: 'have-add', placeholder: 'Such as: smoked paprika', 'aria-label': 'Something you have', autocomplete: 'off', enterkeyhint: 'done', value: haveText, oninput: e => { haveText = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') add(); }});
+    const add = () => { const t = box.value.split(',').map(x => x.trim()).filter(x => x && !has(x)); haveText = ''; if (t.length) a.setApp({have: [...have, ...t.map(x => x.slice(0, 60))]}); else { box.value = ''; box.focus(); } };
+    const hit = have.length ? [...recipes.values()].map(r => [r, K.match(r, have, basics)]).filter(([, m]) => m.got).sort((x, y) => y[1].meat - x[1].meat || x[1].missing.length - y[1].missing.length || y[1].got - x[1].got).slice(0, 25) : [];
+    return [h('h2', {}, 'What can I make?'), h('p', {}, 'Tap what you have, or type it in.'), h('div', {class: 'adder'}, box, h('button', {class: 'main', onclick: add}, 'Add')),
+      h('div', {class: 'row tags'}, [...have, ...COMMON.filter(t => !has(t))].map(t => h('button', {'aria-pressed': String(has(t)), onclick: () => toggle(t)}, t))),
+      h('div', {class: 'row', style: 'margin-top:10px;gap:22px'}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(basics), onclick: () => a.setApp({basics: !basics})}, h('span', {class: 'box', 'aria-hidden': 'true'}, basics ? '\u2713' : ''), h('span', {}, 'I have salt, pepper, oil and sugar')), have.length ? h('button', {class: 'link', onclick: () => a.setApp({have: []})}, 'Start again') : null),
+      hit.length ? [h('h3', {}, 'Closest first'), h('ul', {class: 'list', id: 'canmake'}, hit.map(([r, m]) => h('li', {}, h('button', {class: 'item', onclick: () => go(r.id)}, h('b', {}, r.name), h('span', {class: 'sub'}, m.missing.length ? `You need ${m.missing.slice(0, 5).map(i => K.plainName(i.item)).join(', ')}${m.missing.length > 5 ? ` and ${m.missing.length - 5} more` : ''}` : 'You have everything')),
+        m.missing.length ? h('button', {class: 'link', style: 'margin-bottom:8px', onclick: async () => { const {k, rk} = a.scaleOf(r); if (await setShop(K.addTo(shop(), m.missing.map(i => K.toBuy(i, Calc.inRub(r, i) ? rk : k)), r.name, id))) say('Added what you need to your shopping list.'); }}, 'Put these on my shopping list') : null)))] : have.length ? h('p', {class: 'late'}, 'Nothing uses those yet. Try adding a meat.') : null];
+  }
+
+  /* ---------- 8. backup reminder ---------- */
+  const DAY = 24 * 60 * MIN;
+  function nudge() {
+    if (WEB) return null;
+    const last = num(app().backedUp) || 0, now = Date.now(), changed = [...a.mine.values()].some(m => (m.changed || 0) > last && (m.fav || m.cooked || m.want || m.in || arr(m.notes).length || arr(m.log).length)) || [...recipes.values()].some(r => (r.typed || r.from) && (my(r.id).changed || 0) > last);
+    if (!changed || (last && now - last < 14 * DAY) || (app().snooze || 0) > now) return null;
+    return h('section', {class: 'panel', id: 'nudge'}, h('p', {}, h('strong', {}, last ? `Your last backup was ${count(Math.floor((now - last) / DAY), 'day')} ago. ` : 'You have not saved a backup yet. '), 'Your notes, favourites and cooks are only on this phone.'),
+      h('div', {class: 'row'}, h('button', {class: 'main', onclick: a.backup}, 'Save a backup'), h('button', {onclick: () => a.setApp({snooze: now + 7 * DAY})}, 'Not now')));
+  }
+
+  let lastBeforeLog = '', beforeCook = '', was = '';
+  const VIEWS = {shop: viewShop, cooks: viewCooks, meal: viewMeal, coals: viewCoals, temps: viewTemps, have: viewHave};
+  const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a whole meal'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'Charcoal guide'], ['temps', 'Meat temperatures']];
+  return {
+    TOOLS, nudge, running, shopButton, lastTime, cooksOf, mealLink,
+    toBuyCount: () => shop().filter(x => !x.done).length,
+    cookButton: r => a.stepsOf(r, a.chosen(r)).length ? h('button', {class: 'main', id: 'startcook', style: 'width:100%;margin-top:14px', onclick: () => startCook(r)}, cooking[r.id]?.c === a.chosen(r) && cooking[r.id].n ? 'Carry on cooking' : 'Start cooking') : null,
+    view(hash) {
+      if (hash !== was) { if (/^cook-/.test(hash)) beforeCook = was; if (/^log-/.test(hash)) lastBeforeLog = /^cook-/.test(was) ? beforeCook : was; was = hash; clearing = false; editing = removing = ''; }
+      const m = /^(cook|log)-(.+)$/.exec(hash), r = m && recipes.get(m[2]);
+      if (r) return m[1] === 'log' ? viewLog(r) : a.stepsOf(r, a.chosen(r)).length ? viewCook(r) : null;
+      return Object.hasOwn(VIEWS, hash) ? VIEWS[hash]() : null;
+    },
+    gone(rid) { delete cooking[rid]; keepCooking(); for (const t of timers.filter(t => t.recipe === rid)) cancel(t); timers = timers.filter(t => t.recipe !== rid); keepTimers(); if (meal().items.some(x => x.id === rid)) setMeal({items: meal().items.filter(x => x.id !== rid)}); },
+  };
+};

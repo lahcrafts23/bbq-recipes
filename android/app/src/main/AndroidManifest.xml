@@ -36,4 +36,6 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Step reminders need to go off on the minute, like an alarm clock -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- So "Take a photo" in the cook log can find the camera app. -->
+    <queries><intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent></queries>
 </manifest>
