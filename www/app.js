@@ -563,10 +563,10 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
-  ['Before that', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
-  ['Earlier', ['Recipe names are tidier, with the brand names taken out.']],
-  ['Before those', ['Cook it another way: switch any recipe between charcoal BBQ, oven and normal BBQ. If a version is missing, Claude can write it.']],
+  ['This version', ['The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
+  ['Before that', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
+  ['Earlier', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
+  ['Before those', ['Recipe names are tidier, with the brand names taken out.']],
 ];
 const DOWNLOADS = 'https://github.com/lahcrafts23/bbq-recipes/releases/tag/android-latest';
 let build = 0;
