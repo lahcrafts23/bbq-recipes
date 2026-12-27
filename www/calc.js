@@ -241,6 +241,13 @@
     r.serves = r.meatGrams = r.cookMin = r.cookTempC = r.coreTempC = null;
     return r;
   }
-  const api = {justRub, inRub, withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  // What a recipe can be filtered by. A rub or sauce counts for the meat in its name.
+  const MEATS = ['Beef', 'Pork', 'Lamb', 'Chicken', 'Other meat', 'Seafood'];
+  function kindOf(r) {
+    const n = r.name.toLowerCase(), named = [['Beef', /\b(beef|steak|brisket)\b/], ['Pork', /\b(pork|bacon|ham)\b/], ['Lamb', /\blamb\b/], ['Chicken', /\b(chicken|wings)\b/], ['Seafood', /\b(fish|seafood|prawns?|salmon)\b/]].find(([, re]) => re.test(n));
+    return {meat: MEATS.includes(r.type) ? r.type : named ? named[0] : 'No meat',
+      dish: MEATS.includes(r.type) ? 'Main meals' : r.type === 'Other' && section(r) === 'drinks' ? 'Drinks and preserves' : r.type};
+  }
+  const api = {MEATS, kindOf, justRub, inRub, withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

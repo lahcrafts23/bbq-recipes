@@ -64,11 +64,12 @@ async function setSections(list, redraw = true) {
   try { await save((_, s) => s.put(next)); if (redraw) draw(); return true; }
   catch (e) { console.error(e); if (app === next) app = was; say('That did not save. Your phone may be out of storage.'); return false; }
 }
-// Every list that can be opened from the front screen: the sections, then everything else.
+// Every list that can be opened from the front screen: Favourites (always there, even when empty), the sections, then everything else.
 function lists() {
   const have = [...recipes.values()], none = have.filter(r => !inOf(r).length);
-  return [...sections().map(s => ({...s, list: have.filter(r => inOf(r).includes(s.id))})), ...(none.length ? [{id: 'none', name: 'Not in a section', list: none}] : []),
-    ...Object.entries(MARK_LISTS).map(([k, name]) => ({id: k, name, list: have.filter(r => hasMark(r.id, k)), mark: k})).filter(x => x.list.length), {id: 'all', name: 'All recipes', list: have}];
+  const marked = Object.entries(MARK_LISTS).map(([k, name]) => ({id: k, name, list: have.filter(r => hasMark(r.id, k)), mark: k}));
+  return [marked[0], ...sections().map(s => ({...s, list: have.filter(r => inOf(r).includes(s.id))})), ...(none.length ? [{id: 'none', name: 'Not in a section', list: none}] : []),
+    ...marked.slice(1).filter(x => x.list.length), {id: 'all', name: 'All recipes', list: have}];
 }
 
 /* ---------- recipe files ---------- */
@@ -480,25 +481,45 @@ function row(r, first) {
   const m = my(r.id), bits = [r.type, r.cookMin && mins(r.cookMin), ...Object.keys(MARKS).filter(k => m[k]).map(k => MARKS[k])].filter(Boolean);
   return h('li', {}, h('button', {class: 'item', onclick: () => { first?.(); listScroll = scrollY; location.hash = r.id; }}, h('b', {}, r.name), h('span', {class: 'sub'}, bits.join(', '))));
 }
-function listItems(list, words, kind = 'All') {
-  const hit = list.filter(r => (kind === 'All' || r.type === kind) && words.every(w => (r.name + ' ' + r.type + ' ' + r.ingredients.map(i => i.item).join(' ')).toLowerCase().includes(w))).sort((a, b) => a.name.localeCompare(b.name));
-  return hit.length ? h('ul', {class: 'list'}, hit.map(r => row(r))) : h('p', {class: 'late'}, words.length ? 'Nothing matches that.' : WEB ? 'Nothing here yet.' : 'Nothing here yet. To put a recipe here, open it and tap Section near the bottom.');
+function listItems(list, words, first) {
+  const hit = list.filter(r => words.every(w => (r.name + ' ' + r.type + ' ' + r.ingredients.map(i => i.item).join(' ')).toLowerCase().includes(w))).sort((a, b) => a.name.localeCompare(b.name));
+  return hit.length ? h('ul', {class: 'list'}, hit.map(r => row(r, first && (() => first(r))))) : h('p', {class: 'late'}, words.length ? 'Nothing matches that.' : WEB ? 'Nothing here yet.' : 'Nothing here yet. To put a recipe here, open it and tap Section near the bottom.');
 }
 const wordsIn = t => (t || '').toLowerCase().split(/\s+/).filter(Boolean);
+// Filters: meat, kind of recipe, and what it can be cooked on. Each choice shows how many recipes it would leave.
+const COOKED_ON = {charcoal: 'kettle', gas: 'gas', oven: 'oven', slow: null}, FILTERS = [['meat', 'Meat'], ['dish', 'Recipe type'], ['cook', 'Cook type']];
+const cookName = id => sections().find(s => s.id === id)?.name || Calc.SECTIONS.find(s => s[0] === id)[1];
+function tags(r) {
+  const {meat, dish} = Calc.kindOf(r), own = ['Rubs', 'Sauces and marinades'].includes(r.type) ? [] : [guess(r), ...(my(r.id).in || [])];
+  return {meat: [meat], dish: [dish], cook: Object.keys(COOKED_ON).filter(k => own.includes(k) || (COOKED_ON[k] && r.versions[COOKED_ON[k]]))};
+}
+const fits = (t, f, but) => FILTERS.every(([k]) => k === but || !f[k] || t[k].includes(f[k]));
+function filterPanel(id, list, change) {
+  const f = filter[id] || {}, all = list.map(tags), order = {meat: [...Calc.MEATS, 'No meat'], dish: ['Main meals', ...TYPES.filter(t => !Calc.MEATS.includes(t) && t !== 'Other'), 'Drinks and preserves', 'Other'], cook: Object.keys(COOKED_ON)};
+  const picks = FILTERS.map(([k, label]) => {
+    const here = order[k].filter(v => all.some(t => t[k].includes(v))); if (here.length < 2 && !f[k]) return null;
+    const left = v => all.filter(t => fits(t, f, k) && t[k].includes(v)).length;
+    const s = h('select', {id: 'by-' + k, onchange: e => { change({...f, [k]: e.target.value}); $('by-' + k)?.focus(); }}, h('option', {value: ''}, 'Any'), here.map(v => h('option', {value: v, disabled: !left(v) && f[k] !== v}, `${k === 'cook' ? cookName(v) : v} (${left(v)})`)));
+    s.value = f[k] || ''; return h('label', {}, h('span', {}, label), s);
+  }).filter(Boolean);
+  return picks.length ? h('div', {class: 'filters'}, picks) : null;
+}
 function viewRecipes() {
   if (!recipes.size) return [h('h2', {}, 'Bring in your recipes'), h('p', {}, 'Type one in, or open a file. For a file, go to the recipe sorter, open Save and tap Save recipe file. It is called bbq-recipes.json and is usually in Downloads.'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: pickFile}, 'Open recipe file'), h('button', {onclick: () => { location.hash = 'add'; }}, 'Type a recipe in'))];
-  const open = x => h('li', {}, h('button', {class: 'item section', onclick: () => { filter[x.id] = 'All'; location.hash = 's-' + x.id; }}, h('b', {}, x.name), h('span', {class: 'sub'}, x.list.length || 'None yet')));
-  return [newer() ? h('p', {}, h('button', {class: 'main', onclick: () => { location.hash = 'updates'; }}, 'A new version is ready')) : null, h('h2', {}, 'What\u2019s Cooking'), h('ul', {class: 'list'}, lists().map(open)), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'main', onclick: () => { location.hash = 'add'; }}, 'Add a recipe')), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'link', onclick: () => { location.hash = 'sections'; }}, 'Add or change sections'))];
+  const open = x => h('li', {}, h('button', {class: 'item section', onclick: () => { delete filter[x.id]; location.hash = 's-' + x.id; }}, h('b', {}, x.name), h('span', {class: 'sub'}, x.list.length || 'None yet')));
+  return [newer() ? h('p', {}, h('button', {class: 'main', onclick: () => { location.hash = 'updates'; }}, 'A new version is ready')) : null, h('h2', {}, 'What\u2019s Cooking'), filterPanel('home', [...recipes.values()], f => { filter.all = f; location.hash = 's-all'; }), h('ul', {class: 'list'}, lists().map(open)), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'main', onclick: () => { location.hash = 'add'; }}, 'Add a recipe')), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'link', onclick: () => { location.hash = 'sections'; }}, 'Add or change sections'))];
 }
 function viewSearch() {
   const words = wordsIn(find);
   return [h('h2', {}, 'Search'), words.length ? listItems([...recipes.values()], words) : h('p', {}, 'Type a recipe, an ingredient or a type of meat in the box at the top.')];
 }
 function viewSection(x) {
-  const kinds = ['All', ...TYPES.filter(t => x.list.some(r => r.type === t))];
-  if (!kinds.includes(filter[x.id])) filter[x.id] = 'All';
-  return [h('h2', {}, x.name),
-    kinds.length > 2 ? h('div', {class: 'chips', style: 'margin-top:10px', role: 'group', 'aria-label': 'Show'}, kinds.map(k => h('button', {'aria-pressed': String(k === filter[x.id]), onclick: () => { filter[x.id] = k; draw(true); }}, k))) : null, listItems(x.list, [], filter[x.id])];
+  const f = filter[x.id] || {}, on = FILTERS.some(([k]) => f[k]), hit = on ? x.list.filter(r => fits(tags(r), f)) : x.list;
+  // Picked by cook type: open the recipe on that version if it is not how the recipe was written.
+  const first = r => { if (COOKED_ON[f.cook] && r.versions[COOKED_ON[f.cook]] && guess(r) !== f.cook && !my(r.id).plan) cooker[r.id] = COOKED_ON[f.cook]; };
+  return [h('h2', {}, x.name), filterPanel(x.id, x.list, v => { filter[x.id] = v; draw(true); }),
+    on ? h('div', {class: 'found'}, h('span', {}, count(hit.length, 'recipe')), h('button', {class: 'link', onclick: () => { delete filter[x.id]; draw(true); }}, 'Clear filters')) : null,
+    x.mark && !x.list.length ? h('p', {class: 'late'}, `Nothing here yet. Open a recipe and tap ${MARKS[x.mark]} under its name.`) : on && !hit.length ? h('p', {class: 'late'}, 'Nothing matches those filters.') : listItems(hit, [], first)];
 }
 function viewSections() {
   const list = sections(), size = id => [...recipes.values()].filter(r => inOf(r).includes(id)).length;
@@ -526,7 +547,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
+  ['This version', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
   ['Before that', ['Recipe names are tidier, with the brand names taken out.']],
   ['Earlier', ['Cook it another way: switch any recipe between charcoal BBQ, oven and normal BBQ. If a version is missing, Claude can write it.']],
   ['Before those', ['Updates now install from inside the app, and it tells you when there is a new version.']],
@@ -684,9 +705,9 @@ const drawer = $('drawer');
 function openMenu() {
   const hash = location.hash.slice(1) || 'recipes';
   const go = to => { drawer.close(); if (to === hash) history.back(); else location.replace('#' + to); };
-  const line = (to, name, n) => h('button', {class: 'menuitem', 'aria-current': to === hash ? 'page' : null, onclick: () => { if (to.startsWith('s-')) filter[to.slice(2)] = 'All'; go(to); }}, h('span', {}, name), n == null ? null : h('span', {class: 'sub'}, n || 'None yet'));
+  const line = (to, name, n) => h('button', {class: 'menuitem', 'aria-current': to === hash ? 'page' : null, onclick: () => { if (to.startsWith('s-')) delete filter[to.slice(2)]; go(to); }}, h('span', {}, name), n == null ? null : h('span', {class: 'sub'}, n || 'None yet'));
   drawer.replaceChildren(h('div', {class: 'drawerhead'}, h('h2', {}, 'What\u2019s Cooking'), h('button', {'aria-label': 'Close menu', onclick: () => history.back()}, '\u00d7')),
-    line('recipes', 'Front screen'), WEB ? '' : line('add', 'Add a recipe'), h('h3', {}, 'Sections'), ...(recipes.size ? lists().map(x => line('s-' + x.id, x.name, x.list.length)) : []), line('rubs', 'Rubs for your container'),
+    line('recipes', 'Front screen'), recipes.size ? line('s-fav', 'Favourites', lists()[0].list.length) : '', WEB ? '' : line('add', 'Add a recipe'), h('h3', {}, 'Sections'), ...(recipes.size ? lists().slice(1).map(x => line('s-' + x.id, x.name, x.list.length)) : []), line('rubs', 'Rubs for your container'),
     ...(WEB ? [] : [h('h3', {}, 'The app'), line('sections', 'Add or change sections'), line('backup', 'Open a file or back up'), line('updates', 'Updates', newer() ? 'New version' : null)]));
   try { history.pushState({menu: 1}, ''); } catch {}
   drawer.showModal(); drawer.scrollTop = 0;
@@ -701,11 +722,10 @@ $('find').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blu
 function draw() {
   const hash = location.hash.slice(1), r = recipes.get(hash), typed = hash.startsWith('edit-') && recipes.get(hash.slice(5)), editing = typed?.typed ? typed : null, sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = VIEWS[hash] ? hash : 'recipes', moved = hash !== lastHash;
   if (!r && hash !== 'search' && find) { find = ''; $('find').value = ''; }
-  const open = moved ? [] : [...document.querySelectorAll('#view details')].map(d => d.open), focus = !moved && document.activeElement?.id, chips = document.querySelector('.chips')?.scrollLeft;
+  const open = moved ? [] : [...document.querySelectorAll('#view details')].map(d => d.open), focus = !moved && document.activeElement?.id;
   $('view').replaceChildren(...[r ? viewRecipe(r) : sec ? viewSection(sec) : hash === 'search' && recipes.size ? viewSearch() : hash === 'sections' && !WEB ? viewSections() : hash === 'add' && !WEB ? viewAdd() : editing && !WEB ? viewAdd(editing) : hash === 'updates' && !WEB ? viewUpdates() : VIEWS[tab][1]()].flat(9).filter(Boolean));
   if (r?.ingredients.length) amounts(r);
   document.querySelectorAll('#view details').forEach((d, i) => { if (open[i]) d.open = true; });
-  if (chips && document.querySelector('.chips')) document.querySelector('.chips').scrollLeft = chips;
   if (['note', 'want'].includes(focus)) $(focus)?.focus();
   if (moved) { scrollTo(0, !r && wasRecipe ? listScroll : 0); askDelete = askRemove = ''; }
   lastHash = hash; wasRecipe = !!r;

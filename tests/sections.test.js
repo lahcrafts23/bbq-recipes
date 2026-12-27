@@ -8,7 +8,7 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [rec('a', 'Brisket', '
   const up = (p, o) => p.setInputFiles('#file', {name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(o))});
   const home = async p => Object.fromEntries((await p.locator('.section').allInnerTexts()).map(t => t.split(/\n+/)));
   const p = await open(); await up(p, file); await p.waitForSelector('.section');
-  a.deepEqual(await home(p), {'Charcoal BBQ': '1', 'Normal BBQ': 'None yet', Oven: '1', 'Everyday dinners': 'None yet', 'Slow cooker': 'None yet', 'Baking and sweets': '1', 'Drinks and preserves': '1', 'All recipes': '4'});
+  a.deepEqual(await home(p), {Favourites: 'None yet', 'Charcoal BBQ': '1', 'Normal BBQ': 'None yet', Oven: '1', 'Everyday dinners': 'None yet', 'Slow cooker': 'None yet', 'Baking and sweets': '1', 'Drinks and preserves': '1', 'All recipes': '4'});
   await p.screenshot({path: path.join(__dirname, 'shots/8-home.png'), fullPage: true});
   // add, rename, reorder
   await p.click('text=Add or change sections'); await p.fill('#newsec', 'oven'); await p.click('button >> text=Add section'); await p.waitForSelector('text=already have a section');
