@@ -12,7 +12,7 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [
   const shot = n => p.screenshot({path: path.join(shots, n + '.png'), fullPage: true});
   await p.goto('http://localhost:8124/'); await p.waitForSelector('text=Bring in your recipes');
   await up('junk'); await p.waitForSelector('text=not a recipe file'); await up(file); await p.waitForSelector('text=Added 2 recipes');
-  await shot('1-list'); await p.fill('#find', 'papr'); assert.equal(await p.locator('.item').count(), 1); await p.fill('#find', '');
+  await shot('1-list'); await p.fill('#find', 'papr'); await p.waitForSelector('h2 >> text=Search'); assert.equal(await p.locator('.item').count(), 1); await p.goBack(); await p.waitForSelector('.section'); assert.equal(await p.inputValue('#find'), '');
   await p.click('.item >> text=All recipes'); await p.click('.item >> text=shoulder'); await p.waitForSelector('#ing li'); assert.equal(await p.locator('h2 b').count(), 0);
   const ing = () => p.innerText('#ing');
   await p.fill('#size', '16'); assert.match(await ing(), /4 kg/); assert.match(await ing(), /50 g \(4 tbsp\)/); assert.ok(await p.isVisible('.stepnote'));

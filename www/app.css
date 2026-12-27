@@ -7,12 +7,22 @@
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1d1715;--ink:#f7ece6;--soft:#c4aea5;--line:#43342f;--panel:#2a211e;--redink:#ff9c8c}}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html{background:var(--bg)}
+html{background:var(--bg);scroll-padding-top:90px}
 body{margin:0;color:var(--ink);font:18px/1.5 Barlow,sans-serif;overflow-x:clip;min-height:100vh;padding-bottom:calc(76px + var(--b))}
 h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
 h2{font-size:33px;margin-bottom:10px}h3{font-size:25px;margin:28px 0 8px}p{margin:0 0 12px}
-header{background:var(--red);color:#fff;padding:calc(12px + var(--t)) 16px 12px}
-header h1{font-size:30px}
+#top{position:sticky;top:0;z-index:4}
+header{background:var(--red);padding:calc(8px + var(--t)) 16px 8px 8px;display:grid;grid-template-columns:52px 1fr;gap:6px}
+#menu{border:0;background:none;color:#fff;padding:0;display:grid;place-items:center}#menu:active{background:#0003}
+#find{border-color:transparent;color:var(--ink)}
+#drawer{position:fixed;inset:0 auto 0 0;margin:0;border:0;width:min(330px,86vw);max-width:none;height:100%;max-height:none;padding:calc(14px + var(--t)) 0 calc(20px + var(--b));background:var(--bg);color:var(--ink);overflow-y:auto;overscroll-behavior:contain}
+#drawer::backdrop{background:#0009}
+#drawer h3{padding:0 18px;margin:20px 0 4px;font-size:21px;color:var(--redink)}
+.drawerhead{display:flex;justify-content:space-between;align-items:center;padding:0 10px 8px 18px}.drawerhead h2{margin:0;font-size:30px}.drawerhead button{border:0;font-size:34px;line-height:1;width:52px;padding:0}
+.menuitem{width:100%;border:0;border-radius:0;background:none;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;padding:10px 18px;font-weight:500}
+.menuitem[aria-current]{background:var(--panel);box-shadow:inset 5px 0 var(--red);font-weight:600}.menuitem .sub{flex:none}
+@media(prefers-reduced-motion:no-preference){#drawer[open]{animation:out .18s ease-out}@keyframes out{from{transform:translateX(-100%)}}}
+.button{display:inline-block;padding:13px 18px;border-radius:12px;font-weight:600;text-decoration:none}
 main{padding:16px;max-width:760px;margin:auto}
 #msg{background:var(--mustard);color:var(--onmustard);padding:12px 16px;font-weight:500}
 button,select,input,textarea{font:inherit;color:inherit}

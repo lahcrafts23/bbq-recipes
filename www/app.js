@@ -7,7 +7,7 @@ const COOKERS = {photo: 'Recipe', kettle: 'Kettle', oven: 'Oven', gas: 'Gas'};
 const WEB = document.documentElement.dataset.edition === 'web';
 const $ = id => document.getElementById(id);
 const recipes = new Map(), mine = new Map();     // mine: marks and notes, kept apart so a new recipe file never wipes them
-let find = {}, filter = {}, lastHash = null, wasRecipe = false, askRemove = '', listScroll = 0, sizing = {}, cooker = {}, ml = '', askDelete = '', noteDraft = {}, askDraft = {}, pasteOpen = '', timer;
+let find = '', filter = {}, lastHash = null, wasRecipe = false, askRemove = '', listScroll = 0, sizing = {}, cooker = {}, ml = '', askDelete = '', noteDraft = {}, askDraft = {}, pasteOpen = '', timer;
 
 /* ---------- small helpers ---------- */
 const h = (tag, props = {}, ...kids) => {
@@ -399,21 +399,20 @@ function listItems(list, words, kind = 'All') {
   return hit.length ? h('ul', {class: 'list'}, hit.map(row)) : h('p', {class: 'late'}, words.length ? 'Nothing matches that.' : WEB ? 'Nothing here yet.' : 'Nothing here yet. To put a recipe here, open it and tap Section near the bottom.');
 }
 const wordsIn = t => (t || '').toLowerCase().split(/\s+/).filter(Boolean);
-const finder = (key, hint, show) => h('input', {id: 'find', type: 'search', placeholder: hint, 'aria-label': hint, value: find[key] || '', autocomplete: 'off', oninput: e => { find[key] = e.target.value; show(); }});
 function viewRecipes() {
   if (!recipes.size) return [h('h2', {}, 'Bring in your recipes'), h('p', {}, 'In the recipe sorter, open Save and tap Save recipe file. Then open that file here. It is called bbq-recipes.json and is usually in Downloads.'), h('button', {class: 'main', onclick: pickFile}, 'Open recipe file')];
-  const body = h('div'), open = x => h('li', {}, h('button', {class: 'item section', onclick: () => { filter[x.id] = 'All'; find[x.id] = ''; location.hash = 's-' + x.id; }}, h('b', {}, x.name), h('span', {class: 'sub'}, x.list.length || 'None yet')));
-  const show = () => { const words = wordsIn(find.home); body.replaceChildren(...(words.length ? [listItems([...recipes.values()], words)] : [h('ul', {class: 'list'}, lists().map(open)), WEB ? '' : h('p', {class: 'late'}, h('button', {class: 'link', onclick: () => { location.hash = 'sections'; }}, 'Add or change sections'))])); };
-  show();
-  return [finder('home', 'Find a recipe or ingredient', show), body];
+  const open = x => h('li', {}, h('button', {class: 'item section', onclick: () => { filter[x.id] = 'All'; location.hash = 's-' + x.id; }}, h('b', {}, x.name), h('span', {class: 'sub'}, x.list.length || 'None yet')));
+  return [h('h2', {}, 'What\u2019s Cooking'), h('ul', {class: 'list'}, lists().map(open)), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'link', onclick: () => { location.hash = 'sections'; }}, 'Add or change sections'))];
+}
+function viewSearch() {
+  const words = wordsIn(find);
+  return [h('h2', {}, 'Search'), words.length ? listItems([...recipes.values()], words) : h('p', {}, 'Type a recipe, an ingredient or a type of meat in the box at the top.')];
 }
 function viewSection(x) {
-  const kinds = ['All', ...TYPES.filter(t => x.list.some(r => r.type === t))], body = h('div');
+  const kinds = ['All', ...TYPES.filter(t => x.list.some(r => r.type === t))];
   if (!kinds.includes(filter[x.id])) filter[x.id] = 'All';
-  const show = () => body.replaceChildren(listItems(x.list, wordsIn(find[x.id]), filter[x.id]));
-  show();
-  return [h('h2', {}, x.name), x.list.length > 8 ? finder(x.id, `Find in ${x.name}`, show) : null,
-    kinds.length > 2 ? h('div', {class: 'chips', style: 'margin-top:10px', role: 'group', 'aria-label': 'Show'}, kinds.map(k => h('button', {'aria-pressed': String(k === filter[x.id]), onclick: () => { filter[x.id] = k; draw(true); }}, k))) : null, body];
+  return [h('h2', {}, x.name),
+    kinds.length > 2 ? h('div', {class: 'chips', style: 'margin-top:10px', role: 'group', 'aria-label': 'Show'}, kinds.map(k => h('button', {'aria-pressed': String(k === filter[x.id]), onclick: () => { filter[x.id] = k; draw(true); }}, k))) : null, listItems(x.list, [], filter[x.id])];
 }
 function viewSections() {
   const list = sections(), size = id => [...recipes.values()].filter(r => inOf(r).includes(id)).length;
@@ -438,6 +437,20 @@ function viewRubs() {
   const rubs = [...recipes.values()].filter(r => Calc.rubParts(r)).sort((a, b) => a.name.localeCompare(b.name));
   return [h('h2', {}, 'Rubs'), h('p', {}, rubs.length ? 'Pick a rub, then type the size of your container in ml. You will get the grams and spoons to fill it.' : 'Recipes with a dry rub made from scratch will show up here, ready to work out for your container.'),
     h('ul', {class: 'list'}, rubs.map(row))];
+}
+// What changed, newest first. Add a line here with each new version.
+const NEWS = [
+  ['This version', ['A menu with all your sections. Tap the three lines at the top left.', 'The search box stays at the top of every screen.', 'This Updates page.']],
+  ['Before that', ['The app is now called What\u2019s Cooking, with sections you can add, rename and move.', 'Changing a recipe also works out new cook times for each step.', 'Ask Claude about changing a recipe, and save your own version.', 'Say when you want to eat, and see when to start each step.']],
+];
+const DOWNLOADS = 'https://github.com/lahcrafts23/bbq-recipes/releases/tag/android-latest';
+let build = 0;
+function viewUpdates() {
+  return [h('h2', {}, 'Updates'), h('p', {class: 'big'}, build ? `You have build ${build}` : 'Your version is not known'),
+    h('p', {}, build ? 'Open the download page and look for the build number. If it is higher than yours, there is a new version.' : 'Open the download page to get the newest version.'),
+    h('a', {class: 'main button', href: DOWNLOADS, target: '_blank', rel: 'noopener'}, 'Open the download page'),
+    h('ul', {class: 'todo', style: 'margin-top:18px'}, h('li', {}, 'You need internet, and to be signed in to GitHub.'), h('li', {}, 'Tap Whats-Cooking.apk, then open it and tap Install or Update.'), h('li', {}, 'Do not uninstall the old one first. Installing over the top keeps your recipes and notes.')),
+    NEWS.map(([t, list]) => [h('h3', {}, t), h('ul', {class: 'todo'}, list.map(x => h('li', {}, x)))])];
 }
 function viewBackup() {
   return [h('h2', {}, 'Add and back up'), h('h3', {}, 'Add recipes'), h('p', {}, 'Open a new recipe file from the sorter, or a backup. Your notes and favourites are kept.'), h('button', {class: recipes.size ? '' : 'main', onclick: pickFile}, 'Open recipe file'),
@@ -495,13 +508,33 @@ async function remove(id) {
 
 /* ---------- drawing ---------- */
 const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], ...(WEB ? {} : {backup: ['Back up', viewBackup]})};
+// The menu: opening it adds a step to the phone's history, so Back closes it.
+const drawer = $('drawer');
+function openMenu() {
+  const hash = location.hash.slice(1) || 'recipes';
+  const go = to => { drawer.close(); if (to === hash) history.back(); else location.replace('#' + to); };
+  const line = (to, name, n) => h('button', {class: 'menuitem', 'aria-current': to === hash ? 'page' : null, onclick: () => { if (to.startsWith('s-')) filter[to.slice(2)] = 'All'; go(to); }}, h('span', {}, name), n == null ? null : h('span', {class: 'sub'}, n || 'None yet'));
+  drawer.replaceChildren(h('div', {class: 'drawerhead'}, h('h2', {}, 'What\u2019s Cooking'), h('button', {'aria-label': 'Close menu', onclick: () => history.back()}, '\u00d7')),
+    line('recipes', 'Front screen'), h('h3', {}, 'Sections'), ...(recipes.size ? lists().map(x => line('s-' + x.id, x.name, x.list.length)) : []), line('rubs', 'Rubs for your container'),
+    ...(WEB ? [] : [h('h3', {}, 'The app'), line('sections', 'Add or change sections'), line('backup', 'Add recipes and back up'), line('updates', 'Updates')]));
+  try { history.pushState({menu: 1}, ''); } catch {}
+  drawer.showModal(); drawer.scrollTop = 0;
+}
+$('menu').addEventListener('click', openMenu);
+drawer.addEventListener('cancel', e => { e.preventDefault(); history.back(); });
+drawer.addEventListener('click', e => { if (e.target === drawer) history.back(); });
+addEventListener('popstate', () => { if (drawer.open) drawer.close(); });
+$('find').addEventListener('input', e => { find = e.target.value; if (location.hash === '#search') draw(); else if (find.trim()) location.hash = 'search'; });
+$('find').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });      // puts the keyboard away
+
 let from = 'recipes';
 function draw() {
   const hash = location.hash.slice(1), r = recipes.get(hash), sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = r ? from : VIEWS[hash] ? hash : 'recipes', moved = hash !== lastHash;
   if (!r) from = tab;
+  if (!r && hash !== 'search' && find) { find = ''; $('find').value = ''; }
   const open = moved ? [] : [...document.querySelectorAll('#view details')].map(d => d.open), focus = !moved && document.activeElement?.id, chips = document.querySelector('.chips')?.scrollLeft;
   $('tabs').replaceChildren(...Object.entries(VIEWS).map(([k, [t]]) => h('a', {href: '#' + k, 'aria-current': k === tab ? 'page' : null}, t)));
-  $('view').replaceChildren(...[r ? viewRecipe(r) : sec ? viewSection(sec) : hash === 'sections' && !WEB ? viewSections() : VIEWS[tab][1]()].flat(9).filter(Boolean));
+  $('view').replaceChildren(...[r ? viewRecipe(r) : sec ? viewSection(sec) : hash === 'search' && recipes.size ? viewSearch() : hash === 'sections' && !WEB ? viewSections() : hash === 'updates' && !WEB ? viewUpdates() : VIEWS[tab][1]()].flat(9).filter(Boolean));
   if (r?.ingredients.length) amounts(r);
   document.querySelectorAll('#view details').forEach((d, i) => { if (open[i]) d.open = true; });
   if (chips && document.querySelector('.chips')) document.querySelector('.chips').scrollLeft = chips;
@@ -521,6 +554,7 @@ opened.then(async () => {
   // Keep "now" and "next" right while a planned recipe is on screen, unless someone is typing.
   setInterval(() => { const r = recipes.get(location.hash.slice(1)); if (r && my(r.id).plan && !document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); });
+  plug()?.ScreenOn?.build?.().then(x => { build = x.build; if (location.hash === '#updates') draw(); }).catch(() => {});
   try { ml = localStorage.ml || ''; } catch {}
   if (!WEB) navigator.storage?.persist?.();
   draw();
