@@ -195,6 +195,19 @@
   }
   // "Set up the kettle" -> "Set up the charcoal BBQ". A kettle of boiling water stays a kettle.
   const noKettle = t => String(t || '').replace(/\b(charcoal )?kettle( (bbq|barbecue|grill))?\b(?! (of|kone)\b)/gi, m => (/^[A-Z]/.test(m) ? 'C' : 'c') + 'harcoal BBQ');
-  const api = {noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  // Takes the brand name out of a recipe's name or wording: "Pastrami by Meat Mafia" -> "Pastrami",
+  // "Meat Mafia beef rub" -> "your favourite beef rub". Anything without it comes back untouched.
+  function noBrand(text) {
+    const t = String(text || ''); if (!/mafia|^MM\s*[\u2013-]/i.test(t)) return t;
+    const out = t.replace(/^MM\s*[\u2013-]\s*Pork Rub\b/i, 'Pork Rub (mild)').replace(/^MM\s*[\u2013-]\s*/i, '')       // the one without cayenne; there is another Pork Rub
+      .replace(/\b((?:\w+ )?rub) \((?:[^()]*\bor |[^()]*in place of )[^()]*mafia[^()]*\)/gi, (_, rub) => 'your favourite ' + rub.toLowerCase())
+      .replace(/\s*\b(?:by|from)\s+(?:the\s+)?meat\s?mafia(?:\s+collective)?\b/gi, '')
+      .replace(/\b(?:the\s+)?meat\s?mafia(?:\s+collective)?(?:['\u2019]s)?\s+((?:[\w-]+ ){0,2}(?:rub|seasoning))\b/gi, (_, rub) => 'your favourite ' + rub.toLowerCase())
+      .replace(/\b(?:the\s+)?(?:meat\s?)?mafia(?:\s+collective)?(?:['\u2019]s)?\b\s*/gi, '')
+      .replace(/(your favourite [\w -]*?rub)\b(?:, alternatively,?(?: use)?|,? or(?: use)?) \1/gi, '$1').replace(/(your favourite [\w -]*?rub), please refer to the recipe/gi, '$1')
+      .replace(/\b(your|a|my|the) your\b/gi, 'your').replace(/\(\s*\)/g, '').replace(/\s+([,.;:)])/g, '$1').replace(/ {2,}/g, ' ').trim();
+    return /^[A-Z]/.test(t) && !/^your favourite/.test(out) ? out.charAt(0).toUpperCase() + out.slice(1) : out;
+  }
+  const api = {noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

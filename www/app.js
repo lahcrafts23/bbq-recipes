@@ -82,6 +82,12 @@ function times(g, steps) {
 function reword(r) {
   for (const v of Object.values(r.versions)) if (v) { v.setup = Calc.noKettle(v.setup); v.steps = v.steps.map(Calc.noKettle); v.note = Calc.noKettle(v.note); }
   for (const s of r.swaps) s.how = Calc.noKettle(s.how);
+  if (r.typed) return r;      // someone's own typing is left as they wrote it
+  const b = Calc.noBrand;
+  r.name = b(r.name); r.steps = r.steps.map(b); r.warning = b(r.warning); r.about = b(r.about); r.unanswered = r.unanswered.map(b);
+  for (const i of r.ingredients) { i.item = b(i.item); i.original = b(i.original); i.group = b(i.group); }
+  for (const s of r.swaps) { s.from = b(s.from); s.to = b(s.to); s.how = b(s.how); }
+  for (const v of Object.values(r.versions)) if (v) { v.setup = b(v.setup); v.steps = v.steps.map(b); v.note = b(v.note); }
   return r;
 }
 function clean(r) {
@@ -520,9 +526,10 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Cook it another way: switch any recipe between charcoal BBQ, oven and normal BBQ. If a version is missing, Claude can write it.']],
-  ['Before that', ['Updates now install from inside the app, and it tells you when there is a new version.']],
-  ['Earlier', ['Type or paste a recipe straight into the app: tap Add a recipe. You can edit those ones later too.']],
+  ['This version', ['Recipe names are tidier, with the brand names taken out.']],
+  ['Before that', ['Cook it another way: switch any recipe between charcoal BBQ, oven and normal BBQ. If a version is missing, Claude can write it.']],
+  ['Earlier', ['Updates now install from inside the app, and it tells you when there is a new version.']],
+  ['Before those', ['Type or paste a recipe straight into the app: tap Add a recipe. You can edit those ones later too.']],
 ];
 const DOWNLOADS = 'https://github.com/lahcrafts23/bbq-recipes/releases/tag/android-latest';
 let build = 0;
