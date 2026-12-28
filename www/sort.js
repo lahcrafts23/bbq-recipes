@@ -195,6 +195,39 @@
     readHeat(done, out); out.type = type(out.name, out.ing);
     return out;
   }
-  const api = {sort, group};
+  // ---- taking suggestions back out of a recipe that was read from photos. They were marked as they went in.
+  const SAID = /\b(?:text|author|cook|recipe|original|copy)(?:'s)? (?:also )?suggest(?:s|ed|ion)?\b/gi, SUGG = /\bsuggest(?:ion|ions|ed)\b/i, has = t => SUGG.test(t.replace(SAID, ' '));
+  const SAFE = /\b(?:6[0-9]|7[0-9])(?:\.\d)?\s*°\s*C|\bsafe(?:ty|r)?\b|\braw (?:meat|pork|chicken|garlic)\b|\bfridge\b|\brefrigerate|\bpressure\b|\bburns?\b|\bsteril|\bsanitis/i;
+  function sentences(t) { let d = 0, from = 0; const out = []; for (let i = 0; i < t.length; i++) { if (t[i] === '(') d++; else if (t[i] === ')') d = Math.max(0, d - 1); else if (!d && /\s/.test(t[i]) && /[.!?)]/.test(t[i - 1] || '') && /[A-Z(]/.test(t[i + 1] || '') && !(t[i - 1] === ')' && !/[.!?]\)$/.test(t.slice(0, i)))) { out.push(t.slice(from, i)); from = i + 1; } } return [...out, t.slice(from)]; }
+  const said = p => { const m = /\b(?:the )?(?:text|original|list)(?: only)? (?:says?|lists|gives) (.+)$/i.exec(p.split(/;(?! *the)/).find(x => /\b(?:text|original|list)(?: only)? (?:says?|lists|gives)\b/i.test(x)) || ''); return m ? ` (the original says ${m[1].split(/[;,] (?:which|treated|so)\b/)[0].trim()})` : ''; };
+  // One sentence without its suggestion. Empty if the whole sentence was one.
+  function without(t) {
+    if (!has(t)) return t;
+    if (/^this is (?:only )?a suggestion[;,]/i.test(t) && said(t)) return said(t).trim().replace(/\.\)$/, ').');
+    if (/^\(?(?:as a |timing |serving |storage |weight |one )?suggest(?:ion|ed)\b/i.test(t) || /^[^(.:]{0,60}\((?:a |this is a )?suggest(?:ion|ed)[^)]*\)\s*:/i.test(t)) return '';
+    const cut = t.replace(/\s*\(([^()]*)\)/g, (m, p) => { if (!has(p)) return m; return /^(?:this is )?(?:a )?suggest(?:ion|ed)(?:[ ,;]+(?:only|not (?:from|in|part of) the (?:original|copied)(?: text)?))?$/i.test(p.trim()) ? '\u0000' : said(p); });
+    if (cut.includes('\u0000')) return '';       // "Chill for 2 hours (suggestion)": all of it was added
+    if (has(cut)) return /^[^:]{0,50}\bsuggest(?:ion|ed)[^:]{0,40}:/i.test(cut) || /\bis (?:only )?(?:a|this) suggest|\bas a suggestion\b/i.test(cut) ? '' : cut.replace(/[,;]? ?\bas a suggestion(?: only)?,?/gi, '').replace(/ {2,}/g, ' ');
+    return cut.replace(/\s+([,.;:])/g, '$1').trim();
+  }
+  function cleanStep(t) {
+    if (!has(t)) return t; const l = sentences(t); if (has(l[0]) && !without(l[0]) && /^(?:[^(.:]{0,60}\()?(?:a |this is a )?(?:timing |serving |storage |weight )?suggest/i.test(l[0])) return '';      // the step opens as a suggestion, so the rest of it explains it
+    return l.map(without).filter(Boolean).join(' ').trim();
+  }
+  // What would change to put a recipe back to its original: one entry for each step and ingredient a suggestion touched.
+  function suggestions(r) {
+    const out = [];
+    r.ingredients.forEach((i, n) => {
+      const o = Calc.noBrand(String(i.original || '')); if (!has(i.item) && !has(o)) return;
+      const bare = o.replace(/\s*\([^()]*\)/g, m => has(m) || /not (?:in|from) the original/i.test(m) ? '' : m).replace(/\s*[-–,;]\s*suggest(?:ion|ed)\b.*$/i, '').replace(/^1\s+(?=\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:g|grams?|kg|mls?|l|tsp|tbsp|cups?)\b)/i, '').trim();
+      const was = [i.amount ? +i.amount.toFixed(2) : '', i.unit === 'whole' ? '' : i.unit, i.item].filter(Boolean).join(' '), gone = !o || !bare || /not (?:in|from) the original/i.test(o) || /not (?:in|from) the original/i.test(i.item);
+      const next = gone && (o || /not (?:in|from) the original/i.test(i.item)) ? null : bare ? {...Calc.ingredient(bare, i.group), original: o, main: i.main} : {...i, item: i.item.replace(/\s*\([^()]*\)/g, m => has(m) ? '' : m).replace(/\s*[-–,;]\s*suggest(?:ion|ed)\b.*$/i, '')};
+      if (next && !next.grams && i.grams && next.amount === i.amount) Object.assign(next, {grams: i.grams, gPerMl: i.gPerMl});      // the same amount, so what it weighs still holds
+      out.push({kind: 'ing', n, before: was, after: next, text: next ? [next.amount ? +next.amount.toFixed(2) : '', next.unit === 'whole' ? '' : next.unit, next.item].filter(Boolean).join(' ') : '', safe: false, unclear: !!next && /unreadable|not given/i.test(next.item)});
+    });
+    r.steps.forEach((s, n) => { const t = cleanStep(s); if (t !== s) { const lost = sentences(s).filter(x => !t.includes(x)).join(' '); out.push({kind: 'step', n, before: s, after: t || null, text: t, safe: SAFE.test(lost)}); } });
+    return out;
+  }
+  const api = {sort, group, suggestions};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);

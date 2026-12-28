@@ -117,3 +117,4 @@ a.link{display:inline-block}
 #sentjobs li{padding:12px 0;border-bottom:1px solid var(--line)}#sentjobs .part{display:block;margin-top:4px}
 .leftline{border-top:1px solid var(--line);padding:10px 0}.leftline p{margin:0 0 8px;overflow-wrap:anywhere}
 .notice p{margin:0 0 10px}.notice .row{gap:10px;align-items:center}.check h3{margin-bottom:6px}.check h3 a{color:inherit}.tickline{display:flex;gap:12px;align-items:center;margin:0 0 18px;min-height:44px}.tickline input{width:24px;height:24px;flex:none;accent-color:var(--red,#b3261a)}
+.origrow{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--line)}.origrow input{width:26px;height:26px;flex:none;margin:2px 0 0;accent-color:var(--red)}.origrow>span{flex:1;overflow-wrap:anywhere}.origrow span span,.origrow strong{display:block}.origrow .was{margin-bottom:8px}.origrow .now{font-weight:600}.origrow strong{margin-top:8px}
