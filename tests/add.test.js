@@ -1,4 +1,4 @@
-const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const {chromium, unfold} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8131);
 (async () => {
   const b = await chromium.launch(), p = await (await b.newContext({viewport: {width: 360, height: 780}, acceptDownloads: true})).newPage(), errs = []; p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/favicon/.test(m.location().url) && errs.push(m.text()));
@@ -8,7 +8,7 @@ const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => {
   await p.fill('#add-ing', '1.5 kg pork shoulder\nRub:\n2 tbsp brown sugar\n1 tbsp salt\n2 tsp paprika'); await p.fill('#add-steps', '1. Rub the pork.\n2. Smoke over charcoal for 5 hours.\n3. Rest for 30 minutes.');
   await p.reload(); await p.waitForSelector('#add-name'); a.equal(await p.inputValue('#add-name'), 'Smoked <b>pork</b>');   // a closed app does not lose it
   await p.click('#read summary'); a.match(await p.innerText('#read'), /24 g \(2 tbsp\)\s+brown sugar/); await p.click('#steptimes summary'); const t = p.locator('#steptimes input'); a.deepEqual(await t.evaluateAll(l => l.map(x => x.value)), ['', '5 h', '30 min']); await t.nth(0).fill('15');
-  await p.selectOption('#add-type', 'Pork'); await p.fill('#add-serves', '6'); await p.fill('#add-cook', 'ages'); await p.click('#add-save'); await p.waitForSelector('text=cook time was not clear'); await p.fill('#add-cook', '5 h'); await shot('14-add');
+  await unfold(p); await p.selectOption('#add-type', 'Pork'); await p.fill('#add-serves', '6'); await p.fill('#add-cook', 'ages'); await p.click('#add-save'); await p.waitForSelector('text=cook time was not clear'); await p.fill('#add-cook', '5 h'); await shot('14-add');
   await p.click('#add-save'); await p.waitForSelector('text=in Charcoal BBQ'); await p.waitForSelector('h2 >> text=Smoked <b>pork</b>'); a.equal(await p.locator('ol li').count(), 3); await shot('15-typed');
   await p.click('button >> text=Container'); await p.fill('#size', '100'); await p.waitForSelector('text=of rub.'); await p.click('text=Meat weight'); await p.fill('#size', '3'); a.match(await p.innerText('#ing'), /48 g|49 g/); await p.click('text=Plan my cook'); await p.waitForSelector('ol .time'); a.equal(await p.locator('ol .time').count() >= 3, true);
   // edit it

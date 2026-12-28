@@ -1,4 +1,4 @@
-const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const {chromium, unfold} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8132);
 const ing = [{item: 'pork ribs', amount: 1, unit: 'kg', grams: 1000, main: true}];
 const file = {format: 'bbq-recipes', version: 1, recipes: [
@@ -10,7 +10,7 @@ const ok = {bbq: 1, works: 'yes', answer: 'Less smoke, still tender.', version: 
   await p.addInitScript(() => { window.clip = ''; window.Capacitor = {isNativePlatform: () => true, Plugins: {Clipboard: {write: async o => { clip = o.string; }, read: async () => ({value: clip})}, Share: {share: async () => {}}}}; });
   const up = () => p.setInputFiles('#file', {name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file))}), go = id => p.evaluate(i => { location.hash = i; }, id), way = t => p.click(`#way .ways >> text=${t}`), give = t => p.evaluate(x => { clip = x; }, t), paste = () => p.click('button >> text=Paste Claude');
   await p.goto('http://localhost:8132/'); await up(); await p.waitForSelector('.section');
-  for (const id of ['rub', 'wine']) { await go(id); await p.waitForSelector('text=Want to change it'); a.equal(await p.locator('#way').count(), 0); }
+  for (const id of ['rub', 'wine']) { await go(id); await unfold(p); await p.waitForSelector('text=Want to change it'); a.equal(await p.locator('#way').count(), 0); }
   // saved by an older version of the app, with the brand name still in it
   await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('bbq-recipes'); q.onsuccess = () => { const s = q.result.transaction('recipes', 'readwrite').objectStore('recipes'), g = s.get('ribs'); g.onsuccess = () => { g.result.name = 'Ribs by Meat Mafia'; g.result.steps[2] = 'Add Meat Mafia pork rub.'; s.put(g.result).onsuccess = ok; }; }; }));
   await go('recipes'); await p.reload(); await p.waitForSelector('.section'); await go('ribs'); await p.waitForSelector('#way'); a.equal(await p.innerText('h2 >> nth=0'), 'Ribs'); await p.waitForSelector('text=Add your favourite pork rub.'); a.ok(!/mafia/i.test(await p.innerText('body')));

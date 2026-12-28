@@ -9,5 +9,9 @@ sed -i -e 's/<html lang="en-NZ">/<html lang="en-NZ" data-edition="web">/' \
   -e 's|<title>What.s Cooking</title>|&\n<meta name="claude:search" content="A home recipe book in sections: charcoal and gas barbecue, oven, everyday dinners, slow cooker, baking, drinks. Find a recipe, scale it by people or meat weight, fill a rub container by its size in ml, and plan a cook backwards from when you want to eat. Red and mustard, made for phones.">|' "$1"/index.html
 if [ "$2" = site ]; then
   sed -i -e 's/ data-edition="web"/ data-edition="web" data-share/' -e '/claude:search/d' "$1"/index.html
+  sed -i -e 's|<title>What.s Cooking</title>|&\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icons/icon-180.png">\n<meta name="theme-color" content="#b3261a">\n<meta name="apple-mobile-web-app-title" content="What'"'"'s Cooking">|' "$1"/index.html
+  cp -r web/icons web/manifest.webmanifest "$1"/
+  files=$(cd "$1" && find . -type f ! -name _headers ! -name sw.js ! -name index.html ! -name recipes.json | sort | sed "s|^\.\(.*\)|'\1'|" | paste -sd, -)
+  sed "s|/\*files\*/|'/',$files|" web/sw.js > "$1"/sw.js
   printf '/*\n  X-Robots-Tag: noindex\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n' > "$1"/_headers
 fi

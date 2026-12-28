@@ -93,6 +93,27 @@
     return {got, missing, meat};
   }
 
+  /* ---------- what a step uses ---------- */
+  // The ingredients named in a step, so their amounts can be shown beside it. When two share a last word (garlic powder and
+  // onion powder), that word alone is not enough. The meat is left out, as it is in nearly every step. "Mix the rub" means everything under Rub.
+  const bare = t => String(t || '').toLowerCase().replace(/[^a-z\u00c0-\u024f' -]/g, ' ').split(/[ -]+/).filter(Boolean).map(one);
+  const ENDS = /^(powder|flake|seed|leave|leaf|clove|juice|zest|sprig|fillet|slice|chunk|piece|ground|dried|fresh|extra|optional|each|more|taste)$/, MIXES = /\b(mix|combine|whisk|stir|blend|make|add all|put all|shake)\b/i;
+  function uses(list, step) {
+    step = String(step || '').replace(/\b(lets?|so|helps?) (that )?(the )?(rub|marinade|sauce|flavours?)\b[^.]*/gi, ' ');
+    const w = bare(step), has = x => w.includes(x), names = list.map(i => { const t = plainName(i.item).split(/ (?:to|for|from|or|plus|with|in|at|cut|such) /)[0]; return bare(t); });
+    const ending = names.map(n => n.at(-1)), out = [];
+    list.forEach((i, n) => {
+      const x = names[n], last = ending[n]; if (!last || i.main || NOTHING_TO_BUY.test(plainName(i.item))) return;
+      const shared = ending.filter((e, m) => e === last && m !== n).length > 0, before = x.at(-2);
+      if (ENDS.test(last) ? before && has(before) && (has(last) || !names.some((y, m) => m !== n && y.includes(before))) : has(last) && (!shared || before && has(before))) out.push(i);
+    });
+    for (const g of new Set(list.map(i => i.group).filter(Boolean))) {
+      const word = bare(g).filter(x => !/^(the|for|and|dry|wet|homemade|optional|bbq|to|serve)$/.test(x)).at(-1);
+      if (word && has(word) && out.length < 2 && MIXES.test(step)) for (const i of list) if (i.group === g && !i.main && !out.includes(i)) out.push(i);
+    }
+    return list.filter(i => out.includes(i));
+  }
+
   /* ---------- charcoal, for a 57 cm kettle ---------- */
   // Amounts are Weber's for its own briquettes: a basket on each side for indirect, one layer in the middle for direct.
   const FIRES = {
@@ -123,6 +144,6 @@
     ['Fish and seafood', [['Fish', '63 °C', 'Or when it flakes easily'], ['Prawns', '63 °C', 'Pink and firm'], ['Mussels and clams', 'When the shells open', 'Throw out any that stay shut']]],
     ['Leftovers', [['Anything reheated', '75 °C', 'Steaming hot all the way through']]],
   ];
-  const api = {plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, FIRES, TOP_UP, charcoal, TEMPS};
+  const api = {plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, uses, FIRES, TOP_UP, charcoal, TEMPS};
   if (typeof module !== 'undefined') module.exports = api; else root.Kitchen = api;
 })(typeof window === 'undefined' ? globalThis : window);

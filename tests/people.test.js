@@ -1,5 +1,5 @@
 // How many people a whole meal feeds, and changing the amounts to match.
-const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const {chromium, unfold} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8143);
 const m = (id, name, type, serves, meatGrams, item) => ({id, name, type, serves, meatGrams, steps: ['Trim it.', 'Put the meat on and close the lid.', 'Rest it.'], gaps: {photo: [10, 200, 20]}, versions: {}, ingredients: [{item, amount: meatGrams, unit: 'g', grams: meatGrams, main: true}]});
 const s = (id, name, type, serves, item) => ({id, name, type, serves, steps: ['Mix it.', 'Serve.'], gaps: {photo: [10, 5]}, versions: {}, ingredients: [{item, amount: 100, unit: 'g', grams: 100}]});
@@ -9,7 +9,7 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [m('b', 'Brisket', 'Be
   p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message)); await p.goto('http://localhost:8143/'); await p.setInputFiles('#file', {name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file))}); await p.waitForSelector('.section');
   // every main added feeds more; a rub and a side do not change the total
   await go('meal'); await p.click('#pick'); await p.click('[aria-label="Add Brisket"]'); await p.waitForSelector('text=Done, 1 recipe, feeds about 10'); await p.click('[aria-label="Add Roast bird"]'); await p.waitForSelector('text=feeds about 14'); await p.click('[aria-label="Add Slaw"]'); await p.click('[aria-label="Add House rub"]'); await p.waitForSelector('text=Done, 4 recipes, feeds about 14'); await p.click('#meal-done');
-  await feeds(14); await p.waitForSelector('text=Mains for 14, sides and bread for 6.');
+  await unfold(p); await feeds(14); await p.waitForSelector('text=Mains for 14, sides and bread for 6.');
   // too much for 8: the two mains share it, the bird stays whole, and the side goes up
   await leave('#eaters', '8'); await p.waitForSelector('text=enough for 6 more than you need'); await p.locator('#people').screenshot({path: path.join(__dirname, 'shots/37-people.png')}); await p.click('#fit'); await p.waitForSelector('#fits'); await feeds(8); a.equal(await val('[aria-label="How many Brisket feeds"]'), '4'); a.equal(await val('[aria-label="How many Roast bird feeds"]'), '4'); a.equal(await val('[aria-label="How many Slaw feeds"]'), '8'); a.equal(await val('.meat input >> nth=0'), '2'); a.equal(await val('.meat input >> nth=1'), '2');
   await leave('#eaters', '20'); await p.waitForSelector('text=That is 12 short'); await p.click('#fit'); await p.waitForSelector('#fits'); await feeds(22);           // three whole birds is a bit over
@@ -18,6 +18,6 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [m('b', 'Brisket', 'Be
   await leave('[aria-label="How many Brisket feeds"]', '5'); await feeds(17); a.equal(await val('.meat input >> nth=0'), '2.5'); await leave('.meat input >> nth=0', '4'); await feeds(20); await p.waitForSelector('#fits');       // 8 and 12 make 20, so there is nothing to change
   // the recipe and the shopping list are at that size, and it is all still there after closing the app
   await p.screenshot({path: path.join(__dirname, 'shots/38-mealpeople.png'), fullPage: true}); await p.reload(); await feeds(20); a.equal(await val('#eaters'), '20'); await p.click('text=Add it all to the shopping list'); await go('shop'); await p.waitForSelector('text=/333 g/'); await p.waitForSelector('text=/4 kg|4000 g/');
-  await go('meal'); await p.locator('text=Open recipe').nth(2).click(); await p.waitForSelector('#ing >> text=/333 g/');
+  await go('meal'); await unfold(p); await p.locator('text=Open recipe').nth(2).click(); await p.waitForSelector('#ing >> text=/333 g/');
   a.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); a.deepEqual(errs, []); console.log('people ok'); await b.close(); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });

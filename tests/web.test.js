@@ -1,5 +1,5 @@
 // The browser version, with storage working and with it blocked. Needs a built folder: node tests/web.test.js <folder>
-const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const {chromium, unfold} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
 const root = process.argv[2], srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8128);
 (async () => {
   const b = await chromium.launch(), total = JSON.parse(fs.readFileSync(path.join(root, 'recipes.json'))).length;
@@ -10,7 +10,7 @@ const root = process.argv[2], srv = http.createServer((q, r) => { const f = path
     if (!blocked) await p.screenshot({path: path.join(__dirname, 'shots/7-web.png')});
     await p.fill('#find', 'pastrami'); await p.click('.item >> text=Pastrami'); await p.click('text=Favourite'); await p.click('text=Plan my cook'); await p.waitForSelector('ol .time');
     a.equal(await p.locator('text=Remind me').count() + await p.locator('text=Delete this').count(), 0); await p.click('text=Copy recipe'); await p.waitForSelector('text=Copied.');
-    await p.fill('#want', 'less salt'); await p.click('text=Ask Claude'); await p.waitForSelector('text=Open Claude, paste it'); await p.fill('#reply', '{"bbq":1,"works":"yes","answer":"Fine.","changes":[{"do":"remove","n":2}],"minutes":null}'); await p.click('text=Use this'); await p.click('text=Save as my version'); await p.waitForSelector('h2 >> text=(my version)');
+    await unfold(p); await p.fill('#want', 'less salt'); await p.click('text=Ask Claude'); await p.waitForSelector('text=Open Claude, paste it'); await p.fill('#reply', '{"bbq":1,"works":"yes","answer":"Fine.","changes":[{"do":"remove","n":2}],"minutes":null}'); await p.click('text=Use this'); await p.click('text=Save as my version'); await p.waitForSelector('h2 >> text=(my version)');
     // filters, from the front screen and then narrowed down
     await p.goto('http://localhost:8128/#recipes'); await p.waitForSelector('.section'); await p.screenshot({path: path.join(__dirname, 'shots/18-front.png')}); await p.selectOption('#by-meat', 'Lamb'); await p.waitForSelector('h2 >> text=All recipes'); const lamb = await p.locator('.item').count(); a.ok(lamb > 3 && lamb < total); a.match(await p.innerText('.found'), new RegExp(`^${lamb} recipes`));
     await p.selectOption('#by-cook', 'oven'); await p.waitForFunction(n => document.querySelectorAll('.item').length < n, lamb); await p.selectOption('#by-dish', 'Main meals'); await p.screenshot({path: path.join(__dirname, 'shots/19-filter.png')}); const left = await p.locator('.item').count(); a.ok(left > 0);

@@ -1,0 +1,40 @@
+// "How do I...?": what the app can do, in the words someone would use, each with a button that goes there. Search finds these too.
+window.Help = a => {
+  'use strict'; const {h, WEB, SITE, go} = a;
+  // [question, answer, where it is, button, extra words to find it by, 'app' or 'site' if it is only there]
+  const ALL = [
+    ['Cooking', [
+      ['Cook a recipe step by step', 'Open the recipe and tap Start cooking. You get one step at a time in big text, with how much you need for it and a timer.', 's-all', 'Choose a recipe', 'start mode instructions'],
+      ['Work out when to start', 'Open the recipe, tap Plan, then Plan my cook. Set when you want to eat, and every step gets a time.', 's-all', 'Choose a recipe', 'schedule time ready reminder reminders'],
+      ['Cook several dishes for one meal', 'Add your dishes, set when you want to eat, and you get one list of jobs with times.', 'meal', 'Plan a whole meal', 'menu guests party people feed'],
+      ['See what I have planned', 'My plans lists every meal and recipe you have planned.', 'plans', 'My plans', 'saved schedule'],
+      ['Set a timer', 'Tap a time to start it. You can run several at once.', 'timers', 'Timers', 'alarm clock minutes countdown'],
+      ['Know how much charcoal to use', 'Pick the kind of fire and how long you need it. It also covers the vents.', 'coals', 'Charcoal guide', 'briquettes vents snake heat fire light chimney coal'],
+      ['Know when meat is done', 'The best temperature for each kind of meat, and what is safe.', 'temps', 'Meat temperatures', 'temperature temp internal rare medium safe doneness'],
+      ['Use my thermometer', 'See live temperatures, and get an alarm when the meat is ready.', 'thermo', 'Thermometer', 'inkbird probe alarm wifi temperature', 'app']]],
+    ['Recipes', [
+      ['Find something to cook', 'Filter by meat, type, cooker or how much time you have. Tap Pick one for me if you cannot decide.', 's-all', 'All recipes', 'filter search random choose ideas'],
+      ['Use up what I have', 'Tap what is in your kitchen to see which recipes are closest.', 'have', 'What can I make?', 'ingredients pantry fridge leftovers cupboard'],
+      ['Make more or less of a recipe', 'Open it and use How much are you making? You can go by people or by the weight of your meat.', 's-all', 'Choose a recipe', 'scale double half size weight portions servings'],
+      ['Fill my rub container', 'Open a rub and type how many ml your container holds. Every amount changes to fit.', 'rubs', 'Rubs', 'jar shaker ml grams spice'],
+      ['Cook it on something else', 'Open the recipe and tap Charcoal BBQ, Oven or Normal BBQ under Cook it another way.', 's-all', 'Choose a recipe', 'oven gas convert swap version'],
+      ['Change an ingredient', 'Open the recipe, tap More, then Change this recipe with Claude. Say what you want and it works out the amounts. To change it yourself, tap Edit recipe.', 's-all', 'Choose a recipe', 'edit swap substitute replace allergy sauce thicker runnier'],
+      ['Add my own recipe', WEB ? 'Type it in or paste it. Only a name and some ingredients or steps are needed.' : 'Type it in, paste it, or add it from photos or a video.', 'add', 'Add a recipe', 'new type paste photo video screenshot import'],
+      ['Make a shopping list', 'Tap Add to shopping list on any recipe. The same things are added together, and you can type in your own.', 'shop', 'Shopping list', 'buy groceries supermarket'],
+      ['Remember how a cook went', 'Log a cook with stars, a photo and what to change. You see it the next time you open that recipe.', 'cooks', 'My cooks', 'log notes diary rating stars history']]],
+    ['The app', [
+      ['Share it with friends', 'New recipes go to everyone who has the app or the link. If someone edits one, only their own copy changes.', 'sharing', 'Sharing', 'link send owner', 'share'],
+      ['Keep my notes safe', WEB ? 'Your notes are only in this browser. Copy them now and then so you can bring them back.' : 'Your notes, favourites and cooks are only on this phone. Save a backup now and then.', 'backup', WEB ? 'Keep a copy' : 'Back up', 'backup restore file new phone lost'],
+      ['Put it on my home screen', 'On an iPhone, tap the share button in Safari, then Add to Home Screen. On Android, tap Chrome\u2019s 3 dots, then Add to Home screen. It opens without internet after that.', '', '', 'install app icon iphone offline', 'site'],
+      ['Change my sections', 'Add, rename or remove sections, and move recipes between them.', 'sections', 'Sections', 'category categories folder', 'app'],
+      ['Get the newest version', 'Check for an update and install it without leaving the app.', 'updates', 'Updates', 'update upgrade build version', 'app'],
+      ['Make the writing bigger', 'Open the menu with the 3 lines and scroll down to Text size.', '', '', 'text font size read glasses small']]],
+  ].map(([t, list]) => [t, list.filter(x => !x[5] || x[5] === 'app' && !WEB || x[5] === 'site' && SITE || x[5] === 'share' && (SITE || !WEB))]);
+  const norm = t => t.toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
+  return {
+    view: () => [h('h2', {}, 'How do I\u2026?'), h('p', {}, 'Tap one to see how. You can also type a word, such as timer, in the box at the top.'),
+      ALL.map(([t, list]) => [h('h3', {}, t), list.map(([q, text, to, name]) => h('details', {}, h('summary', {}, q), h('div', {}, h('p', {}, text), to ? h('button', {class: 'main', onclick: () => go(to)}, name) : null)))])],
+    // Every word has to start a word in the question, the button or the extra words.
+    find: words => ALL.flatMap(([, l]) => l).map(([q, text, to, name, extra]) => ({q, to: to || 'help', name: name || q, what: q, all: norm(`${name} ${extra}`).split(' ')})).filter(x => words.every(w => w.length > 2 && x.all.some(y => y.startsWith(w)))).filter((x, i, l) => l.findIndex(y => y.to === x.to) === i).filter(x => x.to !== 's-all').slice(0, 3),
+  };
+};

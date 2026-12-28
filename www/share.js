@@ -17,6 +17,7 @@ window.Sharing = a => {
   // Someone's notes on a recipe are theirs, so it stays with them even when it has been taken down for everyone.
   const used = id => { const m = my(id); return m.fav || m.cooked || m.want || m.plan || arr(m.notes).length || arr(m.log).length; };
   async function pull() {
+    const first = !s.rev, came = [];
     for (let more = true, n = 0; more && n < 100; n++) {
       const d = await ask('/api/recipes?since=' + s.rev), add = [], gone = []; more = d.more === true; claimed = d.claimed === true;
       for (const x of arr(d.recipes)) {
@@ -26,9 +27,14 @@ window.Sharing = a => {
         const r = clean(x.recipe); if (r && r.id === x.id) add.push(r);
       }
       s.rev = Number(d.rev) || s.rev; await keep((r, m) => { add.forEach(x => r.put(x)); gone.forEach(id => { r.delete(id); m.delete(id); }); });
-      add.forEach(x => recipes.set(x.id, x)); gone.forEach(forget);
+      add.forEach(x => { recipes.set(x.id, x); came.push(x.id); }); gone.forEach(forget);
     }
+    if (!first && came.length) a.jot('fresh', {...Object.fromEntries(unseen()), ...Object.fromEntries(came.map(id => [id, Date.now()]))});
   }
+  // Recipes other people have added since last time, until they are opened or a week has gone by. Not everything on the first visit.
+  const WEEK = 7 * 864e5, unseen = () => Object.entries(a.jotted('fresh', {})).filter(([id, at]) => recipes.has(id) && !has('mine', id) && Date.now() - at < WEEK);
+  const news = () => unseen().sort((x, y) => y[1] - x[1]).slice(0, 5).map(([id]) => recipes.get(id));
+  const seen = id => { const l = unseen(); if (l.some(x => x[0] === id)) a.jot('fresh', Object.fromEntries(l.filter(x => x[0] !== id))); };
   async function push() {
     while (s.wait.length) {
       const ids = s.wait.slice(0, 10), list = ids.map(id => recipes.get(id)).filter(Boolean); let d = {done: [], refused: []};
@@ -82,6 +88,6 @@ window.Sharing = a => {
       extra.length ? [h('h3', {}, 'Not shared yet'), h('p', {}, `${count(extra.length, 'recipe')} can only be seen by you.`), h('button', {id: 'shareall', onclick: async () => { await add(extra); draw(); }}, extra.length === 1 ? 'Share it' : `Share all ${extra.length}`)] : null,
       s.hid.length ? [h('h3', {}, 'Recipes you deleted'), h('button', {onclick: async () => { s.hid = []; s.rev = 0; await keep(); say('Getting them back\u2026'); await sync(true); draw(); }}, `Bring back ${count(s.hid.length, 'shared recipe')}`)] : null];
   }
-  return {KEY, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
+  return {KEY, news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
     shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
 };
