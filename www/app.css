@@ -116,3 +116,4 @@ a.link{display:inline-block}
 #temps{display:flex;flex-wrap:wrap;gap:4px 18px;width:100%;justify-content:flex-start;text-align:left;font-weight:400;background:var(--panel);border:0;border-left:6px solid var(--mustard);border-radius:12px;padding:10px 14px;margin:0 0 14px}#temps b{font:700 24px/1 "Barlow Condensed",sans-serif}
 #sentjobs li{padding:12px 0;border-bottom:1px solid var(--line)}#sentjobs .part{display:block;margin-top:4px}
 .leftline{border-top:1px solid var(--line);padding:10px 0}.leftline p{margin:0 0 8px;overflow-wrap:anywhere}
+.notice p{margin:0 0 10px}.notice .row{gap:10px;align-items:center}.check h3{margin-bottom:6px}.check h3 a{color:inherit}.tickline{display:flex;gap:12px;align-items:center;margin:0 0 18px;min-height:44px}.tickline input{width:24px;height:24px;flex:none;accent-color:var(--red,#b3261a)}

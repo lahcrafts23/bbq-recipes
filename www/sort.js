@@ -110,6 +110,26 @@
     return t;
   }
 
+  const join = (a, b) => /[.!?:;,]$/.test(a) || /^[a-z(]/.test(b) || (a.length > 30 && !/^[A-Z]/.test(b)) ? a + ' ' + b : a + '. ' + b;
+  // Fewer, longer steps with every word kept: short jobs that follow each other go together. A long wait, lighting
+  // the fire, and cooking to a temperature stay on their own, because the plan, the timers and cooking mode need them.
+  function group(steps) {
+    const LONG = /\b(?:overnight|days?|hours?|hrs?)\b/i, own = s => LONG.test(s) || (Calc.stepTime(s) || 0) >= 15 || (root.Flow?.isLight(s)) || (CORE.test(s) && temps(s).length > 0) || /^(?:rest|leave it to rest|let it rest)\b/i.test(s), section = s => /^[^.:]{3,45}: /.test(s);
+    // bits of one sentence first
+    const whole = []; for (const s of steps) { const l = whole.length - 1; if (l >= 0 && /^[a-z]/.test(s) && !/[.!?]$/.test(whole[l].t)) { whole[l].t += ' ' + s; whole[l].from.push(s); } else whole.push({t: s, from: [s]}); }
+    let out = whole;
+    for (const most of [180, 260, 340, 420]) {
+      out = []; let last = null, shut = true;
+      for (const s of whole) {
+        const o = own(s.t); if (last && s.t.length <= 25 && !o) { last.t = join(last.t, s.t); last.from.push(...s.from); continue; }
+        if (last && !shut && !o && !section(s.t) && last.t.length + s.t.length <= most) { last.t = join(last.t, s.t); last.from.push(...s.from); } else out.push(last = {t: s.t, from: [...s.from]});
+        shut = o;
+      }
+      if (out.length <= 14) break;
+    }
+    return out;
+  }
+
   function sort(text) {
     const out = {name: '', ing: '', steps: '', serves: null, prep: null, cook: null, total: null, heat: null, core: null, type: 'Other', left: []};
     const rows = []; let gap = false;
@@ -122,6 +142,8 @@
       const h = l.length < 60 && Object.keys(HEAD).find(h => HEAD[h].test(bare(l))) || (/^ingredients\s*\([^)]*\)\s*:?$/i.test(l) ? 'ing' : null);
       rows.push({l, gap, head: h || null}); gap = false;
     }
+    // Some copies put a gap after every line, which then says nothing about where a step ends.
+    if (rows.length > 8 && rows.filter(r => r.gap).length > rows.length * .8) for (const r of rows) r.gap = false;
     for (const r of rows) if (r.head === 'ing') { const s = /\((?:serves|for)?\s*(\d+)(?:\s*(?:people|servings?))?\)/i.exec(r.l); if (s) out.serves = +s[1]; }
     // facts, wherever they are
     let part = ''; for (let i = 0; i < rows.length; i++) { const r = rows[i]; if (r.head) { part = r.head; continue; } if (part === 'junk') continue; const f = facts(r.l, rows[i + 1] && !rows[i + 1].head ? rows[i + 1].l : '', out, part === 'steps'); if (f) { r.fact = true; if (f === 2) rows[++i].fact = true; } }
@@ -131,7 +153,7 @@
     let at = top.findIndex(r => /^(?:recipe(?: name)?|title|name)\s*[:\-–]\s*\S/i.test(r.l)); if (at < 0) at = top.findIndex((r, i) => i < 6 && !r.head && !nameless(r.l) && !bullet(r.l) && !(/:$/.test(r.l) && PART.test(bare(r.l))));
     if (at >= 0) { const r = top[at]; let n = bare(r.l.replace(/^(?:recipe(?: name)?|title|name)\s*[:\-–]\s*(?=\S)/i, '')).replace(/[^\p{L}\p{N})!?'"%]+$/u, ''); if (n === n.toUpperCase() && /[A-Z]{3}/.test(n)) n = cap(n.toLowerCase()); if (n) { out.name = n.slice(0, 120); r.used = true; } }
 
-    const ing = [], steps = []; let where = '', style = false, open = false;
+    const ing = [], steps = []; let where = '', style = false, open = false, alone = false;
     const addIng = r => {
       let t = metric(strip(r.l)), prev = ing[ing.length - 1];
       const parts = r.stuck ? t.split(/,\s*(?![^(]*\))/) : [], sized = parts.filter(isAmount).length;
@@ -142,12 +164,13 @@
     };
     const addStep = (r, i) => {
       let t = strip(r.l);
-      if (/^(?:step\s*)?\d{1,2}\s*[.):]?$/i.test(t)) { style = true; open = false; return; }       // the number sits on its own line
-      const n = numbered(t); if (n) { style = true; t = t.replace(/^step\s*\d{1,2}\s*[.):\-–]?\s*|^\d{1,2}\s*[.):]\s*/i, ''); if (!t) { open = false; return; } }
+      if (/^(?:step\s*)?\d{1,2}\s*[.):]?$/i.test(t)) { style = true; open = false; alone = true; return; }       // the number sits on its own line
+      const n = numbered(t) || alone; alone = false; if (numbered(t)) { style = true; t = t.replace(/^step\s*\d{1,2}\s*[.):\-–]?\s*|^\d{1,2}\s*[.):]\s*/i, ''); if (!t) { open = false; return; } }
       const prev = steps[steps.length - 1];
-      if (prev && prev.title) { steps[steps.length - 1] = {t: `${prev.t}: ${t}`}; open = true; return; }
-      if (/:$/.test(t) && t.length < 50) { steps.push({t: t.slice(0, -1).trim(), title: true}); return; }
-      if (prev && open && !n && !bullet(r.l) && !r.gap && (/^[a-z(]/.test(t) || (!/[.!?:)]$/.test(prev.t) && prev.t.length > 30 && !VERB.test(t)))) { prev.t += ' ' + t; return; }       // one step wrapped over two lines
+      if (prev && prev.title) { steps[steps.length - 1] = {t: `${prev.t}: ${t}`, n: prev.n || n}; open = true; return; }
+      if (/:$/.test(t) && t.length < 50) { steps.push({t: t.slice(0, -1).trim(), title: true, n}); return; }
+      if (prev && prev.n && open && !n && !bullet(r.l)) { prev.t = join(prev.t, t); return; }       // the steps have numbers and this line does not, so it belongs to the one above
+      if (prev && open && !n && !bullet(r.l) && (!r.gap || /^[a-z]/.test(t)) && (/^[a-z(]/.test(t) || (!/[.!?:)]$/.test(prev.t) && prev.t.length > 30 && !VERB.test(t)))) { prev.t += ' ' + t; return; }       // one step wrapped over two lines
       steps.push({t, n}); open = true;
     };
     live.forEach((r, i) => {
@@ -172,6 +195,6 @@
     readHeat(done, out); out.type = type(out.name, out.ing);
     return out;
   }
-  const api = {sort};
+  const api = {sort, group};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);
