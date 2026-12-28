@@ -95,3 +95,4 @@ a.link{display:inline-block}
 .ahead{margin-top:14px}.ahead .sub{margin:10px 0 0}.ahead input{min-width:0;padding-left:6px;padding-right:6px}.ahead .gap{grid-template-columns:1fr 144px}.meat{margin-top:14px}.meat .even{margin-top:10px}.meat .sub{margin:10px 0 0}.learn{border-left:6px solid var(--mustard);padding-left:12px;margin:16px 0}.learn p{margin:0 0 8px}
 .plantime{display:block;margin-top:2px}
 .planrow{padding:14px 0;border-bottom:1px solid var(--line)}.planrow .row{margin-top:10px;gap:22px}
+#people .gap{margin-bottom:10px}#people button+.sub{margin-top:14px}
