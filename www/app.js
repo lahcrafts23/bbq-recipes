@@ -25,12 +25,14 @@ const str = v => typeof v === 'string' ? v.trim() : typeof v === 'number' ? Stri
 const num = v => { const n = typeof v === 'string' ? parseFloat(v.replace(',', '.')) : v; return Number.isFinite(n) && n > 0 ? n : null; };
 const arr = v => Array.isArray(v) ? v : [];
 const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const SPACE = WEB ? 'Your browser may be out of space.' : 'Your phone may be out of storage.';
 const say = (t, stay) => { clearTimeout(timer); $('msg').textContent = t; $('msg').hidden = !t; if (t && !stay) timer = setTimeout(() => { $('msg').hidden = true; }, 6000); };
 const mins = m => m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + Math.round(m % 60) + ' min' : '') : Math.round(m) + ' min';
 const day = t => new Date(t).toLocaleDateString('en-NZ', {day: 'numeric', month: 'short', year: 'numeric'});
 
 /* ---------- storage on the phone ---------- */
 let db;
+const fixed = new Set(), locked = id => fixed.has(id), own = () => [...recipes.values()].filter(r => !locked(r.id));      // on the web, the recipes that come with the page cannot be changed or deleted
 const opened = new Promise((ok, no) => {
   if (WEB && !window.indexedDB) return ok();
   const q = indexedDB.open('bbq-recipes', 2);      // 2 added pics, the photos in the cook log
@@ -50,7 +52,7 @@ const my = id => mine.get(id) || {id, notes: []};
 async function setMine(id, patch) {
   const m = {...my(id), ...patch, changed: Date.now()};
   try { await save((_, s) => s.put(m)); mine.set(id, m); draw(); return true; }
-  catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.'); return false; }
+  catch (e) { console.error(e); say('That did not save. ' + SPACE); return false; }
 }
 
 /* ---------- sections ---------- */
@@ -64,14 +66,14 @@ const setSections = (list, redraw) => setApp({sections: list}, redraw);
 async function setApp(patch, redraw = true) {
   const was = app, next = app = {...app, ...patch};      // at once, so a tap straight after a rename builds on it
   try { await save((_, s) => s.put(next)); if (redraw) draw(); return true; }
-  catch (e) { console.error(e); if (app === next) app = was; say('That did not save. Your phone may be out of storage.'); return false; }
+  catch (e) { console.error(e); if (app === next) app = was; say('That did not save. ' + SPACE); return false; }
 }
 // Every list that can be opened from the front screen: Favourites (always there, even when empty), the sections, then everything else.
 function lists() {
   const have = [...recipes.values()], none = have.filter(r => !inOf(r).length);
   const marked = Object.entries(MARK_LISTS).map(([k, name]) => ({id: k, name, list: have.filter(r => hasMark(r.id, k)), mark: k}));
   return [marked[0], ...sections().map(s => ({...s, list: have.filter(r => inOf(r).includes(s.id))})), ...(none.length ? [{id: 'none', name: 'Not in a section', list: none}] : []),
-    ...marked.slice(1).filter(x => x.list.length), {id: 'all', name: 'All recipes', list: have}];
+    ...marked.slice(1).filter(x => x.list.length), ...(WEB && own().length ? [{id: 'own', name: 'My own recipes', list: own()}] : []), {id: 'all', name: 'All recipes', list: have}];
 }
 
 /* ---------- recipe files ---------- */
@@ -110,9 +112,9 @@ function clean(r) {
 async function openFile(file) {
   let d;
   try { d = JSON.parse(await file.text()); } catch { d = null; }
-  if (d?.format !== 'bbq-recipes') { say('That is not a recipe file. Look for bbq-recipes.json, usually in Downloads.', true); return; }
+  if (d?.format !== 'bbq-recipes') { say(WEB ? 'That is not a copy of your recipes. Paste all of it, from the first bracket to the last.' : 'That is not a recipe file. Look for bbq-recipes.json, usually in Downloads.', true); return; }
   if (d.version > 1) { say('That file is from a newer version of the app. Update the app first.', true); return; }
-  const list = arr(d.recipes).map(clean).filter(Boolean), fresh = list.filter(r => !recipes.has(r.id)).length;
+  const list = arr(d.recipes).map(clean).filter(r => r && !locked(r.id)), fresh = list.filter(r => !recipes.has(r.id)).length;
   const marks = arr(d.mine).filter(m => str(m?.id) && m.id !== '_app' && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, plan: mine.get(m.id)?.plan || null, ask: mine.get(m.id)?.ask || null, conv: mine.get(m.id)?.conv || null, changed: num(m.changed) || 1,
     ...(Array.isArray(m.in) ? {in: m.in.filter(x => typeof x === 'string')} : {}),
     own: m.own && typeof m.own === 'object' ? Object.fromEntries(Object.keys(COOKERS).filter(k => arr(m.own[k]).length && m.own[k].every(x => Number.isFinite(x) && x >= 0)).map(k => [k, m.own[k]])) : {},
@@ -120,7 +122,7 @@ async function openFile(file) {
     log: arr(m.log).filter(x => x && num(x.at)).map(x => ({id: str(x.id) || String(x.at), at: x.at, stars: Math.min(5, Math.round(num(x.stars) || 0)), grams: num(x.grams), mins: num(x.mins), ...(Object.hasOwn(COOKERS, x.on) ? {on: x.on} : {}), ...(typeof x.one === 'boolean' ? {one: x.one} : {}), text: str(x.text), pic: /^p[\w-]{1,60}$/.test(x.pic) ? x.pic : ''})),
     notes: arr(m.notes).filter(n => str(n?.text)).map(n => ({at: num(n.at) || Date.now(), text: str(n.text)}))}));
   const pics = arr(d.pics).filter(p => /^p[\w-]{1,60}$/.test(p?.id) && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(p.data)).map(p => ({id: p.id, data: p.data}));
-  if (!list.length) { say('There are no recipes in that file.', true); return; }
+  if (!list.length && !(WEB && marks.length)) { say('There are no recipes in that file.', true); return; }
   // A version added in the app is not in the sorter's file, so opening that file again must not lose it.
   for (const x of list) { const old = recipes.get(x.id); if (old) for (const k of Object.keys(x.versions)) if (!x.versions[k] && old.versions[k]) { x.versions[k] = old.versions[k]; if (old.gaps?.[k]) x.gaps[k] = old.gaps[k]; } }
   const secs = cleanSections(d.sections), extra = {};
@@ -134,10 +136,10 @@ async function openFile(file) {
   if (meals.length) extra.meals = [...arr(app.meals), ...meals];
   const nextApp = Object.keys(extra).length ? {...app, ...extra} : app;
   try { await save((r, m, p) => { list.forEach(x => r.put(x)); marks.forEach(x => m.put(x)); pics.forEach(x => p.put(x)); if (nextApp !== app) m.put(nextApp); }); app = nextApp; }
-  catch (e) { console.error(e); say('Those recipes did not save. Your phone may be out of storage.', true); return; }
+  catch (e) { console.error(e); say('Those recipes did not save. ' + SPACE, true); return; }
   list.forEach(r => recipes.set(r.id, r)); marks.forEach(m => mine.set(m.id, m));
   const upd = list.length - fresh;
-  say([fresh && `Added ${count(fresh, 'recipe')}.`, upd && `Updated ${count(upd, 'recipe')}.`, upd && 'Your notes are kept.'].filter(Boolean).join(' '));
+  say([fresh && `Added ${count(fresh, 'recipe')}.`, upd && `Updated ${count(upd, 'recipe')}.`, upd && 'Your notes are kept.'].filter(Boolean).join(' ') || 'Your notes and favourites are back.');
   if (location.hash === '#recipes' || !location.hash) draw(true); else location.hash = 'recipes';
 }
 const pickFile = () => { $('file').value = ''; $('file').click(); };
@@ -465,7 +467,7 @@ async function saveVersion(r) {
     meatGrams: r.meatGrams && meat.length === 1 ? meat[0].grams : r.meatGrams, prepMin: now.prepMin, cookMin: now.cookMin, cookTempC: now.cookTempC, coreTempC: now.coreTempC, gaps: {photo: now.minutes}});
   if (x.meatGrams) x.timedGrams = d.minutes.length && now.minutes ? Math.round(x.meatGrams * a.k) : timedFor(r);
   const m = {...my(r.id), ask: null}, own = {id, notes: [], in: inOf(r), changed: Date.now()};
-  try { await save((s, t) => { s.put(x); t.put(m); t.put(own); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.'); return; }
+  try { await save((s, t) => { s.put(x); t.put(m); t.put(own); }); } catch (e) { console.error(e); say('That did not save. ' + SPACE); return; }
   recipes.set(id, x); mine.set(r.id, m); mine.set(id, own); sizing[id] = {by: 'times', value: a.k};
   location.hash = id; say('Saved as your own version. The original has not changed.');
 }
@@ -550,7 +552,7 @@ async function takeVersion(r, text) {
   const answer = str(d.answer), tips = arr(d.tips).map(str).filter(Boolean); pasteOpen = '';
   if (!steps.length) { say(''); await setMine(r.id, {conv: {to, answer: {text: answer, tips}}}); return; }
   const x = clean({...r, versions: {...r.versions, [to]: {setup: [str(v.setup), ...tips].filter(Boolean).join('\n\n'), steps, tempC: v.tempC, minutes: v.cookMin, note: answer}}, gaps: {...r.gaps, [to]: v.minutes}}), m = {...my(r.id), conv: null, changed: Date.now()};
-  try { await save((s, t) => { s.put(x); t.put(m); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.', true); return; }
+  try { await save((s, t) => { s.put(x); t.put(m); }); } catch (e) { console.error(e); say('That did not save. ' + SPACE, true); return; }
   recipes.set(r.id, x); mine.set(r.id, m); say(`Saved. This recipe now has ${WAYS[to]} too.`); showWay(x, to);
 }
 const WAYS = {photo: 'as written', kettle: 'a charcoal BBQ version', oven: 'an oven version', gas: 'a normal BBQ version'};
@@ -564,10 +566,10 @@ const cookable = r => ways(r).length > 1 || !!r.steps.length && !['Rubs', 'Sauce
 const ways = r => Object.keys(COOKERS).filter(k => k === 'photo' || r.versions[k]);
 function wayPanel(r) {
   const c = chosen(r), v = r.versions[c], conv = my(r.id).conv, want = conv?.to || asking[r.id], have = ways(r), stop = t => h('button', {class: 'link', onclick: () => { delete asking[r.id]; pasteOpen = ''; setMine(r.id, {conv: null}); }}, t);
-  if (!cookable(r) || WEB && have.length < 2) return null;
+  if (!cookable(r) || locked(r.id) && have.length < 2) return null;
   const name = {kettle: 'a charcoal BBQ', oven: 'an oven', gas: 'a normal BBQ'}[want];
   return h('section', {class: 'panel', id: 'way'}, h('h3', {}, 'Cook it another way'),
-    h('div', {class: 'ways', role: 'group', 'aria-label': 'Cook it on'}, Object.keys(COOKERS).filter(k => !WEB || have.includes(k)).map(k => h('button', {'aria-pressed': String(want ? k === want : k === c), onclick: () => {
+    h('div', {class: 'ways', role: 'group', 'aria-label': 'Cook it on'}, Object.keys(COOKERS).filter(k => !locked(r.id) || have.includes(k)).map(k => h('button', {'aria-pressed': String(want ? k === want : k === c), onclick: () => {
       if (have.includes(k)) { if (conv) { say('Finish or cancel the version you are asking Claude for first.'); return; } showWay(r, k); } else if (!conv) { asking[r.id] = k; draw(); } }}, COOKERS[k], have.includes(k) ? null : h('span', {class: 'small'}, 'Ask Claude')))),
     !want ? (v ? [h('p', {class: 'late'}, `Showing ${WAYS[c]}, written by Claude${v.tempC || v.minutes ? ': ' + [v.tempC && v.tempC + ' °C', v.minutes && mins(v.minutes)].filter(Boolean).join(', ') : ''}.`), v.note ? h('p', {}, v.note) : null,
         h('button', {class: 'link', onclick: () => $('method')?.scrollIntoView({behavior: 'smooth'})}, 'Go to the method')] : null)
@@ -609,7 +611,7 @@ function filterPanel(id, list, change, pre = 'by-') {
 function viewRecipes() {
   if (!recipes.size) return [h('h2', {}, 'Bring in your recipes'), h('p', {}, 'Type one in, or open a file. For a file, go to the recipe sorter, open Save and tap Save recipe file. It is called bbq-recipes.json and is usually in Downloads.'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: pickFile}, 'Open recipe file'), h('button', {onclick: () => { location.hash = 'add'; }}, 'Type a recipe in'))];
   const open = x => h('li', {}, h('button', {class: 'item section', onclick: () => { delete filter[x.id]; location.hash = 's-' + x.id; }}, h('b', {}, x.name), h('span', {class: 'sub'}, x.list.length || 'None yet')));
-  return [newer() ? h('p', {}, h('button', {class: 'main', onclick: () => { location.hash = 'updates'; }}, 'A new version is ready')) : null, more.running(), more.nudge(), h('h2', {}, 'What\u2019s Cooking'), filterPanel('home', [...recipes.values()], f => { filter.all = f; location.hash = 's-all'; }), h('ul', {class: 'list'}, lists().filter(x => x.mark || x.id === 'all').map(open)), h('h3', {}, 'Tools'), h('div', {class: 'even two', id: 'tools'}, more.TOOLS.map(([to, name]) => h('button', {onclick: () => { location.hash = to; }}, name))), WEB ? null : h('p', {class: 'late'}, h('button', {class: 'main', onclick: () => { location.hash = 'add'; }}, 'Add a recipe'))];
+  return [newer() ? h('p', {}, h('button', {class: 'main', onclick: () => { location.hash = 'updates'; }}, 'A new version is ready')) : null, more.running(), more.nudge(), h('h2', {}, 'What\u2019s Cooking'), filterPanel('home', [...recipes.values()], f => { filter.all = f; location.hash = 's-all'; }), h('ul', {class: 'list'}, lists().filter(x => x.mark || x.id === 'own' || x.id === 'all').map(open)), h('h3', {}, 'Tools'), h('div', {class: 'even two', id: 'tools'}, more.TOOLS.map(([to, name]) => h('button', {onclick: () => { location.hash = to; }}, name))), h('p', {class: 'late'}, h('button', {class: 'main', onclick: () => { location.hash = 'add'; }}, 'Add a recipe'))];
 }
 function viewSearch() {
   const words = wordsIn(find);
@@ -693,6 +695,17 @@ function viewUpdates() {
     NEWS.map(([t, list]) => [h('h3', {}, t), h('ul', {class: 'todo'}, list.map(x => h('li', {}, x)))]),
     h('details', {}, h('summary', {}, 'If updating here does not work'), h('div', {}, h('p', {}, 'Open the download page, tap Whats-Cooking.apk, then open it and tap Update. Do not uninstall the old one first, so you keep your recipes and notes.'), h('a', {href: DOWNLOADS, target: '_blank', rel: 'noopener', class: 'link'}, 'Open the download page')))];
 }
+// The browser version cannot save files, so a copy goes out and comes back as text.
+async function copyOwn() {
+  const text = JSON.stringify({format: 'bbq-recipes', version: 1, savedAt: new Date().toISOString(), shop: arr(app.shop), have: arr(app.have), meals: arr(app.meals), pics: [], recipes: own(), mine: [...mine.values()].map(({plan, ask, conv, ...m}) => m)});
+  try { await navigator.clipboard.writeText(text); say('Copied. Paste it into a note or an email to yourself.'); } catch (e) { console.error(e); say('Could not copy. Try again.', true); }
+}
+function viewCopy() {
+  const back = h('textarea', {id: 'copy-back', rows: 4, placeholder: 'Paste your copy here'});
+  return [h('h2', {}, 'Keep a copy'), h('p', {}, `The recipes and notes you add are only in this browser. They are lost if you clear its data, and they do not show on your other devices. A copy lets you bring them back. Photos are not in it.`),
+    h('button', {class: 'main', onclick: copyOwn}, own().length ? `Copy my ${count(own().length, 'recipe')} and notes` : 'Copy my notes'),
+    h('h3', {}, 'Bring them back'), back, h('button', {onclick: () => { if (str(back.value)) openFile(new Blob([str(back.value)])); else say('Paste your copy in the box first.'); }}, 'Add these')];
+}
 function viewBackup() {
   return [h('h2', {}, 'Add and back up'), h('h3', {}, 'Add recipes from a file'), h('p', {}, 'Open a new recipe file from the sorter, or a backup. Your notes and favourites are kept.'), h('button', {class: recipes.size ? '' : 'main', onclick: pickFile}, 'Open recipe file'),
     h('h3', {}, 'Back up'), h('p', {}, 'Your recipes and notes are only on this phone. Save a backup to Google Drive or email it to yourself, so you have them if you lose or change your phone.'),
@@ -737,11 +750,12 @@ function viewRecipe(r) {
     note, h('button', {class: 'main', onclick: async () => {
       const t = note.value.trim(); if (!t) return;
       if (await setMine(r.id, {cooked: true, want: false, notes: [{at: Date.now(), text: t}, ...arr(my(r.id).notes)]})) { delete noteDraft[r.id]; draw(true); } }}, 'Save note'),
-    h('div', {class: 'row', style: 'margin-top:30px'}, h('button', {onclick: () => shareText(r.name, asText(r))}, WEB ? 'Copy recipe' : 'Send to someone'), r.typed ? h('button', {onclick: () => { location.hash = 'edit-' + r.id; }}, 'Edit recipe') : null),
-    WEB && !r.from ? null : askDelete === r.id ? h('div', {class: 'panel'}, h('p', {}, 'Delete this recipe and its notes from the phone?'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => remove(r.id)}, 'Delete recipe'), h('button', {onclick: () => { askDelete = ''; draw(); }}, 'Keep it')))
+    h('div', {class: 'row', style: 'margin-top:30px'}, h('button', {onclick: () => shareText(r.name, asText(r))}, WEB ? 'Copy recipe' : 'Send to someone'), r.typed && !locked(r.id) ? h('button', {onclick: () => { location.hash = 'edit-' + r.id; }}, 'Edit recipe') : null),
+    locked(r.id) ? null : askDelete === r.id ? h('div', {class: 'panel'}, h('p', {}, WEB ? 'Delete this recipe and its notes?' : 'Delete this recipe and its notes from the phone?'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => remove(r.id)}, 'Delete recipe'), h('button', {onclick: () => { askDelete = ''; draw(); }}, 'Keep it')))
       : h('p', {style: 'margin-top:14px'}, h('button', {class: 'link', onclick: () => { askDelete = r.id; draw(); }}, 'Delete this recipe'))];
 }
 async function remove(id) {
+  if (locked(id)) return;
   if (my(id).plan) await setPlan(recipes.get(id), null);
   const pics = arr(my(id).log).map(x => x.pic).filter(Boolean);
   try { await save((r, m, p) => { r.delete(id); m.delete(id); pics.forEach(x => p.delete(x)); }); } catch (e) { console.error(e); say('That did not delete. Try again.'); return; }
@@ -768,14 +782,14 @@ function viewAdd(r) {
     st.map((s, i) => h('label', {class: 'gap'}, h('span', {}, `${i + 1}. ${s}`), h('input', {placeholder: 'min', autocomplete: 'off', 'aria-label': `Time for step ${i + 1}`, value: d.times[s] ?? (Calc.stepTime(s) ? mins(Calc.stepTime(s)) : ''), oninput: e => { d.times[s] = e.target.value; keepDraft(); }})))))] : [])); };
   const keepOpen = (el, fn) => () => { const o = el.querySelector('details')?.open; fn(); if (o && el.querySelector('details')) el.querySelector('details').open = true; };
   showIng(); showTimes();
-  return [h('h2', {}, r ? 'Edit recipe' : 'Add a recipe'), r ? null : h('button', {id: 'tophotos', style: 'width:100%;margin-bottom:18px', onclick: () => { location.hash = 'photos'; }}, 'Add from photos or a video'), h('p', {}, 'Type it in, or paste it. Only the name and some ingredients or steps are needed.'),
+  return [h('h2', {}, r ? 'Edit recipe' : 'Add a recipe'), WEB && !db ? h('p', {class: 'panel', id: 'nosave'}, 'This browser is blocking saved data, so your recipe will be lost when you close the page. Try a normal tab, not a private one.') : WEB && !r ? h('p', {}, 'Your recipes are saved in this browser. Nobody else can see them.') : null, r || WEB ? null : h('button', {id: 'tophotos', style: 'width:100%;margin-bottom:18px', onclick: () => { location.hash = 'photos'; }}, 'Add from photos or a video'), h('p', {}, 'Type it in, or paste it. Only the name and some ingredients or steps are needed.'),
     box('name', 'Name', 'Such as Mum\u2019s meatloaf', {maxlength: 120}),
     area('ing', 'Ingredients, one on each line', '1.5 kg pork shoulder\nRub:\n2 tbsp brown sugar\n1 tsp salt', 7, keepOpen(read, showIng)), h('p', {class: 'sub'}, 'For a heading, put a colon at the end of the line, like Rub: or Sauce:'), read,
     area('steps', 'Steps, one on each line', 'Rub the pork all over.\nCook for 5 hours.\nRest for 30 minutes.', 7, keepOpen(times, showTimes)), times,
     pick('section', 'Section', [r ? ['keep', 'Leave it where it is'] : ['auto', 'Choose for me'], ...sections().map(s => [s.id, s.name])]), pick('type', 'Type', TYPES.map(t => [t, t])),
     h('div', {class: 'pair'}, box('serves', 'How many people', 'Such as 6', {inputmode: 'decimal'}), box('prep', 'Prep time', 'Such as 20 min'), box('cook', 'Cook time', 'Such as 2 h 30'), box('heat', 'Heat in \u00b0C', 'Such as 120', {inputmode: 'decimal'}), box('core', 'Meat middle in \u00b0C', 'Such as 95', {inputmode: 'decimal'})),
     h('div', {class: 'row', style: 'margin-top:18px'}, h('button', {class: 'main', id: 'add-save', onclick: () => saveTyped(r)}, 'Save recipe'), h('button', {class: 'link', onclick: () => { delete drafts[key]; keepDraft(); if (r) history.back(); else { draw(true); scrollTo(0, 0); say('Cleared.'); } }}, r ? 'Cancel' : 'Clear it')),
-    r ? null : [h('h3', {}, 'Have a recipe file?'), h('p', {}, 'You can still open a file from the photo sorter, or a backup.'), h('button', {onclick: pickFile}, 'Open recipe file')]];
+    r || WEB ? null : [h('h3', {}, 'Have a recipe file?'), h('p', {}, 'You can still open a file from the photo sorter, or a backup.'), h('button', {onclick: pickFile}, 'Open recipe file')]];
 }
 let saving = false;
 async function saveTyped(r) {
@@ -798,7 +812,7 @@ async function saveTyped(r) {
     recipes.set(id, x); mine.set(id, m); delete sizing[id]; delete drafts[key]; keepDraft();
     say([`Saved ${name}${r ? '' : ' in ' + (sections().find(s => inOf(x).includes(s.id))?.name || 'All recipes')}.`, some && !full && 'Some steps had no time, so Plan my cook will use the prep and cook times.', planned && 'Your cooking plan was cleared, so plan it again.'].filter(Boolean).join(' '));
     if (r) history.back(); else location.replace('#' + id);      // so Back does not return to an empty form
-  } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.', true); } finally { saving = false; }
+  } catch (e) { console.error(e); say('That did not save. ' + SPACE, true); } finally { saving = false; }
 }
 
 /* ---------- drawing ---------- */
@@ -810,11 +824,11 @@ const more = window.More({h, $, str, num, arr, count, say, mins, clock, when, lo
 const photos = WEB ? null : window.Photos({h, say, draw, plug, num, str, arr, count, mins, Calc, TYPES, clean, cancelled, ingredientRows, recipes,
   async saveAll(list) {
     const marks = list.map(r => ({...my(r.id), changed: Date.now()}));
-    try { await save((s, t) => { list.forEach(r => s.put(r)); marks.forEach(m => t.put(m)); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.', true); return false; }
+    try { await save((s, t) => { list.forEach(r => s.put(r)); marks.forEach(m => t.put(m)); }); } catch (e) { console.error(e); say('That did not save. ' + SPACE, true); return false; }
     list.forEach(r => recipes.set(r.id, r)); marks.forEach(m => mine.set(m.id, m)); return true;
   }});
 const thermo = WEB ? null : window.Thermo({h, say, draw, plug, num, str, arr, clock, mins, MIN, recipes, allowed});
-const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], ...(WEB ? {} : {backup: ['Back up', viewBackup]})};
+const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], backup: ['Back up', WEB ? viewCopy : viewBackup]};
 // The menu: opening it adds a step to the phone's history, so Back closes it.
 const drawer = $('drawer');
 function openMenu() {
@@ -822,11 +836,11 @@ function openMenu() {
   const go = to => { drawer.close(); if (to === hash) history.back(); else location.replace('#' + to); };
   const line = (to, name, n) => h('button', {class: 'menuitem', 'aria-current': to === hash ? 'page' : null, onclick: () => { if (to.startsWith('s-')) delete filter[to.slice(2)]; go(to); }}, h('span', {}, name), n == null ? null : h('span', {class: 'sub'}, n || 'None yet'));
   drawer.replaceChildren(h('div', {class: 'drawerhead'}, h('h2', {}, 'What\u2019s Cooking'), h('button', {'aria-label': 'Close menu', onclick: () => history.back()}, '\u00d7')),
-    line('recipes', 'Front screen'), recipes.size ? line('s-fav', 'Favourites', lists()[0].list.length) : '', WEB ? '' : line('add', 'Add a recipe'), ...(recipes.size ? lists().slice(1).filter(x => x.mark || x.id === 'all').map(x => line('s-' + x.id, x.name, x.list.length)) : []),
+    line('recipes', 'Front screen'), recipes.size ? line('s-fav', 'Favourites', lists()[0].list.length) : '', line('add', 'Add a recipe'), ...(recipes.size ? lists().slice(1).filter(x => x.mark || x.id === 'own' || x.id === 'all').map(x => line('s-' + x.id, x.name, x.list.length)) : []),
     ...(recipes.size ? [h('h3', {}, 'Find by'), h('div', {class: 'menufilters'}, filterPanel(hash === 's-all' ? 'all' : 'home', [...recipes.values()], f => { filter.all = f; if (hash === 's-all') draw(); go('s-all'); }, 'menu-'))] : []),
     line('rubs', 'Rubs for your container'),
     h('h3', {}, 'Tools'), WEB ? '' : line('thermo', 'Thermometer'), ...more.TOOLS.map(([to, name]) => line(to, name, to === 'shop' ? more.toBuyCount() || null : null)),
-    ...(WEB ? [] : [h('h3', {}, 'The app'), line('sections', 'Add or change sections'), line('backup', 'Open a file or back up'), line('updates', 'Updates', newer() ? 'New version' : null)]));
+    ...(WEB ? [h('h3', {}, 'Your own recipes'), line('backup', 'Keep a copy')] : [h('h3', {}, 'The app'), line('sections', 'Add or change sections'), line('backup', 'Open a file or back up'), line('updates', 'Updates', newer() ? 'New version' : null)]));
   try { history.pushState({menu: 1}, ''); } catch {}
   drawer.showModal(); drawer.scrollTop = 0;
 }
@@ -838,10 +852,10 @@ $('find').addEventListener('input', e => { find = e.target.value; if (location.h
 $('find').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });      // puts the keyboard away
 
 function draw() {
-  const hash = location.hash.slice(1), r = recipes.get(hash), typed = hash.startsWith('edit-') && recipes.get(hash.slice(5)), editing = typed?.typed ? typed : null, sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = Object.hasOwn(VIEWS, hash) ? hash : 'recipes', extra = !r && more.view(hash), moved = hash !== lastHash;
+  const hash = location.hash.slice(1), r = recipes.get(hash), typed = hash.startsWith('edit-') && recipes.get(hash.slice(5)), editing = typed?.typed && !locked(typed.id) ? typed : null, sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = Object.hasOwn(VIEWS, hash) ? hash : 'recipes', extra = !r && more.view(hash), moved = hash !== lastHash;
   if (!r && hash !== 'search' && find) { find = ''; $('find').value = ''; }
   const open = moved ? [] : [...document.querySelectorAll('#view details')].map(d => d.open), focus = !moved && document.activeElement?.id;
-  $('view').replaceChildren(...[r ? viewRecipe(r) : extra ? extra : sec ? viewSection(sec) : hash === 'search' && recipes.size ? viewSearch() : hash === 'sections' && !WEB ? viewSections() : hash === 'add' && !WEB ? viewAdd() : hash === 'photos' && !WEB ? photos.view() : hash === 'thermo' && !WEB ? thermo.view() : editing && !WEB ? viewAdd(editing) : hash === 'updates' && !WEB ? viewUpdates() : VIEWS[tab][1]()].flat(9).filter(Boolean));
+  $('view').replaceChildren(...[r ? viewRecipe(r) : extra ? extra : sec ? viewSection(sec) : hash === 'search' && recipes.size ? viewSearch() : hash === 'sections' && !WEB ? viewSections() : hash === 'add' ? viewAdd() : hash === 'photos' && !WEB ? photos.view() : hash === 'thermo' && !WEB ? thermo.view() : editing ? viewAdd(editing) : hash === 'updates' && !WEB ? viewUpdates() : VIEWS[tab][1]()].flat(9).filter(Boolean));
   if (r?.ingredients.length) amounts(r);
   document.querySelectorAll('#view details').forEach((d, i) => { if (open[i]) d.open = true; });
   if (['note', 'want', 'shop-add', 'shop-edit', 'have-add', 'meal-find', 'log-text', 'mins'].includes(focus)) $(focus)?.focus();
@@ -853,10 +867,11 @@ addEventListener('hashchange', draw);
 history.scrollRestoration = 'manual';
 $('file').addEventListener('change', e => { if (e.target.files[0]) openFile(e.target.files[0]); });
 opened.then(async () => {
-  if (WEB) for (const r of arr((await (await fetch('recipes.json')).json())).map(clean).filter(Boolean)) recipes.set(r.id, r);
+  if (WEB) for (const r of arr((await (await fetch('recipes.json')).json())).map(clean).filter(Boolean)) { recipes.set(r.id, r); fixed.add(r.id); }
   for (const m of await all('mine')) if (m.id === '_app') app = m; else mine.set(m.id, m);
   // A question waiting on Claude goes by ingredient number, so that recipe's list is not touched until it is finished.
   for (const r of await all('recipes')) {
+    if (locked(r.id)) continue;
     const was = r.steps.length; recipes.set(r.id, my(r.id).ask ? reword(r) : Calc.withMsg(Calc.justRub(reword(r))));
     if (r.steps.length !== was && my(r.id).plan) mine.set(r.id, {...my(r.id), plan: null});      // a plan made for steps that are gone
   }
@@ -872,7 +887,7 @@ opened.then(async () => {
   }).catch(() => {});
   try { drafts = JSON.parse(localStorage.drafts || '{}') || {}; } catch {}
   try { ml = localStorage.ml || ''; } catch {}
-  if (!WEB) navigator.storage?.persist?.();
+  if (!WEB || own().length) navigator.storage?.persist?.()?.catch?.(() => {});
   draw();
 }).catch(e => { console.error(e); say('Your recipes could not be opened. Close the app and open it again.', true); });
 })();
