@@ -70,7 +70,7 @@ window.Thermo = a => {
     return {at: Date.now(), sent: newest, temps: temps.map((x, i) => off && off < 16 && off >> i & 1 ? null : x), battery: dp(101) ? Number(dp(101).value) : null};
   }
   const onPage = () => location.hash === '#thermo', typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
-  const redraw = () => { if (onPage() && !typing()) draw(); };
+  const redraw = () => { if (onPage() && !typing() && !document.getElementById('thermodetails')?.childElementCount) draw(); };
   const ready = () => !!(plug() && s.id && s.secret && s.device);
   async function tick(force) {
     if (s.on && behind()) return look();
@@ -163,6 +163,21 @@ window.Thermo = a => {
         p.kind === 'off' ? null : field(`probe-name-${n}`, 'Name', p.name, {maxlength: 30, onchange: e => setProbe(i, {name: str(e.target.value) || `Probe ${n}`})}),
         p.kind === 'meat' ? [list.length ? h('div', {style: 'margin-top:12px'}, from) : null, degrees(`target-${n}`, 'Ready at, in \u00b0C', i, 'target')] : p.kind === 'bbq' ? [degrees(`low-${n}`, 'Too cold under, in \u00b0C', i, 'low'), degrees(`high-${n}`, 'Too hot over, in \u00b0C', i, 'high')] : null)));
   }
+  // The thermometer's own settings, to work out how its built-in alarm is set. Only reads. Leaves out the keys, the device ID and its network address.
+  async function details() {
+    const at = `/v2.0/cloud/thing/${s.device}/`, tried = async f => { try { return await f(); } catch (e) { console.error(e); return {failed: e.code || 0}; } };
+    const x = await call(at + 'shadow/properties'), m = await tried(async () => { const r = await call(at + 'model'), d = typeof r.model === 'string' ? JSON.parse(r.model) : r.model; return d.services.flatMap(v => v.properties || []); });
+    const secret = v => typeof v === 'string' && (v.includes(s.device) || /^([0-9a-f]{2}[:-]?){6}$/i.test(v));
+    const lines = (x.properties || []).filter(q => q.dp_id !== 106).map(q => [q.dp_id, q.code, secret(q.value) ? 'left out' : JSON.stringify(q.value)].join(' | '));
+    const rules = Array.isArray(m) ? m.map(q => [q.abilityId, q.code, q.accessMode, JSON.stringify(q.typeSpec)].join(' | ')) : [`not available (${m.failed})`];
+    return ['Thermometer settings from What\u2019s Cooking', '', 'Now:', ...lines, '', 'Rules:', ...rules].join('\n');
+  }
+  async function showDetails() {
+    const box = document.getElementById('thermodetails'); if (!box) return; box.replaceChildren(h('p', {role: 'status'}, 'Reading\u2026'));
+    try {
+      const text = await details(); box.replaceChildren(h('p', {}, 'This has no keys or passwords in it.'), h('button', {class: 'main', id: 'thermocopy', onclick: async () => { try { if (plug()?.Clipboard) await plug().Clipboard.write({string: text}); else await navigator.clipboard.writeText(text); say('Copied. Paste it to Claude.'); } catch (e) { console.error(e); say('Could not copy. Hold your finger on the text to copy it.', true); } }}, 'Copy it'), h('pre', {style: 'white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;user-select:text;-webkit-user-select:text'}, text));
+    } catch (e) { box.replaceChildren(h('p', {role: 'status'}, why(e))); }
+  }
   async function battery() { if (behind() && onPage()) try { const x = await behind().state({since: 1e15}); if (x.free !== free) { free = x.free; redraw(); } } catch (e) { console.error(e); } }
   function view() {
     if (!ready()) return viewSetup();
@@ -174,7 +189,7 @@ window.Thermo = a => {
       h('p', {class: 'sub'}, s.on ? behind() ? 'You can lock your phone or use other apps. Your phone needs internet, and the thermometer needs WiFi.' : 'Keep this app open on the screen, or the alarms stop.' : 'Tracking turns on the alarms, the graph and the ready time.'),
       behind() && !free ? h('section', {class: 'panel', id: 'thermobattery'}, h('p', {}, 'Your phone may put the tracking to sleep on a long cook to save battery. Let the app keep running.'), h('button', {class: 'main', onclick: () => behind().battery().catch(e => { console.error(e); say('Open your phone settings, then Apps, What\u2019s Cooking, Battery, and choose Unrestricted.', true); })}, 'Keep it running')) : null,
       behind() ? h('button', {id: 'thermotest', style: 'width:100%;margin-bottom:14px', onclick: async () => { const N = plug()?.LocalNotifications; if (N && !await allowed(N).catch(() => false)) return say('Notifications are blocked. Allow them for What\u2019s Cooking in your phone settings.', true); behind().test().catch(e => console.error(e)); say('Lock your phone now. The alarm will ring in 10 seconds.'); }}, 'Test the alarm') : null, chart(),
-      h('details', {}, h('summary', {}, 'Thermometer settings'), h('div', {}, h('p', {}, 'Do the temperatures look far too high or too low? Try the other way of reading them.'), h('button', {onclick: () => { s.celsius = !s.celsius; s.hist = []; now = null; keep(); draw(); if (s.on && behind()) watch().catch(e => console.error(e)); }}, 'Change how it is read'), h('button', {class: 'link', style: 'display:block;margin-top:14px', onclick: () => { behind()?.stop().catch(e => console.error(e)); s = {...fresh(), id: s.id}; token = now = null; err = ''; last = 0; keep(); draw(); }}, 'Disconnect the thermometer'))) ];
+      h('details', {}, h('summary', {}, 'Thermometer settings'), h('div', {}, h('p', {}, 'Do the temperatures look far too high or too low? Try the other way of reading them.'), h('button', {onclick: () => { s.celsius = !s.celsius; s.hist = []; now = null; keep(); draw(); if (s.on && behind()) watch().catch(e => console.error(e)); }}, 'Change how it is read'), h('p', {style: 'margin-top:14px'}, 'For working out the thermometer\u2019s own beep:'), h('button', {id: 'thermoread', onclick: showDetails}, 'Read its settings'), h('div', {id: 'thermodetails'}), h('button', {class: 'link', style: 'display:block;margin-top:14px', onclick: () => { behind()?.stop().catch(e => console.error(e)); s = {...fresh(), id: s.id}; token = now = null; err = ''; last = 0; keep(); draw(); }}, 'Disconnect the thermometer'))) ];
   }
   if (plug()) { timer = setInterval(() => tick(), 5000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); battery(); } }); setTimeout(battery); behind()?.addListener?.('open', () => { location.hash = 'thermo'; }); }
   return {view, decode, tick, tracking: () => !!s.on};

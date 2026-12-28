@@ -10,7 +10,7 @@ function tuya(o) {
   if (p.startsWith('/v1.0/token')) return yes({access_token: 'tok' + (mode === 'renew' ? 2 : 1), expire_time: 7200}); if (!tok || mode === 'renew' && tok === 'tok1') return no(1010, 'token invalid');
   if (mode === 'expired') return no(28841002, 'Your subscription to cloud development plan has expired.');
   if (p.includes('associated-users')) return yes({devices: mode === 'none' || u.host !== 'openapi.tuyaus.com' ? [] : [{id: 'lamp', name: 'Lamp'}, {id: 'dev1', name: 'IBBQ-4T'}]}); if (p.includes('thing/device?')) return yes([]);
-  if (p === '/v2.0/cloud/thing/dev1/shadow/properties') return yes({properties: [{dp_id: 107, value: raw(temps), time: sent || Date.now()}, {dp_id: 101, value: 80, time: 1}, {dp_id: 111, value: 6, time: 1}]}); return no(1106, 'permission deny');
+  if (p === '/v2.0/cloud/thing/dev1/shadow/properties') return yes({properties: [{dp_id: 107, value: raw(temps), time: sent || Date.now()}, {dp_id: 101, value: 80, time: 1}, {dp_id: 111, value: 6, time: 1}, {dp_id: 106, code: 'mac', value: 'AA:BB:CC:DD:EE:01'}, {dp_id: 150, code: 'x', value: 'aabbccddee02'}, {dp_id: 120, code: 'preset', value: 'AAAA'}]}); if (p === '/v2.0/cloud/thing/dev1/model') return mode === 'nomodel' ? no(1106, 'no') : yes({model: JSON.stringify({services: [{properties: [{abilityId: 120, code: 'preset', accessMode: 'rw', typeSpec: {type: 'raw', maxlen: 32}}]}]})}); return no(1106, 'permission deny');
 }
 const file = {format: 'bbq-recipes', version: 1, recipes: [{id: 'b', name: 'Brisket \u2013 Low and Slow', type: 'Beef', cookTempC: 120, coreTempC: 95, steps: ['Cook.'], ingredients: [{item: 'brisket', amount: 5, unit: 'kg', grams: 5000, main: true}]}]};
 (async () => {
@@ -39,6 +39,9 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [{id: 'b', name: 'Bris
   const was = calls; await go(10); a.ok(calls - was <= 11, String(calls - was)); await p.click('#thermostop'); await p.evaluate(() => { location.hash = 'recipes'; }); await p.waitForTimeout(50); const then = calls; await go(6); a.equal(calls, then);
   // the keys never go into a backup
   a.ok(!(await p.evaluate(async () => JSON.stringify(await new Promise(r => { const q = indexedDB.open('bbq-recipes'); q.onsuccess = () => { const t = q.result.transaction('mine').objectStore('mine').getAll(); t.onsuccess = () => r(t.result); }; })))).includes(SECRET));
-  await p.goto('http://localhost:8145/#thermo'); await p.waitForSelector('.reading >> text=121 °C'); await p.click('text=Thermometer settings'); await p.click('text=Disconnect the thermometer'); await p.waitForSelector('#tuya-id'); a.ok(!(await p.evaluate(() => localStorage.thermo)).includes(SECRET));
+  await p.goto('http://localhost:8145/#thermo'); await p.waitForSelector('.reading >> text=121 °C'); await p.click('text=Thermometer settings');
+  // the settings it reads out have the codes in them, but no keys, device ID or network address, and stay put while they are copied
+  await p.click('#thermoread'); await p.waitForSelector('#thermodetails pre'); const seen = await p.innerText('#thermodetails pre'); a.match(seen, /120 \| preset \| "AAAA"/); a.match(seen, /120 \| preset \| rw \| .*"maxlen":32/); a.match(seen, /150 \| x \| left out/); for (const t of [ID, SECRET, 'dev1', 'AA:BB', 'aabbcc']) a.ok(!seen.includes(t), t);
+  await go(3); a.equal(await p.innerText('#thermodetails pre'), seen); await shot('46-details'); mode = 'nomodel'; await p.click('#thermoread'); await p.waitForSelector('#thermodetails >> text=not available (1106)'); mode = 'ok'; await p.click('text=Disconnect the thermometer'); await p.waitForSelector('#tuya-id'); a.ok(!(await p.evaluate(() => localStorage.thermo)).includes(SECRET));
   a.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); a.deepEqual(errs, []); console.log('thermo ok'); await b.close(); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });
