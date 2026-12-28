@@ -1,5 +1,5 @@
 // Cooking mode, shopping list, cook log, whole meals, what can I make, the guides and the backup reminder, starting from a phone with the old storage on it.
-const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8133);
 const ing = (item, amount, unit, more) => ({item, amount, unit, grams: unit === 'g' ? amount : null, ...more});
 const recs = [

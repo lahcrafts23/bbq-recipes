@@ -1,4 +1,4 @@
-const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8129);
 const rec = (id, name, type, step) => ({id, name, type, ingredients: [{item: 'salt', amount: 1, unit: 'tsp', grams: 6}], steps: [step], versions: {}});
 const file = {format: 'bbq-recipes', version: 1, recipes: [rec('a', 'Brisket', 'Beef', 'Light the charcoal.'), rec('b', 'Roast chook', 'Chicken', 'Put it in the oven.'), rec('c', 'Brownies', 'Bread and sweets', 'Mix.'), rec('d', 'Plum wine', 'Other', 'Wait.')]};

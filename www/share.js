@@ -1,0 +1,74 @@
+// Recipes that everyone with the app or the link can see. New ones go out, other people's come in. An edit is never sent, so it only changes
+// this person's own copy. Not used in the Claude page, which cannot reach another website.
+window.Sharing = a => {
+  'use strict';
+  const {h, say, draw, str, arr, count, recipes, my, save, clean, forget, HOME, SITE} = a, KEY = '_share';
+  const ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, fresh = () => ({id: KEY, key: '', rev: 0, on: [], mine: [], wait: [], hid: [], edited: [], owner: false});
+  let s = fresh(), claimed = true, busy = false, last = 0, trouble = '';
+  const has = (k, id) => s[k].includes(id), put = (k, id) => { if (!has(k, id)) s[k] = [...s[k], id]; }, drop = (k, id) => { s[k] = s[k].filter(x => x !== id); };
+  const keep = fn => save((r, m, p) => { fn?.(r, m, p); m.put(s); });
+  const load = x => { s = {...fresh(), ...x}; if (!s.key) s.key = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join(''); };
+  const link = () => HOME || location.origin;
+  async function ask(path, o) {
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000);
+    try { const r = await fetch(HOME + path, {...o, signal: stop.signal}), d = await r.json().catch(() => null); if (!d || !r.ok) throw Object.assign(new Error(d?.error || `status ${r.status}`), {code: d?.error || ''}); return d; } finally { clearTimeout(t); }
+  }
+  const post = (path, d) => ask(path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(d)});
+  // Someone's notes on a recipe are theirs, so it stays with them even when it has been taken down for everyone.
+  const used = id => { const m = my(id); return m.fav || m.cooked || m.want || m.plan || arr(m.notes).length || arr(m.log).length; };
+  async function pull() {
+    for (let more = true, n = 0; more && n < 100; n++) {
+      const d = await ask('/api/recipes?since=' + s.rev), add = [], gone = []; more = d.more === true; claimed = d.claimed === true;
+      for (const x of arr(d.recipes)) {
+        if (!ID.test(x?.id)) continue;
+        if (x.gone) { drop('on', x.id); drop('wait', x.id); if (recipes.has(x.id) && !has('edited', x.id) && !has('mine', x.id) && !used(x.id)) gone.push(x.id); continue; }
+        put('on', x.id); if (recipes.has(x.id) || has('hid', x.id)) continue;
+        const r = clean(x.recipe); if (r && r.id === x.id) add.push(r);
+      }
+      s.rev = Number(d.rev) || s.rev; await keep((r, m) => { add.forEach(x => r.put(x)); gone.forEach(id => { r.delete(id); m.delete(id); }); });
+      add.forEach(x => recipes.set(x.id, x)); gone.forEach(forget);
+    }
+  }
+  async function push() {
+    while (s.wait.length) {
+      const ids = s.wait.slice(0, 10), list = ids.map(id => recipes.get(id)).filter(Boolean); let d = {done: [], refused: []};
+      if (list.length) d = await post('/api/recipes', {key: s.key, recipes: list});
+      for (const id of ids) { drop('wait', id); if (arr(d.done).includes(id)) { put('mine', id); put('on', id); } }
+      await keep(); if (arr(d.refused).length) say(`${count(d.refused.length, 'recipe')} could not be shared, but you still have ${d.refused.length === 1 ? 'it' : 'them'}.`, true);
+    }
+  }
+  const WHY = {slow: 'You have added a lot today, so the rest will be shared tomorrow.', full: 'The shared recipe book is full.'};
+  async function sync(force) {
+    if (busy || document.hidden || !force && Date.now() - last < 60000) return; busy = true; last = Date.now(); const before = recipes.size;
+    try { await pull(); await push(); trouble = ''; } catch (e) { console.warn(e.message); trouble = WHY[e.code] || 'Could not reach the shared recipes. The app will try again.'; }
+    busy = false; const at = location.hash.slice(1), still = !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+    if (still && (at === 'sharing' || recipes.size !== before && (!at || at === 'recipes' || at.startsWith('s-')))) draw();
+  }
+  // For a new recipe. Sent now, or the next time there is internet.
+  async function add(ids) { const l = ids.filter(id => ID.test(id) && !has('on', id)); if (!l.length) return; l.forEach(id => put('wait', id)); await keep(); last = 0; sync(true); }
+  async function edited(id) { if (has('on', id)) { put('edited', id); await keep(); } }
+  async function original(id) {
+    try { const r = clean((await ask('/api/recipes/' + id)).recipe); if (!r || r.id !== id) throw new Error('not readable'); drop('edited', id); await keep((t, m) => { t.put(r); m.put({...my(id), plan: null, ask: null, own: {}, changed: Date.now()}); }); await a.replaced(r); say('This is the original again.'); }
+    catch (e) { console.error(e); say(e.code === 'gone' ? 'The original has been taken down, so only your copy is left.' : 'Could not get the original. Check your internet, then try again.', true); }
+  }
+  async function takeDown(id) { try { await ask('/api/recipes/' + id, {method: 'DELETE', headers: {'x-key': s.key}}); } catch (e) { if (e.code !== 'gone') { console.error(e); say('Could not take it down. Check your internet, then try again.', true); return false; } } drop('on', id); return true; }
+  async function hide(id) { put('hid', id); for (const k of ['wait', 'edited']) drop(k, id); await keep(); }
+  const spare = () => [...recipes.keys()].filter(id => ID.test(id) && !has('on', id) && !has('wait', id));
+  // The line about sharing near the bottom of a recipe.
+  const about = r => has('edited', r.id) ? h('p', {class: 'sub', id: 'shared', style: 'margin-top:14px'}, 'You have changed your copy. Everyone else still sees the original.', h('button', {class: 'link', style: 'display:block', onclick: () => original(r.id)}, 'Go back to the original'))
+    : has('on', r.id) ? h('p', {class: 'sub', id: 'shared', style: 'margin-top:14px'}, 'Everyone can see this recipe. If you edit it, only your copy changes.')
+    : has('wait', r.id) ? h('p', {class: 'sub', id: 'shared', style: 'margin-top:14px'}, 'This will be shared when you have internet.')
+    : ID.test(r.id) ? h('p', {class: 'sub', id: 'shared', style: 'margin-top:14px'}, 'Only you can see this recipe.', h('button', {class: 'link', style: 'display:block', onclick: async () => { await add([r.id]); draw(); }}, 'Share it with everyone')) : null;
+  async function claim() { try { s.owner = (await post('/api/claim', {key: s.key})).owner === true; claimed = true; await keep(); say(s.owner ? 'Done. You can now take down any recipe.' : 'Someone else has already done this.', !s.owner); draw(); } catch (e) { console.error(e); say('Could not reach the shared recipes. Check your internet, then try again.', true); } }
+  function view() {
+    const extra = spare();
+    return [h('h2', {}, 'Sharing'), h('p', {}, 'New recipes go to everyone who has the app or the link. If someone edits a recipe, only their own copy changes. Notes, favourites and cooks are never shared.'), trouble ? h('p', {class: 'panel', role: 'status'}, trouble) : null,
+      h('h3', {}, 'Send it to a friend'), h('p', {style: 'overflow-wrap:anywhere;user-select:text;-webkit-user-select:text'}, link()), h('button', {class: 'main', id: 'sharelink', onclick: () => a.shareText('What\u2019s Cooking', link())}, SITE ? 'Copy the link' : 'Send the link'), h('p', {class: 'sub'}, 'Anyone with the link can see the recipes and add their own.'),
+      !claimed && !SITE ? h('section', {class: 'panel', id: 'claim'}, h('p', {}, 'Is this your recipe book? Make this phone the owner, so you can take down any recipe. Only one phone can be.'), h('button', {class: 'main', onclick: claim}, 'Make this phone the owner')) : s.owner ? h('p', {class: 'sub'}, 'This phone is the owner, so you can take down any recipe.') : null,
+      s.wait.length ? h('p', {role: 'status'}, `${count(s.wait.length, 'recipe')} waiting to be shared.`) : null,
+      extra.length ? [h('h3', {}, 'Not shared yet'), h('p', {}, `${count(extra.length, 'recipe')} can only be seen by you.`), h('button', {id: 'shareall', onclick: async () => { await add(extra); draw(); }}, extra.length === 1 ? 'Share it' : `Share all ${extra.length}`)] : null,
+      s.hid.length ? [h('h3', {}, 'Recipes you deleted'), h('button', {onclick: async () => { s.hid = []; s.rev = 0; await keep(); say('Getting them back\u2026'); await sync(true); draw(); }}, `Bring back ${count(s.hid.length, 'shared recipe')}`)] : null];
+  }
+  return {KEY, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
+    shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
+};

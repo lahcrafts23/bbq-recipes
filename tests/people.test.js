@@ -1,5 +1,5 @@
 // How many people a whole meal feeds, and changing the amounts to match.
-const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8143);
 const m = (id, name, type, serves, meatGrams, item) => ({id, name, type, serves, meatGrams, steps: ['Trim it.', 'Put the meat on and close the lid.', 'Rest it.'], gaps: {photo: [10, 200, 20]}, versions: {}, ingredients: [{item, amount: meatGrams, unit: 'g', grams: meatGrams, main: true}]});
 const s = (id, name, type, serves, item) => ({id, name, type, serves, steps: ['Mix it.', 'Serve.'], gaps: {photo: [10, 5]}, versions: {}, ingredients: [{item, amount: 100, unit: 'g', grams: 100}]});

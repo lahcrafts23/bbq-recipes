@@ -1,5 +1,5 @@
 // The Inkbird thermometer, against a pretend Tuya that checks every signature on its own.
-const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert'), C = require('crypto');
+const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert'), C = require('crypto');
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8145);
 const f = c => Math.round((c * 1.8 + 32) * 100), raw = l => { const b = Buffer.alloc(16); l.forEach((c, i) => b.writeInt32LE(c == null ? -10 : f(c), i * 4)); return b.toString('base64'); };
 let temps = [24.4, null, null, 210], sent = 0, mode = 'ok', calls = 0; const ID = 'testid', SECRET = 'testsecret';

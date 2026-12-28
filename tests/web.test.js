@@ -1,5 +1,5 @@
 // The browser version, with storage working and with it blocked. Needs a built folder: node tests/web.test.js <folder>
-const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
 const root = process.argv[2], srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8128);
 (async () => {
   const b = await chromium.launch(), total = JSON.parse(fs.readFileSync(path.join(root, 'recipes.json'))).length;

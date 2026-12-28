@@ -1,5 +1,5 @@
 // Rubs made first, and getting ready the day before.
-const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8141);
 const file = {format: 'bbq-recipes', version: 1, recipes: [
   {id: 'joint', name: 'Brisket', type: 'Beef', serves: 6, steps: ['Trim the fat off.', 'Light the charcoal.', 'Rub it all over and leave it on the bench for 30 minutes.', 'Put the meat on and close the lid.', 'Rest it.'], gaps: {photo: [15, 40, 30, 240, 60]}, versions: {}, ingredients: [{item: 'brisket', main: true}]},

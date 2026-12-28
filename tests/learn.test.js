@@ -1,5 +1,5 @@
 // Plans that allow for the weight of the meat, and for how long your own cooks took.
-const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8139);
 const steps = ['Rub it.', 'Light the charcoal.', 'Put the meat on and close the lid.', 'Rest it.'], base = {serves: 6, meatGrams: 3000, coreTempC: 95, steps, gaps: {photo: [20, 40, 240, 60]}, versions: {}};
 const file = {format: 'bbq-recipes', version: 1, recipes: [{...base, id: 'joint', name: 'Brisket', type: 'Beef', ingredients: [{item: 'brisket', amount: 3, unit: 'kg', grams: 3000, main: true}]}, {...base, id: 'ribs', name: 'Pork ribs', type: 'Pork', ingredients: [{item: 'racks of ribs', amount: 3, unit: 'kg', grams: 3000, main: true}]}]};

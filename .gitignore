@@ -3,3 +3,5 @@ node_modules/
 *.jks
 *.keystore
 tests/shots/
+dist/
+.wrangler/

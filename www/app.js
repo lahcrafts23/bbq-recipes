@@ -4,7 +4,7 @@ const TYPES = ['Beef','Pork','Lamb','Chicken','Other meat','Seafood','Sides and 
 const MARKS = {fav: 'Favourite', cooked: 'Cooked', want: 'Want to try'}, MARK_LISTS = {fav: 'Favourites', cooked: 'Cooked', want: 'Want to try'};
 const COOKERS = {photo: 'As written', kettle: 'Charcoal BBQ', oven: 'Oven', gas: 'Normal BBQ'};
 // The browser version to show people: recipes come with the page, and nothing needs the phone.
-const WEB = document.documentElement.dataset.edition === 'web';
+const WEB = document.documentElement.dataset.edition === 'web', SITE = 'share' in document.documentElement.dataset;      // SITE is the shared website, WEB on its own is the Claude page
 const $ = id => document.getElementById(id);
 const recipes = new Map(), mine = new Map();     // mine: marks and notes, kept apart so a new recipe file never wipes them
 let find = '', filter = {}, lastHash = null, wasRecipe = false, askRemove = '', listScroll = 0, sizing = {}, cooker = {}, ml = '', askDelete = '', noteDraft = {}, askDraft = {}, pasteOpen = '', timer;
@@ -32,7 +32,7 @@ const day = t => new Date(t).toLocaleDateString('en-NZ', {day: 'numeric', month:
 
 /* ---------- storage on the phone ---------- */
 let db;
-const fixed = new Set(), locked = id => fixed.has(id), own = () => [...recipes.values()].filter(r => !locked(r.id));      // on the web, the recipes that come with the page cannot be changed or deleted
+const fixed = new Set(), locked = id => fixed.has(id), own = () => [...recipes.values()].filter(r => share ? share.isMine(r.id) : !locked(r.id));      // on the web, the recipes that come with the page cannot be changed or deleted
 const opened = new Promise((ok, no) => {
   if (WEB && !window.indexedDB) return ok();
   const q = indexedDB.open('bbq-recipes', 2);      // 2 added pics, the photos in the cook log
@@ -115,7 +115,7 @@ async function openFile(file) {
   if (d?.format !== 'bbq-recipes') { say(WEB ? 'That is not a copy of your recipes. Paste all of it, from the first bracket to the last.' : 'That is not a recipe file. Look for bbq-recipes.json, usually in Downloads.', true); return; }
   if (d.version > 1) { say('That file is from a newer version of the app. Update the app first.', true); return; }
   const list = arr(d.recipes).map(clean).filter(r => r && !locked(r.id)), fresh = list.filter(r => !recipes.has(r.id)).length;
-  const marks = arr(d.mine).filter(m => str(m?.id) && m.id !== '_app' && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, plan: mine.get(m.id)?.plan || null, ask: mine.get(m.id)?.ask || null, conv: mine.get(m.id)?.conv || null, changed: num(m.changed) || 1,
+  const marks = arr(d.mine).filter(m => str(m?.id) && !['_app', '_share'].includes(m.id) && !((mine.get(m.id)?.changed || 0) >= (m.changed || 0))).map(m => ({id: m.id, fav: !!m.fav, cooked: !!m.cooked, want: !!m.want, plan: mine.get(m.id)?.plan || null, ask: mine.get(m.id)?.ask || null, conv: mine.get(m.id)?.conv || null, changed: num(m.changed) || 1,
     ...(Array.isArray(m.in) ? {in: m.in.filter(x => typeof x === 'string')} : {}),
     own: m.own && typeof m.own === 'object' ? Object.fromEntries(Object.keys(COOKERS).filter(k => arr(m.own[k]).length && m.own[k].every(x => Number.isFinite(x) && x >= 0)).map(k => [k, m.own[k]])) : {},
     ...(m.pace && typeof m.pace === 'object' ? {pace: Object.fromEntries(Object.keys(COOKERS).map(k => [k, m.pace[k] === true]))} : {}),
@@ -651,7 +651,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Thermometer settings has a test that works out how to make the thermometer beep too.', 'The thermometer alarms now ring with your phone locked or another app open.', 'Connect your Inkbird IBBQ-4T: see all four probes, set alarms, and get a graph and a guess at when the meat will be ready.', 'Add a recipe from photos or a video: the app hands them to your Claude app, and you paste the recipe back.', 'Plan a whole meal now says how many people it will feed. Type how many are eating and it can change all the amounts to match.', 'Plans can now get you ready the day before: making rubs and sauces, trimming, rubbing and overnight marinating.', 'In a whole meal, rubs and marinades are made first, before the meat needs them.', 'My plans, in the menu: every meal and recipe you have planned, with when to eat and when to start.', 'Plans now allow for the size of your meat: type its weight and the cooking time and every step move to match.', 'Log how long a cook took and the app can use your own time next time.', 'Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Save a whole meal you have planned, and open it again when you want it.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
+  ['This version', ['Recipes are shared: anyone with the app or the link sees new ones and can add their own. See Sharing in the menu.', 'Any recipe can be edited now. An edit only changes your own copy.', 'Thermometer settings has a test that works out how to make the thermometer beep too.', 'The thermometer alarms now ring with your phone locked or another app open.', 'Connect your Inkbird IBBQ-4T: see all four probes, set alarms, and get a graph and a guess at when the meat will be ready.', 'Add a recipe from photos or a video: the app hands them to your Claude app, and you paste the recipe back.', 'Plan a whole meal now says how many people it will feed. Type how many are eating and it can change all the amounts to match.', 'Plans can now get you ready the day before: making rubs and sauces, trimming, rubbing and overnight marinating.', 'In a whole meal, rubs and marinades are made first, before the meat needs them.', 'My plans, in the menu: every meal and recipe you have planned, with when to eat and when to start.', 'Plans now allow for the size of your meat: type its weight and the cooking time and every step move to match.', 'Log how long a cook took and the app can use your own time next time.', 'Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Save a whole meal you have planned, and open it again when you want it.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
   ['Before that', ['The front screen and the menu now have the filters in place of the list of sections. Your own sections are in the filters too.', 'Plan a whole meal: search and filter to find the recipes you want.', 'The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
   ['Earlier', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
   ['Before those', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
@@ -702,7 +702,7 @@ async function copyOwn() {
 }
 function viewCopy() {
   const back = h('textarea', {id: 'copy-back', rows: 4, placeholder: 'Paste your copy here'});
-  return [h('h2', {}, 'Keep a copy'), h('p', {}, `The recipes and notes you add are only in this browser. They are lost if you clear its data, and they do not show on your other devices. A copy lets you bring them back. Photos are not in it.`),
+  return [h('h2', {}, 'Keep a copy'), h('p', {}, `${share ? 'Your notes, favourites and edits' : 'The recipes and notes you add'} are only in this browser. They are lost if you clear its data, and they do not show on your other devices. A copy lets you bring them back. Photos are not in it.`),
     h('button', {class: 'main', onclick: copyOwn}, own().length ? `Copy my ${count(own().length, 'recipe')} and notes` : 'Copy my notes'),
     h('h3', {}, 'Bring them back'), back, h('button', {onclick: () => { if (str(back.value)) openFile(new Blob([str(back.value)])); else say('Paste your copy in the box first.'); }}, 'Add these')];
 }
@@ -750,8 +750,10 @@ function viewRecipe(r) {
     note, h('button', {class: 'main', onclick: async () => {
       const t = note.value.trim(); if (!t) return;
       if (await setMine(r.id, {cooked: true, want: false, notes: [{at: Date.now(), text: t}, ...arr(my(r.id).notes)]})) { delete noteDraft[r.id]; draw(true); } }}, 'Save note'),
-    h('div', {class: 'row', style: 'margin-top:30px'}, h('button', {onclick: () => shareText(r.name, asText(r))}, WEB ? 'Copy recipe' : 'Send to someone'), r.typed && !locked(r.id) ? h('button', {onclick: () => { location.hash = 'edit-' + r.id; }}, 'Edit recipe') : null),
-    locked(r.id) ? null : askDelete === r.id ? h('div', {class: 'panel'}, h('p', {}, WEB ? 'Delete this recipe and its notes?' : 'Delete this recipe and its notes from the phone?'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => remove(r.id)}, 'Delete recipe'), h('button', {onclick: () => { askDelete = ''; draw(); }}, 'Keep it')))
+    h('div', {class: 'row', style: 'margin-top:30px'}, h('button', {onclick: () => shareText(r.name, asText(r))}, WEB ? 'Copy recipe' : 'Send to someone'), !locked(r.id) ? h('button', {onclick: () => { location.hash = 'edit-' + r.id; }}, 'Edit recipe') : null), share?.about(r),
+    locked(r.id) ? null : askDelete === r.id && share?.shared(r.id) ? h('div', {class: 'panel', id: 'takedown'}, h('p', {}, share.canTakeDown(r.id) ? 'Take it down for everyone, or only delete your own copy?' : 'Delete your copy and your notes on it? Everyone else keeps theirs.'),
+      h('div', {class: 'row'}, share.canTakeDown(r.id) ? h('button', {onclick: async () => { if (await share.takeDown(r.id)) remove(r.id); }}, 'For everyone') : null, h('button', {class: 'main', onclick: async () => { await share.hide(r.id); remove(r.id); }}, 'Only my copy'), h('button', {onclick: () => { askDelete = ''; draw(); }}, 'Keep it')))
+      : askDelete === r.id ? h('div', {class: 'panel'}, h('p', {}, WEB ? 'Delete this recipe and its notes?' : 'Delete this recipe and its notes from the phone?'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => remove(r.id)}, 'Delete recipe'), h('button', {onclick: () => { askDelete = ''; draw(); }}, 'Keep it')))
       : h('p', {style: 'margin-top:14px'}, h('button', {class: 'link', onclick: () => { askDelete = r.id; draw(); }}, 'Delete this recipe'))];
 }
 async function remove(id) {
@@ -765,10 +767,17 @@ async function remove(id) {
 /* ---------- typing a recipe in ---------- */
 let drafts = {};      // what has been typed so far, kept if the app closes. 'new', or the id of the recipe being edited
 const keepDraft = () => { try { localStorage.drafts = JSON.stringify(drafts); } catch {} };
+// Any recipe can be edited: one that was not typed in is written out as if it had been.
+const lineOf = i => [i.amount ? String(Number(i.amount.toFixed(3))) : '', i.amount && i.unit !== 'whole' ? i.unit : '', i.item].filter(Boolean).join(' ');
+const rawOf = r => {
+  if (r.raw) return r.raw; let group = ''; const out = [];
+  for (const i of [...r.ingredients.filter(i => !i.group), ...r.ingredients.filter(i => i.group)]) { if (i.group !== group) out.push(`${group = i.group}:`); out.push(lineOf(i)); }
+  return {ing: out.join('\n'), steps: r.steps.join('\n')};
+};
 function draftOf(r) {
   if (!r) return drafts.new ||= {section: 'auto', type: 'Other', times: {}};
   return drafts[r.id] ||= {name: r.name, type: r.type, section: 'keep', serves: r.serves || '', prep: r.prepMin ? mins(r.prepMin) : '', cook: r.cookMin ? mins(r.cookMin) : '', heat: r.cookTempC || '', core: r.coreTempC || '',
-    ing: r.raw.ing, steps: r.raw.steps, times: Object.fromEntries(r.steps.map((s, i) => [s, r.gaps?.photo ? mins(r.gaps.photo[i]) : '']))};
+    ing: rawOf(r).ing, steps: rawOf(r).steps, times: Object.fromEntries(r.steps.map((s, i) => [s, r.gaps?.photo ? mins(r.gaps.photo[i]) : '']))};
 }
 function viewAdd(r) {
   const d = draftOf(r), key = r ? r.id : 'new';
@@ -782,7 +791,7 @@ function viewAdd(r) {
     st.map((s, i) => h('label', {class: 'gap'}, h('span', {}, `${i + 1}. ${s}`), h('input', {placeholder: 'min', autocomplete: 'off', 'aria-label': `Time for step ${i + 1}`, value: d.times[s] ?? (Calc.stepTime(s) ? mins(Calc.stepTime(s)) : ''), oninput: e => { d.times[s] = e.target.value; keepDraft(); }})))))] : [])); };
   const keepOpen = (el, fn) => () => { const o = el.querySelector('details')?.open; fn(); if (o && el.querySelector('details')) el.querySelector('details').open = true; };
   showIng(); showTimes();
-  return [h('h2', {}, r ? 'Edit recipe' : 'Add a recipe'), WEB && !db ? h('p', {class: 'panel', id: 'nosave'}, 'This browser is blocking saved data, so your recipe will be lost when you close the page. Try a normal tab, not a private one.') : WEB && !r ? h('p', {}, 'Your recipes are saved in this browser. Nobody else can see them.') : null, r || WEB ? null : h('button', {id: 'tophotos', style: 'width:100%;margin-bottom:18px', onclick: () => { location.hash = 'photos'; }}, 'Add from photos or a video'), h('p', {}, 'Type it in, or paste it. Only the name and some ingredients or steps are needed.'),
+  return [h('h2', {}, r ? 'Edit recipe' : 'Add a recipe'), WEB && !db ? h('p', {class: 'panel', id: 'nosave'}, 'This browser is blocking saved data, so your recipe will be lost when you close the page. Try a normal tab, not a private one.') : share ? h('p', {}, r ? 'This only changes your own copy. Nobody else\u2019s changes.' : 'Everyone with the app or the link will see this recipe. If you edit it later, only your copy changes.') : WEB && !r ? h('p', {}, 'Your recipes are saved in this browser. Nobody else can see them.') : null, r || WEB ? null : h('button', {id: 'tophotos', style: 'width:100%;margin-bottom:18px', onclick: () => { location.hash = 'photos'; }}, 'Add from photos or a video'), h('p', {}, 'Type it in, or paste it. Only the name and some ingredients or steps are needed.'),
     box('name', 'Name', 'Such as Mum\u2019s meatloaf', {maxlength: 120}),
     area('ing', 'Ingredients, one on each line', '1.5 kg pork shoulder\nRub:\n2 tbsp brown sugar\n1 tsp salt', 7, keepOpen(read, showIng)), h('p', {class: 'sub'}, 'For a heading, put a colon at the end of the line, like Rub: or Sauce:'), read,
     area('steps', 'Steps, one on each line', 'Rub the pork all over.\nCook for 5 hours.\nRest for 30 minutes.', 7, keepOpen(times, showTimes)), times,
@@ -793,7 +802,9 @@ function viewAdd(r) {
 }
 let saving = false;
 async function saveTyped(r) {
-  const d = draftOf(r), key = r ? r.id : 'new', name = str(d.name), steps = Calc.lines(d.steps), ing = Calc.ingredients(d.ing);
+  const d = draftOf(r), key = r ? r.id : 'new', name = str(d.name), steps = Calc.lines(d.steps), read = Calc.ingredients(d.ing);
+  // A line that was not touched keeps everything already worked out about it, such as its weight.
+  const kept = read.map(i => { const o = r?.ingredients.find(o => o.group === i.group && (lineOf(o) === i.original || o.original === i.original)); return o ? {...o, original: i.original} : null; }), main = kept.some(o => o?.main), ing = read.map((i, n) => kept[n] || (main ? {...i, main: false} : i));
   const stop = (t, k) => { say(t, true); $('add-' + k)?.focus(); };
   if (saving) return;
   if (!name) return stop('Give it a name first.', 'name');
@@ -801,7 +812,7 @@ async function saveTyped(r) {
   for (const [k, t] of [['prep', 'prep time'], ['cook', 'cook time']]) if (str(d[k]) && Calc.duration(d[k]) == null) return stop(`The ${t} was not clear. Try something like 45 min or 2 h 30.`, k);
   const told = steps.map(s => d.times[s] ?? (Calc.stepTime(s) ? String(Calc.stepTime(s)) : '')), bad = told.findIndex(t => str(t) && Calc.duration(t) == null);
   if (bad >= 0) return stop(`The time for step ${bad + 1} was not clear. Try something like 45 min or 2 h 30.`, 'steps');
-  const gaps = told.map(Calc.duration), some = gaps.some(g => g != null), full = steps.length && gaps.every(g => g != null), meat = ing.find(i => i.main), id = r ? r.id : 't' + Date.now().toString(36);
+  const gaps = told.map(Calc.duration), some = gaps.some(g => g != null), full = steps.length && gaps.every(g => g != null), meat = ing.find(i => i.main), id = r ? r.id : 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + '0';
   const x = clean({...(r || {}), id, name, typed: true, raw: {ing: d.ing, steps: d.steps}, type: d.type, serves: d.serves, prepMin: Calc.duration(d.prep), cookMin: Calc.duration(d.cook), cookTempC: d.heat, coreTempC: d.core,
     meatGrams: meat ? meat.grams : null, ingredients: ing, steps, gaps: {...(r?.gaps), photo: full ? gaps : null}});
   saving = true;
@@ -811,6 +822,7 @@ async function saveTyped(r) {
     await save((s, t) => { s.put(x); t.put(m); });
     recipes.set(id, x); mine.set(id, m); delete sizing[id]; delete drafts[key]; keepDraft();
     say([`Saved ${name}${r ? '' : ' in ' + (sections().find(s => inOf(x).includes(s.id))?.name || 'All recipes')}.`, some && !full && 'Some steps had no time, so Plan my cook will use the prep and cook times.', planned && 'Your cooking plan was cleared, so plan it again.'].filter(Boolean).join(' '));
+    if (r) await share?.edited(id); else share?.add([id]);
     if (r) history.back(); else location.replace('#' + id);      // so Back does not return to an empty form
   } catch (e) { console.error(e); say('That did not save. ' + SPACE, true); } finally { saving = false; }
 }
@@ -825,10 +837,15 @@ const photos = WEB ? null : window.Photos({h, say, draw, plug, num, str, arr, co
   async saveAll(list) {
     const marks = list.map(r => ({...my(r.id), changed: Date.now()}));
     try { await save((s, t) => { list.forEach(r => s.put(r)); marks.forEach(m => t.put(m)); }); } catch (e) { console.error(e); say('That did not save. ' + SPACE, true); return false; }
-    list.forEach(r => recipes.set(r.id, r)); marks.forEach(m => mine.set(m.id, m)); return true;
+    list.forEach(r => recipes.set(r.id, r)); marks.forEach(m => mine.set(m.id, m)); share?.add(list.map(r => r.id)); return true;
   }});
+// The address of the shared website. The website itself uses its own, and the Claude page has none.
+let shareState = {};
+const share = WEB && !SITE ? null : window.Sharing({h, say, draw, str, arr, count, recipes, my, save, clean, shareText, SITE, HOME: SITE ? '' : 'https://whats-cooking.l-a-h-crafts23.workers.dev',
+  forget: id => { recipes.delete(id); mine.delete(id); more.gone(id); },
+  async replaced(r) { const m = {...my(r.id), plan: null, ask: null, own: {}}; if (my(r.id).plan) await setPlan(recipes.get(r.id), null).catch(e => console.error(e)); recipes.set(r.id, r); mine.set(r.id, m); delete drafts[r.id]; delete sizing[r.id]; delete cooker[r.id]; draw(true); }});
 const thermo = WEB ? null : window.Thermo({h, say, draw, plug, num, str, arr, clock, mins, MIN, recipes, allowed});
-const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], backup: ['Back up', WEB ? viewCopy : viewBackup]};
+const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], backup: ['Back up', WEB ? viewCopy : viewBackup], ...(share ? {sharing: ['Sharing', () => share.view()]} : {})};
 // The menu: opening it adds a step to the phone's history, so Back closes it.
 const drawer = $('drawer');
 function openMenu() {
@@ -840,7 +857,7 @@ function openMenu() {
     ...(recipes.size ? [h('h3', {}, 'Find by'), h('div', {class: 'menufilters'}, filterPanel(hash === 's-all' ? 'all' : 'home', [...recipes.values()], f => { filter.all = f; if (hash === 's-all') draw(); go('s-all'); }, 'menu-'))] : []),
     line('rubs', 'Rubs for your container'),
     h('h3', {}, 'Tools'), WEB ? '' : line('thermo', 'Thermometer'), ...more.TOOLS.map(([to, name]) => line(to, name, to === 'shop' ? more.toBuyCount() || null : null)),
-    ...(WEB ? [h('h3', {}, 'Your own recipes'), line('backup', 'Keep a copy')] : [h('h3', {}, 'The app'), line('sections', 'Add or change sections'), line('backup', 'Open a file or back up'), line('updates', 'Updates', newer() ? 'New version' : null)]));
+    ...(WEB ? [h('h3', {}, 'Your own recipes'), line('backup', 'Keep a copy'), share ? line('sharing', 'Sharing') : ''] : [h('h3', {}, 'The app'), line('sharing', 'Sharing'), line('sections', 'Add or change sections'), line('backup', 'Open a file or back up'), line('updates', 'Updates', newer() ? 'New version' : null)]));
   try { history.pushState({menu: 1}, ''); } catch {}
   drawer.showModal(); drawer.scrollTop = 0;
 }
@@ -852,7 +869,7 @@ $('find').addEventListener('input', e => { find = e.target.value; if (location.h
 $('find').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });      // puts the keyboard away
 
 function draw() {
-  const hash = location.hash.slice(1), r = recipes.get(hash), typed = hash.startsWith('edit-') && recipes.get(hash.slice(5)), editing = typed?.typed && !locked(typed.id) ? typed : null, sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = Object.hasOwn(VIEWS, hash) ? hash : 'recipes', extra = !r && more.view(hash), moved = hash !== lastHash;
+  const hash = location.hash.slice(1), r = recipes.get(hash), typed = hash.startsWith('edit-') && recipes.get(hash.slice(5)), editing = typed && !locked(typed.id) ? typed : null, sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = Object.hasOwn(VIEWS, hash) ? hash : 'recipes', extra = !r && more.view(hash), moved = hash !== lastHash;
   if (!r && hash !== 'search' && find) { find = ''; $('find').value = ''; }
   const open = moved ? [] : [...document.querySelectorAll('#view details')].map(d => d.open), focus = !moved && document.activeElement?.id;
   $('view').replaceChildren(...[r ? viewRecipe(r) : extra ? extra : sec ? viewSection(sec) : hash === 'search' && recipes.size ? viewSearch() : hash === 'sections' && !WEB ? viewSections() : hash === 'add' ? viewAdd() : hash === 'photos' && !WEB ? photos.view() : hash === 'thermo' && !WEB ? thermo.view() : editing ? viewAdd(editing) : hash === 'updates' && !WEB ? viewUpdates() : VIEWS[tab][1]()].flat(9).filter(Boolean));
@@ -867,8 +884,9 @@ addEventListener('hashchange', draw);
 history.scrollRestoration = 'manual';
 $('file').addEventListener('change', e => { if (e.target.files[0]) openFile(e.target.files[0]); });
 opened.then(async () => {
-  if (WEB) for (const r of arr((await (await fetch('recipes.json')).json())).map(clean).filter(Boolean)) { recipes.set(r.id, r); fixed.add(r.id); }
-  for (const m of await all('mine')) if (m.id === '_app') app = m; else mine.set(m.id, m);
+  if (WEB && !SITE) for (const r of arr((await (await fetch('recipes.json')).json())).map(clean).filter(Boolean)) { recipes.set(r.id, r); fixed.add(r.id); }
+  for (const m of await all('mine')) if (m.id === '_app') app = m; else if (m.id === '_share') shareState = m; else mine.set(m.id, m);
+  share?.load(shareState);
   // A question waiting on Claude goes by ingredient number, so that recipe's list is not touched until it is finished.
   for (const r of await all('recipes')) {
     if (locked(r.id)) continue;
@@ -888,6 +906,6 @@ opened.then(async () => {
   try { drafts = JSON.parse(localStorage.drafts || '{}') || {}; } catch {}
   try { ml = localStorage.ml || ''; } catch {}
   if (!WEB || own().length) navigator.storage?.persist?.()?.catch?.(() => {});
-  draw();
+  draw(); share?.start();
 }).catch(e => { console.error(e); say('Your recipes could not be opened. Close the app and open it again.', true); });
 })();

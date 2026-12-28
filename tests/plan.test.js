@@ -1,4 +1,4 @@
-const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
+const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert');
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8125);
 const steps = ['Light the charcoal.', 'Put the meat on.', 'Wrap it.', 'Rest it.'], kettle = {setup: 'Bank the coals.', steps: ['Light it.', 'Cook it.'], tempC: 120, minutes: 300};
 const base = {type: 'Beef', serves: 6, meatGrams: 3000, prepMin: 20, cookMin: 360, coreTempC: 95, ingredients: [{item: 'brisket', amount: 3, unit: 'kg', grams: 3000, main: true}], steps, versions: {kettle}};

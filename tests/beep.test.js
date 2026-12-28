@@ -1,5 +1,5 @@
 // Working out how the thermometer's own alarm is set, against pretend thermometers that each store it a different way.
-const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert'), C = require('crypto');
+const {chromium} = require('./quiet.js'), http = require('http'), fs = require('fs'), path = require('path'), a = require('assert'), C = require('crypto');
 const root = path.join(__dirname, '../www'), srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}[path.extname(f)] || ''); r.end(fs.readFileSync(f)); }).listen(8147);
 const F = c => c * 1.8 + 32, sha = t => C.createHash('sha256').update(t).digest('hex');
 function device(o) {
