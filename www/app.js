@@ -102,8 +102,16 @@ function reword(r) {
   for (const v of Object.values(r.versions)) if (v) { v.setup = b(v.setup); v.steps = v.steps.map(x => b(x)); v.note = b(v.note); }
   return r;
 }
+// Builds 45 to 50 could save an edit with the first ingredient of a group repeated in place of the others. What was typed was kept, so it is read again.
+function mended(r) {
+  const now = arr(r.ingredients), read = r.typed === true && str(r.raw?.ing) ? Calc.ingredients(str(r.raw.ing)) : [], most = l => { const n = {}; for (const i of l) { const k = str(i?.group) + '|' + str(i?.item); n[k] = (n[k] || 0) + 1; } return n; };
+  if (read.length < 2) return r; const had = most(now), typed = most(read);
+  if (!Object.keys(had).some(k => had[k] > 1 && had[k] > (typed[k] || 0) && now.some(i => i && str(i.group) + '|' + str(i.item) === k)) || Object.keys(typed).every(k => had[k])) return r;
+  const meat = read.find(i => i.main); return {...r, msg: false, ingredients: read, meatGrams: meat ? meat.grams : r.meatGrams};
+}
 function clean(r) {
   if (!r || typeof r !== 'object' || !str(r.id) || !/^[\w-]{1,80}$/.test(r.id) || !str(r.name)) return null;
+  r = mended(r);
   const ver = v => v && (str(v.setup) || arr(v.steps).length) ? {setup: str(v.setup), steps: arr(v.steps).map(str).filter(Boolean), tempC: num(v.tempC), minutes: num(v.minutes), note: str(v.note)} : null;
   return Calc.withMsg(Calc.justRub(reword({id: r.id, msg: r.msg === true, name: str(r.name), nameSuggested: !!r.nameSuggested, type: TYPES.includes(r.type) ? r.type : 'Other',
     serves: num(r.serves), meatGrams: num(r.meatGrams), prepMin: num(r.prepMin), cookMin: num(r.cookMin), cookTempC: num(r.cookTempC), coreTempC: num(r.coreTempC), timedGrams: num(r.timedGrams),
@@ -470,7 +478,33 @@ async function takeAnswer(r, text) {
   say(''); pasteOpen = '';
   await setMine(r.id, {ask: {...a, answer: {works: d.works, bbq: 1, answer: str(d.answer), changes: arr(d.changes), tips: arr(d.tips).map(str).filter(Boolean), steps: arr(d.steps).map(str).filter(Boolean), minutes: arr(d.minutes), ...Object.fromEntries(['prepMin', 'cookMin', 'cookTempC', 'coreTempC'].map(f => [f, num(d[f])]))}}});
 }
-async function saveVersion(r) {
+// What was taken out of a recipe, going by how it was before the last change. Something swapped for its own kind does not count.
+const lastWord = i => Kitchen.plainName(i.item).split(' ').at(-1).replace(/s$/, '');
+const takenOut = (old, now) => old.ingredients.filter(i => !i.main && !now.ingredients.some(j => j.item.toLowerCase().split(/[^a-z\u00c0-\u024f]+/).some(w => w.replace(/s$/, '') === lastWord(i))));
+const mentions = (out, steps, all) => steps.map((s, n) => Kitchen.uses(all, s).some(i => out.includes(i)) ? n + 1 : 0).filter(Boolean);
+// Versions for another cooker that still use something that was taken out are dropped, or it would turn up again there.
+const versionsAfter = (old, now) => { const out = takenOut(old, now); return Object.fromEntries(Object.entries(old.versions).filter(([, v]) => v && !(out.length && mentions(out, [v.setup || '', ...v.steps], old.ingredients).length))); };
+// Puts a changed recipe in the place of the old one, and keeps the old one so it can be brought back.
+async function replaceRecipe(r, x, more = {}) {
+  if (my(r.id).plan) await setPlan(r, null);
+  const m = {...my(r.id), ask: null, own: {}, ...more, was: r, changed: Date.now()};
+  try { await save((s, t) => { s.put(x); t.put(m); }); } catch (e) { console.error(e); say('That did not save. ' + SPACE, true); return false; }
+  recipes.set(r.id, x); mine.set(r.id, m); delete drafts[r.id]; keepDraft(); delete cooker[r.id]; await share?.edited(r.id); return true;
+}
+async function undoChange(r) { const w = my(r.id).was; if (w && await replaceRecipe(r, w)) { draw(true); scrollTo(0, 0); say('Changed back. Tap Undo again if you want the change after all.'); } }
+// Changed copies made from this recipe that have not been put to use here.
+const copiesOf = r => [...recipes.values()].filter(x => x.from === r.id && !arr(my(r.id).used).includes(x.id));
+async function useCopy(r, x) {
+  if (await replaceRecipe(r, clean({...x, id: r.id, name: r.name, from: r.from, typed: true, raw: rawOf({...x, raw: null})}), {used: [...arr(my(r.id).used), x.id]})) { draw(true); scrollTo(0, 0); say(`${r.name} is changed. The separate copy is still there, so delete it if you do not need it.`, true); }
+}
+function changedBox(r) {
+  if (locked(r.id)) return null;
+  const was = my(r.id).was, copies = copiesOf(r), out = was ? takenOut(was, r) : [], left = out.length ? mentions(out, r.steps, was.ingredients) : [];
+  return [copies.map(x => h('section', {class: 'panel copybox'}, h('p', {}, h('strong', {}, 'You have a changed copy of this recipe. '), `It is called ${x.name}. This page is still the original.`), h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => useCopy(r, x)}, 'Use those changes here'), h('button', {onclick: () => { location.hash = x.id; }}, 'Open the copy')))),
+    left.length ? h('section', {class: 'panel', id: 'leftin'}, h('p', {}, h('strong', {}, 'Check the method. '), `You took out ${out.filter(i => mentions([i], r.steps, was.ingredients).length).map(i => Kitchen.plainName(i.item)).join(', ')}, but ${left.length === 1 ? 'step' : 'steps'} ${left.join(', ').replace(/, (\d+)$/, ' and $1')} still ${left.length === 1 ? 'mentions' : 'mention'} ${out.length === 1 ? 'it' : 'them'}.`), h('button', {onclick: () => { location.hash = 'edit-' + r.id; }}, 'Edit recipe')) : null,
+    was ? h('p', {class: 'sub', id: 'waschanged', style: 'margin:10px 0 0'}, 'You have changed this recipe. ', h('button', {class: 'link', onclick: () => undoChange(r)}, 'Undo the last change')) : null];
+}
+async function saveVersion(r, here) {
   const a = my(r.id).ask, d = a.answer, c = a.cooker === 'photo' || r.versions[a.cooker] ? a.cooker : 'photo', v = r.versions[c];
   const {ingredients} = Calc.change(r.ingredients, d, a.k), {now} = newTiming(r, d, c), steps = d.steps.length ? d.steps : [...stepsOf(r, c)];
   if (v?.setup && steps.length) steps[0] = `${v.setup} ${steps[0]}`;
@@ -481,9 +515,13 @@ async function saveVersion(r) {
     meatGrams: r.meatGrams && meat.length === 1 ? meat[0].grams : r.meatGrams, prepMin: now.prepMin, cookMin: now.cookMin, cookTempC: now.cookTempC, coreTempC: now.coreTempC, gaps: {photo: now.minutes}});
   if (x.meatGrams) x.timedGrams = d.minutes.length && now.minutes ? Math.round(x.meatGrams * a.k) : timedFor(r);
   const m = {...my(r.id), ask: null}, own = {id, notes: [], in: inOf(r), changed: Date.now()};
+  if (here) {
+    const y = clean({...x, id: r.id, name: r.name, nameSuggested: r.nameSuggested, from: r.from}); Object.assign(y, clean({...y, typed: true, raw: rawOf({...y, raw: null}), versions: versionsAfter(r, y), gaps: {...r.gaps, photo: x.gaps?.photo}})); if (x.timedGrams) y.timedGrams = x.timedGrams;
+    if (await replaceRecipe(r, y)) { draw(true); scrollTo(0, 0); say('Done. This recipe is changed.'); } return;
+  }
   try { await save((s, t) => { s.put(x); t.put(m); t.put(own); }); } catch (e) { console.error(e); say('That did not save. ' + SPACE); return; }
   recipes.set(id, x); mine.set(r.id, m); mine.set(id, own); sizing[id] = {by: 'times', value: a.k};
-  location.hash = id; say('Saved as your own version. The original has not changed.');
+  location.hash = id; say(`Saved as ${name}. ${root.name} has not changed.`);
 }
 function changeRow(d, k) {
   const am = i => Calc.amount(i, k), b = d.before && am(d.before), a = d.after && am(d.after);
@@ -526,7 +564,7 @@ function changePanel(r) {
     d.steps.length ? h('p', {style: 'margin-top:12px'}, `The method changes too. You will see the new steps${t.missing ? '' : ' and their times'} once you save it.`) : null,
     t.missing ? h('p', {class: 'sub', style: 'margin-top:12px'}, 'Claude did not give a time for every step, so planning this version will only use the prep and cook times.') : null,
     d.tips.length ? [h('p', {style: 'margin:14px 0 4px'}, h('strong', {}, 'Good to know')), h('ul', {class: 'todo'}, d.tips.map(t => h('li', {}, t)))] : null,
-    h('div', {class: 'row', style: 'margin-top:14px'}, diff.length || d.steps.length || t.changed ? h('button', {class: 'main', onclick: () => saveVersion(r)}, 'Save as my version') : null, stop('Ask something else')));
+    h('div', {class: 'row', style: 'margin-top:14px'}, diff.length || d.steps.length || t.changed ? h('button', {class: 'main', onclick: () => saveVersion(r, !locked(r.id))}, locked(r.id) ? 'Save as my version' : 'Change this recipe') : null, !locked(r.id) && (diff.length || d.steps.length || t.changed) ? h('button', {onclick: () => saveVersion(r)}, 'Save as a separate copy') : null, stop('Ask something else')));
 }
 
 /* ---------- cooking it another way ---------- */
@@ -679,7 +717,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Send a planned meal to someone: tap Share in My plans, or Send this meal on the meal itself. They get a link that shows the dishes and times, and can use it themselves.', 'A simpler recipe page: Start cooking is at the top, and the bar under it jumps to the ingredients, plan, method and notes.', 'Cooking mode shows how much you need for each step, and the live temperatures while your thermometer is tracking.', 'A Back arrow, a How do I\u2026? page, kitchen timers, bigger text, and a filter for how much time you have.', 'An owner code in Sharing, so you stay the owner if you change phones.', 'Recipes are shared: anyone with the app or the link sees new ones and can add their own. See Sharing in the menu.', 'Any recipe can be edited now. An edit only changes your own copy.', 'Thermometer settings has a test that works out how to make the thermometer beep too.', 'The thermometer alarms now ring with your phone locked or another app open.', 'Connect your Inkbird IBBQ-4T: see all four probes, set alarms, and get a graph and a guess at when the meat will be ready.', 'Add a recipe from photos or a video: the app hands them to your Claude app, and you paste the recipe back.', 'Plan a whole meal now says how many people it will feed. Type how many are eating and it can change all the amounts to match.', 'Plans can now get you ready the day before: making rubs and sauces, trimming, rubbing and overnight marinating.', 'In a whole meal, rubs and marinades are made first, before the meat needs them.', 'My plans, in the menu: every meal and recipe you have planned, with when to eat and when to start.', 'Plans now allow for the size of your meat: type its weight and the cooking time and every step move to match.', 'Log how long a cook took and the app can use your own time next time.', 'Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Save a whole meal you have planned, and open it again when you want it.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
+  ['This version', ['When Claude changes a recipe, tap Change this recipe and the recipe itself changes. You can undo it, or save a separate copy instead. If you already have a changed copy, the original shows a button to use those changes.', 'Fixed: editing a recipe by hand could mix up its ingredients. Recipes this happened to are put right by themselves.', 'Send a planned meal to someone: tap Share in My plans, or Send this meal on the meal itself. They get a link that shows the dishes and times, and can use it themselves.', 'A simpler recipe page: Start cooking is at the top, and the bar under it jumps to the ingredients, plan, method and notes.', 'Cooking mode shows how much you need for each step, and the live temperatures while your thermometer is tracking.', 'A Back arrow, a How do I\u2026? page, kitchen timers, bigger text, and a filter for how much time you have.', 'An owner code in Sharing, so you stay the owner if you change phones.', 'Recipes are shared: anyone with the app or the link sees new ones and can add their own. See Sharing in the menu.', 'Any recipe can be edited now. An edit only changes your own copy.', 'Thermometer settings has a test that works out how to make the thermometer beep too.', 'The thermometer alarms now ring with your phone locked or another app open.', 'Connect your Inkbird IBBQ-4T: see all four probes, set alarms, and get a graph and a guess at when the meat will be ready.', 'Add a recipe from photos or a video: the app hands them to your Claude app, and you paste the recipe back.', 'Plan a whole meal now says how many people it will feed. Type how many are eating and it can change all the amounts to match.', 'Plans can now get you ready the day before: making rubs and sauces, trimming, rubbing and overnight marinating.', 'In a whole meal, rubs and marinades are made first, before the meat needs them.', 'My plans, in the menu: every meal and recipe you have planned, with when to eat and when to start.', 'Plans now allow for the size of your meat: type its weight and the cooking time and every step move to match.', 'Log how long a cook took and the app can use your own time next time.', 'Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Save a whole meal you have planned, and open it again when you want it.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
   ['Before that', ['The front screen and the menu now have the filters in place of the list of sections. Your own sections are in the filters too.', 'Plan a whole meal: search and filter to find the recipes you want.', 'The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
   ['Earlier', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
   ['Before those', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
@@ -758,7 +796,7 @@ function viewRecipe(r) {
   const note = h('textarea', {id: 'note', placeholder: 'What worked? What would you change next time?', 'aria-label': 'New note', value: noteDraft[r.id] || '', oninput: e => { noteDraft[r.id] = e.target.value; }});
   const planned = steps.length && planOf(r), hasPlan = steps.length && jobs(r, c), changing = m.ask || askDraft[r.id];
   return [h('h2', {}, r.name),
-    r.about ? h('div', {class: 'note'}, h('strong', {}, 'What you changed'), '\n' + r.about, recipes.has(r.from) ? h('div', {}, h('button', {class: 'link', onclick: () => { location.hash = r.from; }}, 'See the original')) : null) : null,
+    changedBox(r), r.about ? h('div', {class: 'note'}, h('strong', {}, 'What you changed'), '\n' + r.about, recipes.has(r.from) ? h('div', {}, h('button', {class: 'link', onclick: () => { location.hash = r.from; }}, 'See the original')) : null) : null,
     h('div', {class: 'even'}, Object.entries(MARKS).map(([k, t]) => h('button', {'aria-pressed': String(!!m[k]), onclick: () => setMine(r.id, {[k]: !m[k], ...(k === 'cooked' && !m.cooked ? {want: false} : {})})}, t))),
     more.running(), facts.length ? h('dl', {}, facts.map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b)))) : null,
     steps.length ? more.cookButton(r) : null, planned && planned.ready > Date.now() ? h('p', {class: 'sub', id: 'plannedfor', style: 'margin:8px 0 0'}, planned.began ? `Cooking now, ready about ${when(planned.ready)}.` : `Planned to eat ${when(planned.eat)}. ${leadOf(planned.items).at > Date.now() ? 'Start' : 'Start time was'} ${when(leadOf(planned.items).at)}.`) : null,
@@ -836,7 +874,8 @@ let saving = false;
 async function saveTyped(r) {
   const d = draftOf(r), key = r ? r.id : 'new', name = str(d.name), steps = Calc.lines(d.steps), read = Calc.ingredients(d.ing);
   // A line that was not touched keeps everything already worked out about it, such as its weight.
-  const kept = read.map(i => { const o = r?.ingredients.find(o => o.group === i.group && (lineOf(o) === i.original || o.original === i.original)); return o ? {...o, original: i.original} : null; }), main = kept.some(o => o?.main), ing = read.map((i, n) => kept[n] || (main ? {...i, main: false} : i));
+  const same = i => JSON.stringify([i.group, i.item, i.amount, i.unit]), spare = (r?.ingredients || []).map(o => [same({...Calc.ingredients(lineOf(o))[0], group: o.group}), o]);
+  const kept = read.map(i => { const n = spare.findIndex(([k]) => k === same(i)); return n < 0 ? null : spare.splice(n, 1)[0][1]; }), main = kept.some(o => o?.main), ing = read.map((i, n) => kept[n] || (main ? {...i, main: false} : i));
   const stop = (t, k) => { say(t, true); $('add-' + k)?.focus(); };
   if (saving) return;
   if (!name) return stop('Give it a name first.', 'name');
@@ -847,12 +886,13 @@ async function saveTyped(r) {
   const gaps = told.map(Calc.duration), some = gaps.some(g => g != null), full = steps.length && gaps.every(g => g != null), meat = ing.find(i => i.main), id = r ? r.id : 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + '0';
   const x = clean({...(r || {}), id, name, typed: true, raw: {ing: d.ing, steps: d.steps}, type: d.type, serves: d.serves, prepMin: Calc.duration(d.prep), cookMin: Calc.duration(d.cook), cookTempC: d.heat, coreTempC: d.core,
     meatGrams: meat ? meat.grams : null, ingredients: ing, steps, gaps: {...(r?.gaps), photo: full ? gaps : null}});
+  if (r) { const v = versionsAfter(r, x); if (Object.keys(v).length < Object.values(r.versions).filter(Boolean).length) Object.assign(x, clean({...x, versions: v})); }
   saving = true;
   try {
     const planned = r && my(id).plan; if (planned) await setPlan(r, null);
-    const m = {...my(id), changed: Date.now(), ...(r ? {ask: null, own: {}} : {}), ...(d.section === 'auto' || d.section === 'keep' ? {} : {in: [d.section]})};
+    const m = {...my(id), changed: Date.now(), ...(r ? {ask: null, own: {}, was: r} : {}), ...(d.section === 'auto' || d.section === 'keep' ? {} : {in: [d.section]})};
     await save((s, t) => { s.put(x); t.put(m); });
-    recipes.set(id, x); mine.set(id, m); delete sizing[id]; delete drafts[key]; keepDraft();
+    recipes.set(id, x); mine.set(id, m); delete sizing[id]; delete cooker[id]; delete drafts[key]; keepDraft();
     say([`Saved ${name}${r ? '' : ' in ' + (sections().find(s => inOf(x).includes(s.id))?.name || 'All recipes')}.`, some && !full && 'Some steps had no time, so Plan my cook will use the prep and cook times.', planned && 'Your cooking plan was cleared, so plan it again.'].filter(Boolean).join(' '));
     if (r) await share?.edited(id); else share?.add([id]);
     if (r) history.back(); else location.replace('#' + id);      // so Back does not return to an empty form
@@ -940,7 +980,7 @@ opened.then(async () => {
   // A question waiting on Claude goes by ingredient number, so that recipe's list is not touched until it is finished.
   for (const r of await all('recipes')) {
     if (locked(r.id)) continue;
-    const was = r.steps.length; recipes.set(r.id, my(r.id).ask ? reword(r) : Calc.withMsg(Calc.justRub(reword(r))));
+    const was = r.steps.length; recipes.set(r.id, my(r.id).ask ? reword(r) : Calc.withMsg(Calc.justRub(reword(mended(r)))));
     if (r.steps.length !== was && my(r.id).plan) mine.set(r.id, {...my(r.id), plan: null});      // a plan made for steps that are gone
   }
   plug()?.LocalNotifications?.addListener('localNotificationActionPerformed', e => { const x = e.notification?.extra || {}; if (recipes.has(x.recipe)) location.hash = x.recipe; else if (x.to === 'meal' || x.to === 'thermo' || x.to === 'timers' || (/^cook-/.test(x.to) && recipes.has(x.to.slice(5)))) location.hash = x.to; });
