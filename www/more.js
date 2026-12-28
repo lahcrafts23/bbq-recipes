@@ -89,7 +89,7 @@ window.More = a => {
     // Only the ones with an amount worth showing.
     const uses = K.uses(r.ingredients, steps[n]).filter(i => Calc.amount(i, 1));
     const box = h('input', {id: 'mins', 'aria-label': 'Timer length', autocomplete: 'off', value: timerText[r.id + key] ?? mins(guess), onfocus: e => e.target.select(), oninput: e => { timerText[r.id + key] = e.target.value; }});
-    return h('div', {class: 'cook'}, h('p', {class: 'sub'}, r.name + (s.c === 'photo' ? '' : `, ${COOKERS[s.c]}`)),
+    return h('div', {class: 'cook'}, a.temps(r), h('p', {class: 'sub'}, r.name + (s.c === 'photo' ? '' : `, ${COOKERS[s.c]}`)),
       h('div', {class: 'found'}, h('h2', {}, pre && !n ? 'Set up' : `Step ${at + 1} of ${steps.length - pre}`), job ? h('span', {class: 'time'}, when(job.at, Date.now())) : null),
       h('progress', {max: steps.length, value: n + 1, 'aria-label': 'How far through'}),
       h('p', {class: 'huge'}, steps[n]), uses.length ? h('div', {class: 'need', id: 'need'}, h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {only: uses}))) : null, job ? [a.jobNotes(job), a.jobHow(job)] : null,
@@ -295,7 +295,7 @@ window.More = a => {
     const soon = first ? Math.ceil((now + (m.eat - whole.at)) / (5 * MIN)) * 5 * MIN : 0, item = (x, patch) => setMeal({items: m.items.map(y => y.id === x.id ? {...y, ...patch} : y)});
     const mine = saved().find(x => x.id === m.saved), groups = headcount(d).all;
     return [h('h2', {}, mine ? mine.name : 'Plan a whole meal'), d.length ? null : h('p', {}, 'Add your main, sides and sauces, and pick when you want to eat. You get one list that says when to start every step.'),
-      d.length && cards.length ? a.jumpBar([['dishes', 'Dishes'], groups && ['people', 'People'], ['mealtime', 'Time'], ['jobs', 'Jobs']]) : null, d.length ? h('h3', {id: 'dishes', 'data-jump': ''}, 'Dishes') : null,
+      a.temps(), d.length && cards.length ? a.jumpBar([['dishes', 'Dishes'], groups && ['people', 'People'], ['mealtime', 'Time'], ['jobs', 'Jobs']]) : null, d.length ? h('h3', {id: 'dishes', 'data-jump': ''}, 'Dishes') : null,
       d.map(x => h('details', {class: 'dish', id: 'dish-' + x.id}, h('summary', {}, h('b', {}, x.r.name), h('span', {class: 'sub'}, [groupOf(x.r) && `Feeds ${Math.max(1, Math.round(feeds(x)))}`, COOKERS[x.c], x.none ? 'no times known, so it is not in the list below' : mins(x.flow.total), (x.r.versions[x.c]?.tempC || x.r.cookTempC) && (x.r.versions[x.c]?.tempC || x.r.cookTempC) + ' °C'].filter(Boolean).join(', '))), h('div', {},
         Object.values(x.r.versions).some(Boolean) ? (() => { const s = h('select', {'aria-label': `How to cook ${x.r.name}`, onchange: e => item(x, {c: e.target.value})}, Object.keys(COOKERS).filter(k => k === 'photo' || x.r.versions[k]).map(k => h('option', {value: k}, COOKERS[k]))); s.value = x.c; return s; })() : null,
         groupOf(x.r) ? h('label', {class: 'gap'}, h('span', {}, 'Feeds how many people?'), h('input', {inputmode: 'numeric', autocomplete: 'off', 'aria-label': `How many ${x.r.name} feeds`, value: Math.max(1, Math.round(feeds(x))), onfocus: e => e.target.select(), onchange: e => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 500) item(x, sizeFor(x, v)); else e.target.value = Math.max(1, Math.round(feeds(x))); }})) : null,

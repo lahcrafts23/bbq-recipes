@@ -70,7 +70,11 @@ window.Thermo = a => {
     return {at: Date.now(), sent: newest, temps: temps.map((x, i) => off && off < 16 && off >> i & 1 ? null : x), battery: dp(101) ? Number(dp(101).value) : null};
   }
   const onPage = () => location.hash === '#thermo', typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
-  const redraw = () => { if (onPage() && !hunt && !typing() && !document.getElementById('thermodetails')?.childElementCount) draw(); };
+  // The temperatures in one line, for the pages used while cooking. It is filled in again as new ones arrive.
+  const old = () => !now || Date.now() - (now.sent || now.at) > 5 * MIN;
+  const inStrip = () => old() ? [h('span', {}, 'Waiting for the thermometer\u2026')] : s.probes.map((p, i) => p.kind === 'off' || now.temps[i] == null ? null : h('span', {}, `${p.kind === 'bbq' && /^Probe \d$/.test(p.name) ? 'BBQ' : p.name} `, h('b', {}, `${Math.round(now.temps[i])}\u00b0`), p.kind === 'meat' && p.target ? now.temps[i] >= p.target ? ' ready' : ` of ${p.target}\u00b0` : '')).filter(Boolean);
+  const strip = () => ready() && s.on ? h('button', {id: 'temps', 'aria-label': 'Thermometer', onclick: () => { location.hash = 'thermo'; }}, inStrip()) : null;
+  const redraw = () => { document.getElementById('temps')?.replaceChildren(...inStrip()); if (onPage() && !hunt && !typing() && !document.getElementById('thermodetails')?.childElementCount) draw(); };
   const ready = () => !!(plug() && s.id && s.secret && s.device);
   async function tick(force) {
     if (s.on && behind()) return look();
@@ -78,7 +82,7 @@ window.Thermo = a => {
     if (s.on && Date.now() - s.on > 24 * 60 * MIN) { s.on = 0; keep(); return; }
     busy = true; last = Date.now();
     try {
-      now = await read(); err = ''; trouble = 0;
+      now = await read(); err = ''; if (trouble > 5) say(''); trouble = 0;
       if (s.on && Date.now() - now.sent < OLD) { s.hist.push([now.at, ...now.temps]); s.hist = s.hist.filter(x => x[0] > Date.now() - KEEP); await alarms(); }
       keep();
     } catch (e) { console.warn(e.message); err = why(e); if (++trouble === 6 && s.on) ring('No temperatures', 'The app has not been able to read the thermometer for a few minutes.'); }
@@ -261,5 +265,5 @@ window.Thermo = a => {
         s.beep ? h('button', {id: 'thermonobeep', style: 'margin-left:8px', onclick: async () => { const size = s.beep.size; delete s.beep; keep(); draw(); await send('Preset_Temperature', text64(Array(size).fill(0))).catch(e => console.error(e)); }}, 'Turn its beep off') : null, h('p', {style: 'margin-top:14px'}, 'For sorting out problems:'), h('button', {id: 'thermoread', onclick: showDetails}, 'Read its settings'), h('div', {id: 'thermodetails'}), h('button', {class: 'link', style: 'display:block;margin-top:14px', onclick: () => { behind()?.stop().catch(e => console.error(e)); s = {...fresh(), id: s.id}; token = now = null; err = ''; last = 0; keep(); draw(); }}, 'Disconnect the thermometer'))) ];
   }
   if (plug()) { timer = setInterval(() => tick(), 5000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); battery(); } }); setTimeout(battery); if (s.beepWas && ready()) setTimeout(() => { if (!hunt) putBack().catch(e => console.error(e)); }, 3000); behind()?.addListener?.('open', () => { location.hash = 'thermo'; }); }
-  return {view, decode, tick, tracking: () => !!s.on};
+  return {view, strip, ready, decode, tick, tracking: () => !!s.on};
 };
