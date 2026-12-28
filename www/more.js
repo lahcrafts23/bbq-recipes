@@ -75,6 +75,8 @@ window.More = a => {
     const off = f.items.find(x => x.off >= f.off && x.kind !== 'fire'), start = s.seen?.[on.key], end = off ? s.seen?.[off.key] : Date.now(), m = start && end ? Math.round((end - start) / MIN) : 0;
     return m >= want * .4 && m <= want * 2.5 ? m : 0;
   }
+  // A step that takes only some of an ingredient, or one that is used again in another step.
+  const partOf = (step, steps, uses, r) => /\b(half|quarter|third|some|rest of|remaining|remainder|reserved?|set aside|leftover|little|splash|sprinkle|tablespoons?|teaspoons?|tbsp|tsp|\d+ ?(g|ml|kg|l|litres?))\b/i.test(step) || steps.filter(t => t !== step).some(t => K.uses(r.ingredients, t).some(i => uses.includes(i)));
   function viewCook(r) {
     const s = cooking[r.id] ||= {at: Date.now(), n: 0, c: a.chosen(r)};
     if (s.c !== 'photo' && !r.versions[s.c]) s.c = 'photo';
@@ -92,7 +94,7 @@ window.More = a => {
     return h('div', {class: 'cook'}, a.temps(r), h('p', {class: 'sub'}, r.name + (s.c === 'photo' ? '' : `, ${COOKERS[s.c]}`)),
       h('div', {class: 'found'}, h('h2', {}, pre && !n ? 'Set up' : `Step ${at + 1} of ${steps.length - pre}`), job ? h('span', {class: 'time'}, when(job.at, Date.now())) : null),
       h('progress', {max: steps.length, value: n + 1, 'aria-label': 'How far through'}),
-      h('p', {class: 'huge'}, steps[n]), uses.length ? h('div', {class: 'need', id: 'need'}, h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {only: uses}))) : null, job ? [a.jobNotes(job), a.jobHow(job)] : null,
+      h('p', {class: 'huge'}, steps[n]), uses.length ? h('div', {class: 'need', id: 'need'}, h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {only: uses})), partOf(steps[n], steps, uses, r) ? h('p', {class: 'sub', id: 'partof'}, 'This is the full amount for the recipe. Check the step for how much goes in now.') : null) : null, job ? [a.jobNotes(job), a.jobHow(job)] : null,
       running ? timerBox(running) : h('div', {class: 'timer'}, box, h('button', {onclick: () => { const m = Calc.duration(box.value); if (!m || m > 7 * 1440) { say('Type a time such as 45 min or 2 h 30.'); box.focus(); return; } startTimer(r, key, label, m); }}, 'Start timer')),
       last ? null : h('p', {class: 'sub upnext'}, `Next: ${steps[n + 1]}`),
       others.length ? [h('h3', {}, 'Other timers'), others.map(t => timerBox(t, true))] : null,
