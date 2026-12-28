@@ -87,11 +87,12 @@
     return {starts: before.map(b => first + b * 60000), ready: first + total * 60000, total};
   }
   // Claude's answer about a change, out of whatever was copied: the whole reply or just the block at the end.
-  function readAnswer(text) {
+  const readRecipes = text => readAnswer(text, d => Array.isArray(d.recipes) && d.recipes.length > 0);
+  function readAnswer(text, fits = d => ['yes', 'partly', 'no'].includes(d.works)) {
     const t = String(text || ''), tries = [...t.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map(m => m[1]).reverse();
     const at = t.search(/\{\s*["“]bbq["”]/); if (at >= 0) tries.push(t.slice(at, t.lastIndexOf('}') + 1));
     for (const s of tries) for (const v of [s, s.replace(/[“”]/g, '"')]) {
-      try { const d = JSON.parse(v); if (d && d.bbq === 1 && ['yes', 'partly', 'no'].includes(d.works)) return d; } catch {}
+      try { const d = JSON.parse(v); if (d && d.bbq === 1 && fits(d)) return d; } catch {}
     }
     return null;
   }
@@ -248,6 +249,6 @@
     return {meat: MEATS.includes(r.type) ? r.type : named ? named[0] : 'No meat',
       dish: MEATS.includes(r.type) ? 'Main meals' : r.type === 'Other' && section(r) === 'drinks' ? 'Drinks and preserves' : r.type};
   }
-  const api = {MEATS, kindOf, dry, justRub, inRub, withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {MEATS, kindOf, dry, justRub, inRub, withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);
