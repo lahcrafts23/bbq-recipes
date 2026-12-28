@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(ScreenOnPlugin.class);
         registerPlugin(UpdaterPlugin.class);
+        registerPlugin(ThermoPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Back steps back inside the app, and only leaves it from the first screen.

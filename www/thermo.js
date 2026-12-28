@@ -5,9 +5,9 @@ window.Thermo = a => {
   const {h, say, draw, plug, num, str, arr, clock, mins, MIN, recipes, allowed} = a;
   // New Zealand accounts are in the first one. The others are only tried when that does not work.
   const HOSTS = ['openapi.tuyaus.com', 'openapi-ueaz.tuyaus.com', 'openapi.tuyaeu.com', 'openapi-weaz.tuyaeu.com', 'openapi-sg.iotbing.com', 'openapi.tuyain.com'];
-  const EVERY = 30000, OLD = 6 * MIN, KEEP = 12 * 60 * MIN;
+  const EVERY = 30000, OLD = 10 * MIN, KEEP = 12 * 60 * MIN;
   const fresh = () => ({probes: [1, 2, 3, 4].map(n => ({name: `Probe ${n}`, kind: n === 4 ? 'bbq' : 'meat', target: 0, low: 0, high: 0})), hist: [], on: 0});
-  let s = fresh(), token = null, now = null, err = '', busy = false, setup = {}, found = [], timer = 0, trouble = 0, last = 0;
+  let s = fresh(), token = null, now = null, err = '', busy = false, setup = {}, found = [], timer = 0, trouble = 0, last = 0, free = true, checked = 0;
   try { const x = JSON.parse(localStorage.thermo || '{}'); s = {...s, ...x, probes: s.probes.map((p, i) => ({...p, ...arr(x.probes)[i]})), hist: arr(x.hist)}; } catch {}
   const keep = () => { try { localStorage.thermo = JSON.stringify(s); } catch (e) { console.error(e); } };
   const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -26,6 +26,24 @@ window.Thermo = a => {
     try { return await get(s, path, token.v); } catch (e) { if (e.code !== 1010 && e.code !== 1011) throw e; token = await signIn(s); return get(s, path, token.v); }
   }
   // Tuya's reasons, in words that say what to do.
+  // On the phone, a part of the app that runs behind the lock screen does the watching and the ringing. This only shows it.
+  const behind = () => plug()?.Thermo;
+  const watch = () => behind().start({config: JSON.stringify({id: s.id, secret: s.secret, host: s.host, device: s.device, celsius: !!s.celsius, on: s.on, probes: s.probes.map(({name, kind, target, low, high, rev}) => ({name, kind, target, low, high, rev: rev || 0}))})});
+  async function look() {
+    if (busy || document.hidden) return; busy = true;
+    try {
+      const x = await behind().state({since: s.hist.at(-1)?.[0] || 0}); free = x.free;
+      if (!x.running && x.stopped === s.on) { s.on = 0; keep(); say('Tracking has stopped.'); }      // from the notification, or after a day
+      else if (!x.running && Date.now() - checked > 15000) { checked = Date.now(); await watch(); }      // the phone closed the app, so carry on
+      else if (x.running && x.on === s.on) {
+        checked = 0; const newer = x.at !== now?.at || x.failed !== trouble; trouble = x.failed; err = x.failed ? why(x.code === -1 ? null : new Refused({code: x.code, msg: x.message})) : '';
+        if (x.temps) now = {at: x.at, sent: x.sent, temps: x.temps, battery: x.battery < 0 ? null : x.battery};
+        if (x.hist.length) { s.hist.push(...x.hist); s.hist = s.hist.filter(y => y[0] > Date.now() - KEEP); keep(); }
+        if (!newer) { busy = false; return; }
+      }
+    } catch (e) { console.error(e); }
+    busy = false; redraw();
+  }
   function why(e) {
     if (!(e instanceof Refused)) return 'Could not reach Tuya. Check your internet, then try again.';
     const m = e.message;
@@ -55,6 +73,7 @@ window.Thermo = a => {
   const redraw = () => { if (onPage() && !typing()) draw(); };
   const ready = () => !!(plug() && s.id && s.secret && s.device);
   async function tick(force) {
+    if (s.on && behind()) return look();
     if (!ready() || busy || !force && (!s.on && !onPage() || document.hidden && !s.on || Date.now() - last < (trouble ? 2 : 1) * EVERY - 2000)) return;
     if (s.on && Date.now() - s.on > 24 * 60 * MIN) { s.on = 0; keep(); return; }
     busy = true; last = Date.now();
@@ -134,26 +153,29 @@ window.Thermo = a => {
       field('tuya-id', 'Access ID', setup.id || s.id || ''), field('tuya-secret', 'Access Secret', setup.secret || '', {type: 'password'}), setup.ask ? field('tuya-device', 'Device ID, only if the app cannot find it by itself', setup.device || '') : null,
       h('button', {class: 'main', id: 'tuya-go', style: 'width:100%;margin-top:16px', disabled: !!setup.busy, onclick: connect}, setup.busy ? 'Connecting\u2026' : 'Connect'), h('p', {class: 'sub'}, 'Never share these keys, as they give access to everything in your Smart Life account.')];
   }
-  function setProbe(i, patch) { Object.assign(s.probes[i], patch, 'name' in patch ? {} : {rung: 0, warm: false}); keep(); draw(); }
+  function setProbe(i, patch) { const p = s.probes[i]; Object.assign(p, patch, Object.keys(patch).every(k => k === 'name') ? {} : {rung: 0, warm: false, rev: (p.rev || 0) + 1}); keep(); draw(); if (s.on && behind()) watch().catch(e => console.error(e)); }
   const degrees = (id, label, i, k) => h('label', {class: 'gap'}, h('span', {}, label), h('input', {id, inputmode: 'numeric', autocomplete: 'off', value: s.probes[i][k] || '', onfocus: e => e.target.select(), onchange: e => { const t = e.target.value.trim(), v = Math.round(Number(t)); if (!t || v >= 1 && v <= 400) setProbe(i, {[k]: t ? v : 0}); else { e.target.value = s.probes[i][k] || ''; say('Type a temperature in \u00b0C, such as 95.'); } }}));
   function card(p, i) {
     const t = now?.temps[i], n = i + 1, kind = h('select', {'aria-label': `What probe ${n} is in`, onchange: e => setProbe(i, {kind: e.target.value})}, [['meat', 'In the meat'], ['bbq', 'Measuring the BBQ'], ['off', 'Not using it']].map(([v, x]) => h('option', {value: v}, x))); kind.value = p.kind;
-    const list = [...recipes.values()].filter(r => r.coreTempC).sort((x, y) => x.name.localeCompare(y.name)), from = h('select', {'aria-label': `Recipe for probe ${n}`, onchange: e => { const r = recipes.get(e.target.value); if (!r) return; const q = s.probes.findIndex(x => x.kind === 'bbq'), heat = num(r.cookTempC); if (q >= 0 && heat) Object.assign(s.probes[q], {low: heat - 15, high: heat + 15, rung: 0, warm: false}); setProbe(i, {name: r.name.split(/ [\u2013-] /)[0].slice(0, 30), target: r.coreTempC}); }}, h('option', {value: ''}, 'Fill in from a recipe'), list.map(r => h('option', {value: r.id}, r.name)));
+    const list = [...recipes.values()].filter(r => r.coreTempC).sort((x, y) => x.name.localeCompare(y.name)), from = h('select', {'aria-label': `Recipe for probe ${n}`, onchange: e => { const r = recipes.get(e.target.value); if (!r) return; const q = s.probes.findIndex(x => x.kind === 'bbq'), heat = num(r.cookTempC); if (q >= 0 && heat) Object.assign(s.probes[q], {low: heat - 15, high: heat + 15, rung: 0, warm: false, rev: (s.probes[q].rev || 0) + 1}); setProbe(i, {name: r.name.split(/ [\u2013-] /)[0].slice(0, 30), target: r.coreTempC}); }}, h('option', {value: ''}, 'Fill in from a recipe'), list.map(r => h('option', {value: r.id}, r.name)));
     return h('section', {class: 'panel probe'}, h('div', {class: 'reading'}, h('h3', {}, h('i', {class: `s${n}`}), `${n}. ${p.name}`), p.kind === 'off' ? null : h('b', {class: 'big'}, t == null ? 'No probe' : `${Math.round(t)} \u00b0C`)), p.kind === 'off' ? null : h('p', {class: 'sub'}, p.kind === 'meat' ? guess(i) : p.low && p.high && t != null ? t < p.low ? 'Colder than you want' : t > p.high ? 'Hotter than you want' : 'Just right' : ''),
       h('details', {}, h('summary', {}, p.kind === 'meat' ? p.target ? `Alarm at ${p.target} \u00b0C` : 'Set an alarm' : p.kind === 'bbq' ? p.low && p.high ? `Alarm outside ${p.low} to ${p.high} \u00b0C` : 'Set an alarm' : 'Use this probe'), h('div', {}, kind,
         p.kind === 'off' ? null : field(`probe-name-${n}`, 'Name', p.name, {maxlength: 30, onchange: e => setProbe(i, {name: str(e.target.value) || `Probe ${n}`})}),
         p.kind === 'meat' ? [list.length ? h('div', {style: 'margin-top:12px'}, from) : null, degrees(`target-${n}`, 'Ready at, in \u00b0C', i, 'target')] : p.kind === 'bbq' ? [degrees(`low-${n}`, 'Too cold under, in \u00b0C', i, 'low'), degrees(`high-${n}`, 'Too hot over, in \u00b0C', i, 'high')] : null)));
   }
+  async function battery() { if (behind() && onPage()) try { const x = await behind().state({since: 1e15}); if (x.free !== free) { free = x.free; redraw(); } } catch (e) { console.error(e); } }
   function view() {
     if (!ready()) return viewSetup();
-    if (!now && !busy && !err) setTimeout(() => tick(true));
+    if (!now && !busy && !err) setTimeout(() => { tick(true); battery(); });
     const old = now && Date.now() - now.sent > OLD;
     return [h('h2', {}, 'Thermometer'), err ? h('p', {class: 'panel', id: 'thermoerr', role: 'status'}, err) : !now ? h('p', {role: 'status'}, 'Reading the thermometer\u2026') : old ? h('p', {class: 'panel', role: 'status'}, `The last reading was at ${clock(now.sent)}. Check the thermometer is on and has WiFi.`) : h('p', {class: 'sub', role: 'status'}, [`Read at ${clock(now.at)}`, now.battery != null && `battery ${now.battery}%`].filter(Boolean).join(', ')),
       s.probes.map(card),
-      s.on ? h('button', {id: 'thermostop', style: 'width:100%', onclick: () => { s.on = 0; keep(); draw(); }}, 'Stop tracking') : h('button', {class: 'main', id: 'thermostart', style: 'width:100%', onclick: async () => { s.on = Date.now(); s.hist = []; s.probes.forEach(p => { p.rung = 0; p.warm = false; }); keep(); draw(); const N = plug()?.LocalNotifications; if (N && !await allowed(N).catch(() => false)) say('Notifications are blocked, so alarms will only show inside the app.', true); tick(true); }}, 'Start tracking this cook'),
-      h('p', {class: 'sub'}, s.on ? 'Keep this app open on the screen. The alarms and the graph stop if you close it, switch apps or lock the phone, so set an alarm on the thermometer too.' : 'Tracking turns on the alarms, the graph and the ready time.'), chart(),
-      h('details', {}, h('summary', {}, 'Thermometer settings'), h('div', {}, h('p', {}, 'Do the temperatures look far too high or too low? Try the other way of reading them.'), h('button', {onclick: () => { s.celsius = !s.celsius; s.hist = []; now = null; keep(); draw(); }}, 'Change how it is read'), h('button', {class: 'link', style: 'display:block;margin-top:14px', onclick: () => { s = {...fresh(), id: s.id}; token = now = null; err = ''; last = 0; keep(); draw(); }}, 'Disconnect the thermometer'))) ];
+      s.on ? h('button', {id: 'thermostop', style: 'width:100%', onclick: () => { s.on = 0; checked = 0; keep(); draw(); behind()?.stop().catch(e => console.error(e)); }}, 'Stop tracking') : h('button', {class: 'main', id: 'thermostart', style: 'width:100%', onclick: async () => { s.on = Date.now(); s.hist = []; s.probes.forEach(p => { p.rung = 0; p.warm = false; }); keep(); draw(); const N = plug()?.LocalNotifications; if (N && !await allowed(N).catch(() => false)) say('Notifications are blocked, so you will not hear any alarms. Allow them for What\u2019s Cooking in your phone settings.', true); if (behind()) { checked = Date.now(); await watch().catch(e => { console.error(e); s.on = 0; keep(); say('Tracking could not start. Close the app, open it and try again.', true); }); setTimeout(tick, 2500); draw(); } else tick(true); }}, 'Start tracking this cook'),
+      h('p', {class: 'sub'}, s.on ? behind() ? 'You can lock your phone or use other apps. Your phone needs internet, and the thermometer needs WiFi.' : 'Keep this app open on the screen, or the alarms stop.' : 'Tracking turns on the alarms, the graph and the ready time.'),
+      behind() && !free ? h('section', {class: 'panel', id: 'thermobattery'}, h('p', {}, 'Your phone may put the tracking to sleep on a long cook to save battery. Let the app keep running.'), h('button', {class: 'main', onclick: () => behind().battery().catch(e => { console.error(e); say('Open your phone settings, then Apps, What\u2019s Cooking, Battery, and choose Unrestricted.', true); })}, 'Keep it running')) : null,
+      behind() ? h('button', {id: 'thermotest', style: 'width:100%;margin-bottom:14px', onclick: async () => { const N = plug()?.LocalNotifications; if (N && !await allowed(N).catch(() => false)) return say('Notifications are blocked. Allow them for What\u2019s Cooking in your phone settings.', true); behind().test().catch(e => console.error(e)); say('Lock your phone now. The alarm will ring in 10 seconds.'); }}, 'Test the alarm') : null, chart(),
+      h('details', {}, h('summary', {}, 'Thermometer settings'), h('div', {}, h('p', {}, 'Do the temperatures look far too high or too low? Try the other way of reading them.'), h('button', {onclick: () => { s.celsius = !s.celsius; s.hist = []; now = null; keep(); draw(); if (s.on && behind()) watch().catch(e => console.error(e)); }}, 'Change how it is read'), h('button', {class: 'link', style: 'display:block;margin-top:14px', onclick: () => { behind()?.stop().catch(e => console.error(e)); s = {...fresh(), id: s.id}; token = now = null; err = ''; last = 0; keep(); draw(); }}, 'Disconnect the thermometer'))) ];
   }
-  if (plug()) { timer = setInterval(() => tick(), 5000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); }); }
+  if (plug()) { timer = setInterval(() => tick(), 5000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); battery(); } }); setTimeout(battery); behind()?.addListener?.('open', () => { location.hash = 'thermo'; }); }
   return {view, decode, tick, tracking: () => !!s.on};
 };

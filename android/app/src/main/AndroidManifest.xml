@@ -27,6 +27,15 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+        <!-- Watches the thermometer while a cook is tracked, so its alarms work with the phone locked. -->
+        <service
+            android:name=".ThermoService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Reads the cooking thermometer during a cook the person has started, and rings when the food is ready" />
+        </service>
     </application>
 
     <!-- Permissions -->
@@ -36,6 +45,12 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Step reminders need to go off on the minute, like an alarm clock -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- The thermometer tracking: keeps going in the background, and asks to be left alone by battery saving -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- So "Take a photo" in the cook log can find the camera app. -->
     <queries><intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent></queries>
 </manifest>

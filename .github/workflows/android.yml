@@ -53,7 +53,7 @@ jobs:
         run: |
           export BUILD_NUMBER=$(( ${{ github.run_number }} + 10 ))
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
-          cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon --stacktrace
+          cd android && chmod +x gradlew && ./gradlew :app:testDebugUnitTest assembleRelease --no-daemon --stacktrace
 
       - name: Put it on the release
         if: env.KEYSTORE_FILE != ''
