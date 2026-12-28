@@ -320,6 +320,7 @@ window.More = a => {
         mine ? h('p', {class: 'sub'}, 'This meal is saved, and any changes you make are saved too.')
           : panel('Save this meal for later', h('input', {id: 'meal-name', 'aria-label': 'Name for this meal', autocomplete: 'off', value: mealName ?? nameFor(m), onfocus: e => e.target.select(), oninput: e => { mealName = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') saveMeal(e.target.value); }}),
             h('button', {class: 'main', id: 'meal-save', style: 'width:100%;margin-top:10px', onclick: () => saveMeal($('meal-name').value)}, 'Save this meal')),
+        askSend(), h('button', {id: 'sendmeal', style: 'width:100%;margin-top:14px', onclick: () => sendMeal({m, name: mine ? mine.name : str(mealName) || nameFor(m)})}, WEB ? 'Copy this meal to send' : 'Send this meal to someone'), d.some(x => a.share()?.changed(x.id)) ? h('p', {class: 'sub', id: 'theirs'}, `You have changed your copy of ${d.filter(x => a.share().changed(x.id)).map(x => x.r.name).join(', ')}. Other people see the original recipe.`) : null,
         savedMeals(m),
         h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => { d.forEach(sizeUp); addRecipes(d.map(x => x.r)); }}, 'Add it all to the shopping list'), h('button', {class: 'link', onclick: () => { mealName = null; setMeal({items: [], done: [], remind: false, saved: null, people: 0}); }}, mine ? 'Put it away and start a new meal' : 'Clear this meal'))] : null,
       d.length ? null : savedMeals(m)];
@@ -328,27 +329,63 @@ window.More = a => {
   const dated = t => `${new Date(t).toLocaleDateString('en-NZ', {weekday: 'short', day: 'numeric', month: 'short'}).replace(',', '')}, ${clock(t)}`;
   function plans() {
     const m = meal(), open = dishes(m).length > 0, isOpen = x => open && m.saved === x.id;
-    const whole = x => { const l = line(x); return {id: x.id, name: x.name, sub: `Whole meal: ${l.d.map(y => y.r.name.split(/ [\u2013-] |\(/)[0].trim()).join(', ')}`, eat: x.eat, end: x.eat, start: (l.cards.find(y => !y.items[0].eve || y.at > Date.now()) || l.cards[0])?.at}; };
+    const whole = x => { const l = line(x); return {id: x.id, name: x.name, m: x, sub: `Whole meal: ${l.d.map(y => y.r.name.split(/ [\u2013-] |\(/)[0].trim()).join(', ')}`, eat: x.eat, end: x.eat, start: (l.cards.find(y => !y.items[0].eve || y.at > Date.now()) || l.cards[0])?.at}; };
     const list = saved().filter(x => dishes(x).length).map(x => ({...whole(isOpen(x) ? {...x, ...m, id: x.id} : x), open: () => { go('meal'); if (!isOpen(x)) openMeal(x); },
       drop: async () => { if (isOpen(x)) await setMeal({items: [], done: [], remind: false, saved: null, people: 0}); await a.setApp({meals: saved().filter(y => y.id !== x.id)}); }}));
     if (open && !saved().some(isOpen)) list.push({...whole({...m, id: 'open', name: nameFor(m)}), note: 'Not saved yet', open: () => go('meal'), drop: () => setMeal({items: [], done: [], remind: false, saved: null, people: 0})});
     for (const r of recipes.values()) {
       const p = my(r.id).plan && a.planOf(r); if (!p) continue;
-      list.push({id: r.id, name: r.name, sub: `One recipe: ${COOKERS[a.chosen(r)]}`, eat: p.eat, end: Math.max(p.eat, p.ready), start: a.leadOf(p.items).at, began: !!p.began, ready: p.ready, open: () => go(r.id), drop: () => a.setPlan(r, null)});
+      list.push({id: r.id, name: r.name, m: {items: [{id: r.id, c: a.chosen(r), before: 0, ...(p.meat ? {meat: p.meat} : {}), ...(!p.meat && !r.meatGrams && r.type !== 'Rubs' && Math.abs(a.scaleOf(r).k - 1) > .005 ? {k: a.scaleOf(r).k} : {})}], eat: p.eat, spare: p.spare || 0, ahead: p.ahead || 0, people: 0, done: []}, sub: `One recipe: ${COOKERS[a.chosen(r)]}`, eat: p.eat, end: Math.max(p.eat, p.ready), start: a.leadOf(p.items).at, began: !!p.began, ready: p.ready, open: () => go(r.id), drop: () => a.setPlan(r, null)});
     }
     return list;
   }
+  /* ---------- sending a planned meal to someone ---------- */
+  // The link holds the whole plan, so nothing is stored anywhere. Each dish is [id, name, cooker, minutes before, times, grams, one piece].
+  const pack = (m, name) => { const t = new TextEncoder().encode(JSON.stringify([1, name, m.eat, m.spare || 0, m.ahead || 0, m.people || 0, dishes(m).map(x => [x.id, x.r.name, x.c, x.before || 0, x.k || 0, x.meat?.grams || 0, x.meat?.one === undefined ? null : x.meat.one])])); return btoa(String.fromCharCode(...t)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  function unpack(code) {
+    try {
+      const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))); if (d[0] !== 1 || !arr(d[6]).length) return null;
+      const list = arr(d[6]).slice(0, 40).filter(Array.isArray), t = num(d[2]) || 0; let n = 0; for (const c of code) n = (n * 31 + c.charCodeAt(0)) >>> 0;
+      const items = a.mealItems(list.map(([id, , c, before, k, grams, one]) => ({id, c, before, k, meat: {grams, one}})));
+      return {id: 'sent' + n.toString(36), name: str(d[1]).slice(0, 80) || 'A meal', eat: t > 0 && t < 4e12 ? t : 0, spare: Math.min(240, Math.max(0, num(d[3]) || 0)), ahead: Math.max(0, num(d[4]) || 0), people: Math.min(500, Math.max(0, Math.round(num(d[5]) || 0))), done: [], items, names: Object.fromEntries(list.map(x => [str(x[0]), str(x[1]).slice(0, 120)]))};
+    } catch { return null; }
+  }
+  let sending = null;
+  // Friends can only open recipes that are shared, so any that are not get asked about first.
+  const lonely = m => a.share() ? dishes(m).filter(x => !a.share().shared(x.id) && a.share().canShare(x.id)) : [];
+  function sendMeal(x) { if (lonely(x.m).length) { sending = x; draw(); $('asksend')?.scrollIntoView({block: 'center'}); return; } send(x); }
+  async function send({m, name}) {
+    sending = null; draw(); const d = dishes(m), n = m.people || headcount(d).all, l = line(m), first = l.cards.find(y => !y.items[0].eve) || l.cards[0], s = a.share();
+    await a.shareText(name, [name, m.eat ? `Eating ${dated(m.eat)}` : '', n ? `For about ${n} ${n === 1 ? 'person' : 'people'}` : '', '', ...d.map(x => `- ${x.r.name}`), '', first && m.eat ? `Cooking starts ${dated(first.at)}` : '', s ? `See the recipes and the full plan:\n${s.link()}/#meal-${pack(m, name)}` : ''].filter((t, i, l) => t || l[i - 1]).join('\n').trim(), 'Send this meal');
+  }
+  const sendButton = (x, label, cls) => h('button', {class: cls, 'aria-label': `Share ${x.name}`, onclick: () => sendMeal(x)}, label);
+  const askSend = () => { if (!sending) return null; const x = sending, l = lonely(x.m), names = l.map(y => y.r.name).join(', '), one = l.length === 1;
+    return h('section', {class: 'panel', id: 'asksend'}, h('h3', {}, 'Share the recipes too?'), h('p', {}, `Only you can see ${names}. Your friends can open ${one ? 'it' : 'them'} if you share ${one ? 'it' : 'them'} with everyone.`),
+      h('div', {class: 'row'}, h('button', {class: 'main', onclick: async () => { await a.share().add(l.map(y => y.id)); send(x); }}, 'Share and send'), h('button', {onclick: () => send(x)}, 'Send without'), h('button', {class: 'link', onclick: () => { sending = null; draw(); }}, 'Cancel'))); };
+  // What someone sees when they open the link.
+  function viewSent(code) {
+    const x = unpack(code); if (!x) return [h('h2', {}, 'This link did not work'), h('p', {}, 'Part of it may be missing. Ask for it to be sent again, and copy all of it.'), h('button', {onclick: () => go('recipes')}, 'See all the recipes')];
+    const l = line(x), have = l.d, missing = x.items.filter(y => !recipes.has(y.id)), first = l.cards[0], now = Date.now(), had = saved().find(y => y.id === x.id), n = x.people || headcount(have).all;
+    const use = async () => { if (!had) { const {names, ...m} = x; if (!await a.setApp({meals: [m, ...saved()]})) { say('That did not save. Try again.'); return; } } if (meal().saved !== x.id) await openMeal(saved().find(y => y.id === x.id)); location.replace('#meal'); };
+    return [h('p', {class: 'sub', style: 'margin:0'}, 'A meal someone sent you'), h('h2', {}, x.name), x.eat ? h('p', {class: 'big'}, x.eat > now ? `Eat ${dated(x.eat)}` : `Was for ${dated(x.eat)}`) : null, n ? h('p', {}, `For about ${n} ${n === 1 ? 'person' : 'people'}.`) : null, first && x.eat > now ? h('p', {}, `Cooking starts ${dated(first.at)}.`) : null,
+      have.length ? h('button', {class: 'main', id: 'usemeal', style: 'width:100%', onclick: use}, had ? 'Open it in my plans' : 'Use this meal') : null, have.length ? h('p', {class: 'sub'}, 'You get your own copy, with every step and time. Changing it does not change theirs.') : null,
+      h('h3', {}, 'Dishes'), h('ul', {class: 'list', id: 'sentdishes'}, have.map(y => h('li', {}, h('button', {class: 'item', onclick: () => { sizeUp(y); go(y.id); }}, h('b', {}, y.r.name), h('span', {class: 'sub'}, [groupOf(y.r) && `Feeds ${Math.max(1, Math.round(feeds(y)))}`, y.c !== 'photo' && COOKERS[y.c], y.none ? '' : mins(y.flow.total)].filter(Boolean).join(', '))))), missing.map(y => h('li', {class: 'item'}, h('b', {}, x.names[y.id] || 'A recipe'), h('span', {class: 'sub'}, a.share()?.hidden(y.id) ? 'You deleted this one. Sharing in the menu can bring it back.' : 'Not here yet. It needs internet, or it may not be shared.')))),
+      l.cards.length && x.eat ? [h('h3', {}, 'What to do when'), h('ul', {class: 'list', id: 'sentjobs'}, l.cards.map(y => h('li', {}, h('div', {}, h('span', {class: 'time'}, dated(y.at)), h('b', {style: 'display:block'}, y.r.name), y.items.map(z => h('span', {class: 'part'}, z.text))))))] : null];
+  }
+  // For someone with the app, as a link opens the website.
+  const openLink = t => { const c = /#meal-([\w-]{20,})/.exec(t)?.[1]; if (c && unpack(c)) go('meal-' + c); else say('That is not a meal link. Copy the whole message, then paste it here.'); };
+  const linkBox = () => h('details', {id: 'gotlink'}, h('summary', {}, 'Someone sent me a meal'), h('div', {}, h('p', {}, 'Copy the message they sent, then paste it here.'), h('textarea', {id: 'meallink', rows: 3, 'aria-label': 'The message with the link'}), h('button', {class: 'main', style: 'margin-top:10px', onclick: () => openLink($('meallink').value)}, 'Open it')));
   function viewPlans() {
     const now = Date.now(), all = plans(), next = all.filter(x => x.end > now).sort((x, y) => x.eat - y.eat), past = all.filter(x => !(x.end > now)).sort((x, y) => y.eat - x.eat);
     const row = (x, old) => h('li', {class: 'planrow'}, h('div', {class: 'pickname'}, h('b', {}, x.name), h('span', {class: 'sub'}, x.sub),
         h('span', {class: 'plantime'}, old ? `Was for ${dated(x.eat)}` : `Eat ${dated(x.eat)}`),
         old || !x.start ? null : h('span', {class: 'plantime'}, x.began ? `Cooking now, ready about ${when(x.ready, now)}` : x.start > now ? `Start ${dated(x.start)}` : `Start time was ${dated(x.start)}`), x.note ? h('span', {class: 'sub'}, x.note) : null),
       removing === x.id ? h('div', {class: 'row'}, h('button', {class: 'main', onclick: async () => { removing = ''; await x.drop(); draw(); }}, 'Remove it'), h('button', {onclick: () => { removing = ''; draw(); }}, 'Keep it'))
-        : h('div', {class: 'row'}, h('button', {'aria-label': `Open ${x.name}`, onclick: x.open}, 'Open'), h('button', {class: 'link', 'aria-label': `Remove ${x.name}`, onclick: () => { removing = x.id; draw(); }}, 'Remove')));
-    return [h('h2', {}, 'My plans'), all.length ? null : h('p', {}, 'Nothing planned yet. Open a recipe and tap Plan my cook, or plan a whole meal.'),
+        : h('div', {class: 'row'}, h('button', {'aria-label': `Open ${x.name}`, onclick: x.open}, 'Open'), sendButton(x, 'Share'), h('button', {class: 'link', 'aria-label': `Remove ${x.name}`, onclick: () => { removing = x.id; draw(); }}, 'Remove')));
+    return [h('h2', {}, 'My plans'), askSend(), all.length ? null : h('p', {}, 'Nothing planned yet. Open a recipe and tap Plan my cook, or plan a whole meal.'),
       next.length ? [h('h3', {}, 'Coming up'), h('ul', {class: 'list', id: 'nextplans'}, next.map(x => row(x)))] : null,
       past.length ? [h('h3', {}, 'Earlier plans'), h('p', {class: 'sub'}, 'Open one to use it again. Removing a plan never removes the recipe.'), h('ul', {class: 'list', id: 'pastplans'}, past.map(x => row(x, true)))] : null,
-      h('button', {style: 'width:100%;margin-top:18px', onclick: () => go('meal')}, dishes(meal()).length ? 'Go to the meal you have open' : 'Plan a whole meal')];
+      h('button', {style: 'width:100%;margin-top:18px', onclick: () => go('meal')}, dishes(meal()).length ? 'Go to the meal you have open' : 'Plan a whole meal'), linkBox()];
   }
   // Choosing the recipes: a search box and the same filters as everywhere else. Each one is added or taken out with a tap.
   let mealFind = '';
@@ -422,9 +459,10 @@ window.More = a => {
     toBuyCount: () => shop().filter(x => !x.done).length,
     cookButton: r => a.stepsOf(r, a.chosen(r)).length ? h('button', {class: 'main', id: 'startcook', style: 'width:100%;margin-top:14px', onclick: () => startCook(r)}, cooking[r.id]?.c === a.chosen(r) && cooking[r.id].n ? 'Carry on cooking' : r.type === 'Rubs' ? 'Make it step by step' : 'Start cooking') : null,
     view(hash) {
-      if (hash !== was) { cameFrom = was; if (hash === 'meal-add' && was === 'meal') mealFind = ''; if (/^cook-/.test(hash)) beforeCook = was; if (/^log-/.test(hash)) lastBeforeLog = /^cook-/.test(was) ? beforeCook : was; was = hash; clearing = false; editing = removing = ''; }
+      if (hash !== was) { cameFrom = was; if (hash === 'meal-add' && was === 'meal') mealFind = ''; if (/^cook-/.test(hash)) beforeCook = was; if (/^log-/.test(hash)) lastBeforeLog = /^cook-/.test(was) ? beforeCook : was; was = hash; clearing = false; editing = removing = ''; sending = null; }
       const m = /^(cook|log)-(.+)$/.exec(hash), r = m && recipes.get(m[2]);
       if (r) return m[1] === 'log' ? viewLog(r) : a.stepsOf(r, a.chosen(r)).length ? viewCook(r) : null;
+      const sent = !Object.hasOwn(VIEWS, hash) && /^meal-([\w-]{20,})$/.exec(hash); if (sent) return viewSent(sent[1]);
       return Object.hasOwn(VIEWS, hash) ? VIEWS[hash]() : null;
     },
     gone(rid) { delete cooking[rid]; keepCooking(); for (const t of timers.filter(t => t.recipe === rid)) cancel(t); timers = timers.filter(t => t.recipe !== rid); keepTimers(); if (meal().items.some(x => x.id === rid)) setMeal({items: meal().items.filter(x => x.id !== rid)}); },

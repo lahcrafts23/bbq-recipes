@@ -48,7 +48,7 @@ window.Sharing = a => {
     if (busy || document.hidden || !force && Date.now() - last < 60000) return; busy = true; last = Date.now(); const before = recipes.size;
     try { await pull(); await push(); trouble = ''; } catch (e) { console.warn(e.message); trouble = WHY[e.code] || 'Could not reach the shared recipes. The app will try again.'; }
     busy = false; const at = location.hash.slice(1), still = !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
-    if (still && (at === 'sharing' || recipes.size !== before && (!at || at === 'recipes' || at.startsWith('s-')))) draw();
+    if (still && (at === 'sharing' || recipes.size !== before && (!at || at === 'recipes' || at.startsWith('meal-') && at !== 'meal-add' || at.startsWith('s-')))) draw();
   }
   // For a new recipe. Sent now, or the next time there is internet.
   async function add(ids) { const l = ids.filter(id => ID.test(id) && !has('on', id)); if (!l.length) return; l.forEach(id => put('wait', id)); await keep(); last = 0; sync(true); }
@@ -88,6 +88,6 @@ window.Sharing = a => {
       extra.length ? [h('h3', {}, 'Not shared yet'), h('p', {}, `${count(extra.length, 'recipe')} can only be seen by you.`), h('button', {id: 'shareall', onclick: async () => { await add(extra); draw(); }}, extra.length === 1 ? 'Share it' : `Share all ${extra.length}`)] : null,
       s.hid.length ? [h('h3', {}, 'Recipes you deleted'), h('button', {onclick: async () => { s.hid = []; s.rev = 0; await keep(); say('Getting them back\u2026'); await sync(true); draw(); }}, `Bring back ${count(s.hid.length, 'shared recipe')}`)] : null];
   }
-  return {KEY, news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
+  return {KEY, link, changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
     shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
 };

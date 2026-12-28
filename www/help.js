@@ -8,6 +8,7 @@ window.Help = a => {
       ['Work out when to start', 'Open the recipe, tap Plan, then Plan my cook. Set when you want to eat, and every step gets a time.', 's-all', 'Choose a recipe', 'schedule time ready reminder reminders'],
       ['Cook several dishes for one meal', 'Add your dishes, set when you want to eat, and you get one list of jobs with times.', 'meal', 'Plan a whole meal', 'menu guests party people feed'],
       ['See what I have planned', 'My plans lists every meal and recipe you have planned.', 'plans', 'My plans', 'saved schedule'],
+      ['Send a planned meal to someone', 'Tap Share beside it in My plans. They get a link with the dishes, times and recipes, and can use the plan themselves.', 'plans', 'My plans', 'share invite friends family link'],
       ['Set a timer', 'Tap a time to start it. You can run several at once.', 'timers', 'Timers', 'alarm clock minutes countdown'],
       ['Know how much charcoal to use', 'Pick the kind of fire and how long you need it. It also covers the vents.', 'coals', 'Charcoal guide', 'briquettes vents snake heat fire light chimney coal'],
       ['Know when meat is done', 'The best temperature for each kind of meat, and what is safe.', 'temps', 'Meat temperatures', 'temperature temp internal rare medium safe doneness'],
