@@ -1,0 +1,13 @@
+// The real server with a pretend AI in place of Cloudflare's, so the tests cost nothing and need no account.
+import site from '../site/worker.js';
+const say = d => ({output: [{type: 'reasoning', content: [{text: 'hmm'}]}, {type: 'message', content: [{type: 'output_text', text: 'Fine.\n```json\n' + JSON.stringify(d) + '\n```'}]}], usage: {input_tokens: 1500, output_tokens: 1000}});
+const run = async (model, o) => {
+  const t = o.input || o.messages.at(-1).content;
+  if (/spent please/.test(t)) throw new Error('4006: you have used up your daily free allocation of 10,000 neurons');
+  if (/broken please/.test(t) || /second please/.test(t) && /gpt/.test(model)) throw new Error('5000: no');
+  if (/second please/.test(t)) return {response: {bbq: 1, works: 'yes', answer: 'From the second one.', changes: []}, usage: {prompt_tokens: 100, completion_tokens: 100}};
+  if (/waffle please/.test(t)) return say({nope: 1});
+  if (/^Rewrite this recipe/.test(t)) return say({bbq: 1, works: 'yes', answer: 'Less smoke.', version: {setup: 'Fan oven.', steps: ['Heat the oven.', 'Bake it.'], minutes: [15, 180], tempC: 140, cookMin: 180}, tips: []});
+  return say({bbq: 1, works: 'yes', answer: 'Limes are sharper.', changes: [{do: 'change', n: 1, item: 'cabbage, red', amount: 2, unit: 'whole'}, {do: 'add', item: 'lime juice', amount: 30, unit: 'ml', grams: 30, gPerMl: 1}], tips: [], steps: ['Mix it with the lime.'], minutes: [15], prepMin: 15, cookMin: null, cookTempC: null, coreTempC: null});
+};
+export default {fetch: (q, env, c) => site.fetch(q, {...env, AI: {run}}, c)};

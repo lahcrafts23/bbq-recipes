@@ -40,13 +40,41 @@ async function add(req, db) {
   }
   return reply({done, refused});
 }
-async function api(req, db) {
+// Works out a change to a recipe with the AI that comes free with Cloudflare. The free part is 10,000 units a day for the whole account, and this
+// stops itself before that, so it cannot run up a bill. Units for each token: what goes in, what comes out.
+const MODELS = [['@cf/openai/gpt-oss-120b', 0.032, 0.0685, t => ({instructions: COOK, input: t, reasoning: {effort: 'medium'}, max_output_tokens: 8000})],
+  ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', 0.027, 0.205, t => ({messages: [{role: 'system', content: COOK}, {role: 'user', content: t}], max_tokens: 3000, temperature: 0.2})]];
+const COOK = 'You are a careful, experienced cook who changes recipes for a recipe app. Only help with recipes and food. Do exactly what the person asks and leave the rest of the recipe alone. Work out amounts carefully. Never suggest an unsafe temperature: chicken, turkey and mince need 75 °C in the middle, and whole cuts of pork need 63 °C with a 3 minute rest. Follow the output format exactly, and finish with the JSON code block.';
+const DAY = 9000, HOLD = 1300, ASKS = 25;
+const words = d => typeof d === 'string' ? d : typeof d?.response === 'string' ? d.response : d?.response ? '```json\n' + JSON.stringify(d.response) + '\n```' : typeof d?.choices?.[0]?.message?.content === 'string' ? d.choices[0].message.content
+  : (Array.isArray(d?.output) ? d.output : []).filter(x => x?.type === 'message').flatMap(x => Array.isArray(x.content) ? x.content : []).map(c => c?.text || '').join('') || (typeof d?.output_text === 'string' ? d.output_text : '');
+async function change(req, env) {
+  const d = await body(req), t = d?.text; if (typeof t !== 'string' || t.length < 20 || t.length > 16000) return reply({error: 'bad'}, 400);
+  if (!env.AI) return reply({error: 'off'}, 503);
+  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'ai ' + await hash(day + (req.headers.get('cf-connecting-ip') || ''));
+  const count = (w, n) => db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, ?3) ON CONFLICT (who, day) DO UPDATE SET n = n + ?3 RETURNING n').bind(w, day, n).first('n');
+  if (await count(who, 1) > ASKS) return reply({error: 'slow'}, 429);
+  if (await count('ai', HOLD) > DAY) { await count('ai', -HOLD); return reply({error: 'spent'}, 429); }
+  let used = 0;
+  try {
+    for (const [model, inn, out, ask] of MODELS) {
+      try {
+        const a = await env.AI.run(model, ask(t)), w = words(a), u = a?.usage || {}; used += Math.ceil((u.input_tokens ?? u.prompt_tokens ?? t.length / 3) * inn + (u.output_tokens ?? u.completion_tokens ?? 3000) * out);
+        if (/"bbq"/.test(w)) return reply({text: w}); console.error(model, 'gave no answer', JSON.stringify(a).slice(0, 300));
+      } catch (e) { console.error(model, e); if (/neuron|allocation|4006/i.test(e?.message)) return reply({error: 'spent'}, 429); }
+    }
+    return reply({error: 'no answer'}, 502);
+  } finally { await count('ai', Math.min(used, HOLD) - HOLD); }
+}
+async function api(req, env) {
+  const db = env.DB;
   const u = new URL(req.url), id = u.pathname.slice('/api/recipes/'.length); await make(db);
   if (u.pathname === '/api/recipes' && req.method === 'GET') {
     const since = Math.max(0, Math.floor(Number(u.searchParams.get('since'))) || 0), {results} = await db.prepare('SELECT id, rev, gone, body FROM recipes WHERE rev > ?1 ORDER BY rev LIMIT ?2').bind(since, PAGE).all();
     return reply({recipes: results.map(r => r.gone ? {id: r.id, gone: true} : {id: r.id, recipe: JSON.parse(r.body)}), rev: results.at(-1)?.rev || since, more: results.length === PAGE, claimed: !!await owner(db)});
   }
   if (u.pathname === '/api/recipes' && req.method === 'POST') return add(req, db);
+  if (u.pathname === '/api/change' && req.method === 'POST') return change(req, env);
   if (u.pathname === '/api/claim' && req.method === 'POST') {
     const d = await body(req); if (!d || !KEY.test(d.key)) return reply({error: 'bad'}, 400); const me = await hash(d.key);
     await db.prepare("INSERT INTO meta (k, v) VALUES ('owner', ?1) ON CONFLICT (k) DO NOTHING").bind(me).run(); return reply({owner: await owner(db) === me});
@@ -65,6 +93,6 @@ export default {
   async fetch(req, env) {
     if (!new URL(req.url).pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: HEAD});
-    try { return await api(req, env.DB); } catch (e) { console.error(e); return reply({error: 'broken'}, 500); }
+    try { return await api(req, env); } catch (e) { console.error(e); return reply({error: 'broken'}, 500); }
   },
 };

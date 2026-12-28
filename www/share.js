@@ -9,11 +9,11 @@ window.Sharing = a => {
   const keep = fn => save((r, m, p) => { fn?.(r, m, p); m.put(s); });
   const load = x => { s = {...fresh(), ...x}; if (!s.key) s.key = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join(''); };
   const link = () => HOME || location.origin;
-  async function ask(path, o) {
-    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000);
+  async function ask(path, o, wait = 20000) {
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), wait);
     try { const r = await fetch(HOME + path, {...o, signal: stop.signal}), d = await r.json().catch(() => null); if (!d || !r.ok) throw Object.assign(new Error(d?.error || `status ${r.status}`), {code: d?.error || ''}); return d; } finally { clearTimeout(t); }
   }
-  const post = (path, d) => ask(path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(d)});
+  const post = (path, d, wait) => ask(path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(d)}, wait);
   // Someone's notes on a recipe are theirs, so it stays with them even when it has been taken down for everyone.
   const used = id => { const m = my(id); return m.fav || m.cooked || m.want || m.plan || arr(m.notes).length || arr(m.log).length; };
   async function pull() {
@@ -88,6 +88,6 @@ window.Sharing = a => {
       extra.length ? [h('h3', {}, 'Not shared yet'), h('p', {}, `${count(extra.length, 'recipe')} can only be seen by you.`), h('button', {id: 'shareall', onclick: async () => { await add(extra); draw(); }}, extra.length === 1 ? 'Share it' : `Share all ${extra.length}`)] : null,
       s.hid.length ? [h('h3', {}, 'Recipes you deleted'), h('button', {onclick: async () => { s.hid = []; s.rev = 0; await keep(); say('Getting them back\u2026'); await sync(true); draw(); }}, `Bring back ${count(s.hid.length, 'shared recipe')}`)] : null];
   }
-  return {KEY, link, changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
+  return {KEY, link, work: async text => str((await post('/api/change', {text}, 150000)).text), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
     shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
 };

@@ -1,7 +1,7 @@
 // Shared recipes, against the real server run on this computer by wrangler. node tests/share.test.js <path to wrangler>
 const {chromium} = require('playwright'), {spawn} = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), a = require('assert');
 const at = path.join(__dirname, '..'), U = 'http://127.0.0.1:8149', store = fs.mkdtempSync(path.join(os.tmpdir(), 'share-')), HOME = 'https://whats-cooking.l-a-h-crafts23.workers.dev';
-const srv = spawn(process.argv[2] || 'npx', [...(process.argv[2] ? [] : ['wrangler']), 'dev', '--port', '8149', '--ip', '127.0.0.1', '--persist-to', store], {cwd: at, env: {...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1'}, detached: true}); let log = ''; srv.stdout.on('data', d => { log += d; }); srv.stderr.on('data', d => { log += d; });
+const srv = spawn(process.argv[2] || 'npx', [...(process.argv[2] ? [] : ['wrangler']), 'dev', '-c', 'tests/wrangler.jsonc', '--port', '8149', '--ip', '127.0.0.1', '--persist-to', store], {cwd: at, env: {...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1'}, detached: true}); let log = ''; srv.stdout.on('data', d => { log += d; }); srv.stderr.on('data', d => { log += d; });
 const stop = () => { try { process.kill(-srv.pid); } catch {} fs.rmSync(store, {recursive: true, force: true}); };
 const api = async (p, o = {}) => { const r = await fetch(U + p, {...o, ...(o.json ? {method: 'POST', body: JSON.stringify(o.json)} : {})}); return [r.status, await r.json()]; };
 const file = {format: 'bbq-recipes', version: 1, recipes: [
@@ -16,6 +16,11 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [
   const one = (await api('/api/recipes/tserver001'))[1].recipe; a.equal(one.name, 'Server test'); a.equal(one.evil, undefined);
   a.equal((await api('/api/recipes/tserver001', {method: 'DELETE', headers: {'x-key': J}}))[0], 403); a.equal((await api('/api/recipes/tserver001', {method: 'DELETE'}))[0], 403); a.equal((await api('/api/recipes/tserver001', {method: 'DELETE', headers: {'x-key': K}}))[0], 200); a.deepEqual((await api('/api/recipes'))[1].recipes, [{id: 'tserver001', gone: true}]);
   a.equal((await fetch(U + '/')).headers.get('x-robots-tag'), 'noindex'); a.equal((await fetch(U + '/api/nope')).status, 404);
+
+  // working out a change: the first AI, the second if that fails, and the free allowance is never passed
+  const work = (t, ip) => api('/api/change', {json: {text: 'I want to change this recipe. ' + t}, headers: {'cf-connecting-ip': ip || '1.1.1.1'}});
+  a.equal((await api('/api/change', {json: {text: 'x'}}))[0], 400); a.equal((await api('/api/change', {json: {text: 'x'.repeat(17000)}}))[0], 400);
+  a.match((await work('limes'))[1].text, /lime juice/); a.match((await work('second please'))[1].text, /From the second one/); a.deepEqual(await work('spent please'), [429, {error: 'spent'}]); a.equal((await work('broken please'))[0], 502); a.equal((await work('waffle please'))[0], 502);
 
   const b = await chromium.launch(), errs = [], person = async phone => {
     const c = await b.newContext({viewport: {width: 360, height: 780}}), p = await c.newPage(); p.setDefaultTimeout(7000); p.on('pageerror', e => errs.push(e.message)); await p.route('https://api.github.com/**', r => r.abort());
@@ -59,7 +64,17 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [
   await me.go('plans'); await me.evaluate(() => { window.sent = null; }); await me.click('.planrow >> text=Share'); await me.waitForFunction(() => window.sent); a.equal((await me.evaluate(() => window.sent.text)).split('#meal-')[1].slice(0, 60), mealcode.slice(5, 65)); await me.go('rmealonly01'); await me.click('text=Plan my cook'); await me.waitForSelector('.plan'); await me.go('plans'); await shot(me, '62-plans'); await me.click('[aria-label="Share Secret slaw \u2013 crème"]'); await me.waitForFunction(() => /^Secret slaw/.test(window.sent?.text)); const lone = (await me.evaluate(() => window.sent.text)).split('#')[1]; await cat.go(lone); await cat.waitForSelector('#sentdishes >> text=Secret slaw');
   await cat.go('meal-' + 'A'.repeat(30)); await cat.waitForSelector('text=This link did not work'); await cat.go('meal-' + Buffer.from(JSON.stringify([1, 'Odd', 1e13, -5, 'x', 1e9, [['nope12345', '<img src=x>', '__proto__', -4, 'k', {}, 3], null, 5]])).toString('base64url')); await cat.waitForSelector('text=Not here yet'); a.equal(await cat.locator('#view img, #usemeal').count(), 0);
   await bob.go('sharing'); await bob.waitForSelector('text=Send it to a friend'); a.equal(await bob.locator('#usecode, #ownercode').count(), 0);
+  // asking for a change on the website and in the app: no copying to Claude
+  await api('/api/recipes', {json: {key: K, recipes: [{...file.recipes[1], id: 'tslaw00001', name: 'Red slaw'}, {...file.recipes[0], id: 'tbrisk0001', name: 'Test brisket', versions: {}}]}});
+  for (const p of [await person(true), await person(false)]) {
+    await p.go('s-all'); await has(p, 'Red slaw'); await has(p, 'Test brisket'); await p.go('tslaw00001'); await p.waitForSelector('h2 >> text=Red slaw'); await p.click('.jump >> text=Change it'); await p.fill('#want', 'use lime'); await p.click('#want-go'); await p.waitForSelector('text=Yes, that works'); a.match(await p.innerText('#diff'), /lime juice/); await p.waitForSelector('text=Have a quick look before you save it'); await shot(p, '77-worked'); await p.click('button >> text=Change this recipe'); await p.waitForSelector('#waschanged'); a.match(await p.innerText('ol'), /with the lime/);
+    await p.click('.jump >> text=Change it'); await p.fill('#want', 'spent please'); await p.click('#want-go'); await p.waitForSelector('text=free changes for today are used up'); await shot(p, '78-spent'); await p.click('text=Cancel'); a.equal(await p.inputValue('#want'), 'spent please');
+    await p.go('tbrisk0001'); await p.click('#way .ways >> text=Normal'); await p.click('#way >> text=Write a'); await p.waitForSelector('text=This recipe now has'); await p.waitForSelector('ol >> text=Bake it.');
+  }
   // a stranger cannot flood it
   let codes = []; for (let i = 0; i < 4; i++) codes.push((await api('/api/recipes', {json: {key: J, recipes: Array.from({length: 15}, (_, n) => ({id: `tflood${i}x${n}`, name: 'Spam'}))}}))[0]); a.ok(codes.includes(429), String(codes));
-  a.ok(await bob.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); a.deepEqual(errs, []); console.log('share ok'); await b.close(); stop(); process.exit(0);
+  a.ok(await bob.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); 
+  // the day's allowance runs out before Cloudflare's does
+  let got = 0; for (let i = 0; i < 90; i++) { const x = await work('limes', '2.2.2.' + (i % 60)); if (x[0] === 200) got++; else { a.deepEqual(x, [429, {error: 'spent'}]); break; } } a.ok(got > 30 && got < 90, 'worked ' + got);
+  a.deepEqual(errs, []); console.log('share ok'); await b.close(); stop(); process.exit(0);
 })().catch(e => { console.error(e, log.slice(-600)); stop(); process.exit(1); });
