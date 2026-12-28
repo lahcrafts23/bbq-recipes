@@ -60,11 +60,24 @@ window.Sharing = a => {
     : has('wait', r.id) ? h('p', {class: 'sub', id: 'shared', style: 'margin-top:14px'}, 'This will be shared when you have internet.')
     : ID.test(r.id) ? h('p', {class: 'sub', id: 'shared', style: 'margin-top:14px'}, 'Only you can see this recipe.', h('button', {class: 'link', style: 'display:block', onclick: async () => { await add([r.id]); draw(); }}, 'Share it with everyone')) : null;
   async function claim() { try { s.owner = (await post('/api/claim', {key: s.key})).owner === true; claimed = true; await keep(); say(s.owner ? 'Done. You can now take down any recipe.' : 'Someone else has already done this.', !s.owner); draw(); } catch (e) { console.error(e); say('Could not reach the shared recipes. Check your internet, then try again.', true); } }
+  // The owner code is this phone's key. Typed into another phone, it makes that one the owner too.
+  let code = '', showing = false;
+  async function useCode() {
+    const k = code.toLowerCase().replace(/[^0-9a-f]/g, ''); if (k.length !== 48) { say('That is not an owner code. Copy all of it, then try again.', true); return; }
+    let ok; try { ok = (await post('/api/claim', {key: k})).owner === true; } catch (e) { console.error(e); say('Could not reach the shared recipes. Check your internet, then try again.', true); return; }
+    if (!ok) { say('That code is not the owner\u2019s. Check it, then try again.', true); return; }
+    s.key = k; s.owner = true; claimed = true; code = ''; await keep(); say('Done. This phone is the owner now.'); draw();
+  }
+  const pairs = k => k.match(/.{4}/g).join(' ');
+  const ownerCode = () => SITE ? null : s.owner ? h('section', {class: 'panel', id: 'ownercode'}, h('h3', {}, 'Changing phones?'), h('p', {}, 'Your owner code makes a new phone the owner. Keep it somewhere safe, because the backup does not include it.'),
+      showing ? [h('p', {id: 'code', style: 'overflow-wrap:anywhere;user-select:text;-webkit-user-select:text'}, pairs(s.key)), h('p', {}, 'Do not send this to friends. Anyone with it can take down recipes.'), h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => a.shareText('What\u2019s Cooking owner code', `What\u2019s Cooking owner code (keep private): ${pairs(s.key)}`)}, 'Save the code'), h('button', {onclick: () => { showing = false; draw(); }}, 'Hide it'))]
+        : h('button', {onclick: () => { showing = true; draw(); }}, 'Show my owner code'))
+    : claimed ? h('details', {id: 'usecode'}, h('summary', {}, 'I have an owner code'), h('label', {for: 'codebox'}, 'Owner code'), h('input', {id: 'codebox', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: code, oninput: e => { code = e.target.value.replace(/^.*:/, ''); }}), h('button', {class: 'main', onclick: useCode}, 'Make this phone the owner')) : null;
   function view() {
     const extra = spare();
     return [h('h2', {}, 'Sharing'), h('p', {}, 'New recipes go to everyone who has the app or the link. If someone edits a recipe, only their own copy changes. Notes, favourites and cooks are never shared.'), trouble ? h('p', {class: 'panel', role: 'status'}, trouble) : null,
       h('h3', {}, 'Send it to a friend'), h('p', {style: 'overflow-wrap:anywhere;user-select:text;-webkit-user-select:text'}, link()), h('button', {class: 'main', id: 'sharelink', onclick: () => a.shareText('What\u2019s Cooking', link())}, SITE ? 'Copy the link' : 'Send the link'), h('p', {class: 'sub'}, 'Anyone with the link can see the recipes and add their own.'),
-      !claimed && !SITE ? h('section', {class: 'panel', id: 'claim'}, h('p', {}, 'Is this your recipe book? Make this phone the owner, so you can take down any recipe. Only one phone can be.'), h('button', {class: 'main', onclick: claim}, 'Make this phone the owner')) : s.owner ? h('p', {class: 'sub'}, 'This phone is the owner, so you can take down any recipe.') : null,
+      !claimed && !SITE ? h('section', {class: 'panel', id: 'claim'}, h('p', {}, 'Is this your recipe book? Make this phone the owner, so you can take down any recipe. Only one phone can be.'), h('button', {class: 'main', onclick: claim}, 'Make this phone the owner')) : s.owner ? h('p', {class: 'sub'}, 'This phone is the owner, so you can take down any recipe.') : null, ownerCode(),
       s.wait.length ? h('p', {role: 'status'}, `${count(s.wait.length, 'recipe')} waiting to be shared.`) : null,
       extra.length ? [h('h3', {}, 'Not shared yet'), h('p', {}, `${count(extra.length, 'recipe')} can only be seen by you.`), h('button', {id: 'shareall', onclick: async () => { await add(extra); draw(); }}, extra.length === 1 ? 'Share it' : `Share all ${extra.length}`)] : null,
       s.hid.length ? [h('h3', {}, 'Recipes you deleted'), h('button', {onclick: async () => { s.hid = []; s.rev = 0; await keep(); say('Getting them back\u2026'); await sync(true); draw(); }}, `Bring back ${count(s.hid.length, 'shared recipe')}`)] : null];
