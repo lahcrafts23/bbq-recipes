@@ -649,7 +649,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Add a recipe from photos or a video: the app hands them to your Claude app, and you paste the recipe back.', 'Plan a whole meal now says how many people it will feed. Type how many are eating and it can change all the amounts to match.', 'Plans can now get you ready the day before: making rubs and sauces, trimming, rubbing and overnight marinating.', 'In a whole meal, rubs and marinades are made first, before the meat needs them.', 'My plans, in the menu: every meal and recipe you have planned, with when to eat and when to start.', 'Plans now allow for the size of your meat: type its weight and the cooking time and every step move to match.', 'Log how long a cook took and the app can use your own time next time.', 'Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Save a whole meal you have planned, and open it again when you want it.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
+  ['This version', ['Connect your Inkbird IBBQ-4T: see all four probes, set alarms, and get a graph and a guess at when the meat will be ready.', 'Add a recipe from photos or a video: the app hands them to your Claude app, and you paste the recipe back.', 'Plan a whole meal now says how many people it will feed. Type how many are eating and it can change all the amounts to match.', 'Plans can now get you ready the day before: making rubs and sauces, trimming, rubbing and overnight marinating.', 'In a whole meal, rubs and marinades are made first, before the meat needs them.', 'My plans, in the menu: every meal and recipe you have planned, with when to eat and when to start.', 'Plans now allow for the size of your meat: type its weight and the cooking time and every step move to match.', 'Log how long a cook took and the app can use your own time next time.', 'Plan my cook now tells you when to light the BBQ or turn on the oven, and does it while you get the food ready.', 'Long hands-off steps say how long you are free for, and when to pop back and spritz.', 'Save a whole meal you have planned, and open it again when you want it.', 'Plan a whole meal fits the dishes around each other, so preparing one happens while another is cooking and you light the BBQ once.', 'Optional extras no longer turn up after the food is cooked.']],
   ['Before that', ['The front screen and the menu now have the filters in place of the list of sections. Your own sections are in the filters too.', 'Plan a whole meal: search and filter to find the recipes you want.', 'The charcoal guide is set up for the Matador Radiant, with how to use its vents and ash sweeper.']],
   ['Earlier', ['Cooking mode: open a recipe and tap Start cooking for one step at a time in big text, with a timer.', 'Shopping list: add a recipe at the size you are making, then add, change or remove anything.', 'My cooks: log a photo, stars, the weight and how long it took.', 'Plan a whole meal: one list of when to start everything.', 'What can I make? Tick what you have.', 'A charcoal guide and a meat temperature chart, which work without internet.', 'A reminder when you have not saved a backup for a while.']],
   ['Before those', ['Filter by meat, recipe type and cook type, on the front screen and in every section.', 'Favourites has its own page, at the top of the front screen and the menu.', 'Chicken Rub is now just the rub, without the chicken or how to cook it.', 'Filling a container now changes the recipe itself: tap Container under How much are you making.', 'More MSG in Pork Rub (mild), to match the other rubs.', 'Every rub made from scratch now has MSG in it, about 5% of the weight of the rub. To leave it out of one, use Want to change it?']],
@@ -813,6 +813,7 @@ const photos = WEB ? null : window.Photos({h, say, draw, plug, num, str, arr, co
     try { await save((s, t) => { list.forEach(r => s.put(r)); marks.forEach(m => t.put(m)); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.', true); return false; }
     list.forEach(r => recipes.set(r.id, r)); marks.forEach(m => mine.set(m.id, m)); return true;
   }});
+const thermo = WEB ? null : window.Thermo({h, say, draw, plug, num, str, arr, clock, mins, MIN, recipes, allowed});
 const VIEWS = {recipes: ['Recipes', viewRecipes], rubs: ['Rubs', viewRubs], ...(WEB ? {} : {backup: ['Back up', viewBackup]})};
 // The menu: opening it adds a step to the phone's history, so Back closes it.
 const drawer = $('drawer');
@@ -824,7 +825,7 @@ function openMenu() {
     line('recipes', 'Front screen'), recipes.size ? line('s-fav', 'Favourites', lists()[0].list.length) : '', WEB ? '' : line('add', 'Add a recipe'), ...(recipes.size ? lists().slice(1).filter(x => x.mark || x.id === 'all').map(x => line('s-' + x.id, x.name, x.list.length)) : []),
     ...(recipes.size ? [h('h3', {}, 'Find by'), h('div', {class: 'menufilters'}, filterPanel(hash === 's-all' ? 'all' : 'home', [...recipes.values()], f => { filter.all = f; if (hash === 's-all') draw(); go('s-all'); }, 'menu-'))] : []),
     line('rubs', 'Rubs for your container'),
-    h('h3', {}, 'Tools'), ...more.TOOLS.map(([to, name]) => line(to, name, to === 'shop' ? more.toBuyCount() || null : null)),
+    h('h3', {}, 'Tools'), WEB ? '' : line('thermo', 'Thermometer'), ...more.TOOLS.map(([to, name]) => line(to, name, to === 'shop' ? more.toBuyCount() || null : null)),
     ...(WEB ? [] : [h('h3', {}, 'The app'), line('sections', 'Add or change sections'), line('backup', 'Open a file or back up'), line('updates', 'Updates', newer() ? 'New version' : null)]));
   try { history.pushState({menu: 1}, ''); } catch {}
   drawer.showModal(); drawer.scrollTop = 0;
@@ -840,13 +841,13 @@ function draw() {
   const hash = location.hash.slice(1), r = recipes.get(hash), typed = hash.startsWith('edit-') && recipes.get(hash.slice(5)), editing = typed?.typed ? typed : null, sec = !r && recipes.size && hash.startsWith('s-') && lists().find(x => x.id === hash.slice(2)), tab = Object.hasOwn(VIEWS, hash) ? hash : 'recipes', extra = !r && more.view(hash), moved = hash !== lastHash;
   if (!r && hash !== 'search' && find) { find = ''; $('find').value = ''; }
   const open = moved ? [] : [...document.querySelectorAll('#view details')].map(d => d.open), focus = !moved && document.activeElement?.id;
-  $('view').replaceChildren(...[r ? viewRecipe(r) : extra ? extra : sec ? viewSection(sec) : hash === 'search' && recipes.size ? viewSearch() : hash === 'sections' && !WEB ? viewSections() : hash === 'add' && !WEB ? viewAdd() : hash === 'photos' && !WEB ? photos.view() : editing && !WEB ? viewAdd(editing) : hash === 'updates' && !WEB ? viewUpdates() : VIEWS[tab][1]()].flat(9).filter(Boolean));
+  $('view').replaceChildren(...[r ? viewRecipe(r) : extra ? extra : sec ? viewSection(sec) : hash === 'search' && recipes.size ? viewSearch() : hash === 'sections' && !WEB ? viewSections() : hash === 'add' && !WEB ? viewAdd() : hash === 'photos' && !WEB ? photos.view() : hash === 'thermo' && !WEB ? thermo.view() : editing && !WEB ? viewAdd(editing) : hash === 'updates' && !WEB ? viewUpdates() : VIEWS[tab][1]()].flat(9).filter(Boolean));
   if (r?.ingredients.length) amounts(r);
   document.querySelectorAll('#view details').forEach((d, i) => { if (open[i]) d.open = true; });
   if (['note', 'want', 'shop-add', 'shop-edit', 'have-add', 'meal-find', 'log-text', 'mins'].includes(focus)) $(focus)?.focus();
   if (moved) { scrollTo(0, !r && wasRecipe ? listScroll : 0); askDelete = askRemove = ''; }
   lastHash = hash; wasRecipe = !!r;
-  plug()?.ScreenOn?.set({on: !!r || !!extra && /^(cook-|meal$)/.test(hash)}).catch(() => {});      // the Android side keeps the screen lit while a recipe is open
+  plug()?.ScreenOn?.set({on: !!r || !!extra && /^(cook-|meal$)/.test(hash) || hash === 'thermo' || !!thermo?.tracking()}).catch(() => {});      // the Android side keeps the screen lit while a recipe is open
 }
 addEventListener('hashchange', draw);
 history.scrollRestoration = 'manual';
@@ -859,7 +860,7 @@ opened.then(async () => {
     const was = r.steps.length; recipes.set(r.id, my(r.id).ask ? reword(r) : Calc.withMsg(Calc.justRub(reword(r))));
     if (r.steps.length !== was && my(r.id).plan) mine.set(r.id, {...my(r.id), plan: null});      // a plan made for steps that are gone
   }
-  plug()?.LocalNotifications?.addListener('localNotificationActionPerformed', e => { const x = e.notification?.extra || {}; if (recipes.has(x.recipe)) location.hash = x.recipe; else if (x.to === 'meal' || (/^cook-/.test(x.to) && recipes.has(x.to.slice(5)))) location.hash = x.to; });
+  plug()?.LocalNotifications?.addListener('localNotificationActionPerformed', e => { const x = e.notification?.extra || {}; if (recipes.has(x.recipe)) location.hash = x.recipe; else if (x.to === 'meal' || x.to === 'thermo' || (/^cook-/.test(x.to) && recipes.has(x.to.slice(5)))) location.hash = x.to; });
   // Keep "now" and "next" right while a planned recipe is on screen, unless someone is typing.
   setInterval(() => { const r = recipes.get(location.hash.slice(1)); if ((r && my(r.id).plan || ['#meal', '#plans'].includes(location.hash)) && !document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) draw(); });
