@@ -115,3 +115,4 @@ a.link{display:inline-block}
 .bigtext .even{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}.bigtext .filters,.bigtext .pair{grid-template-columns:1fr}.bigtext .filters label{grid-column:auto!important}.bigtext .jump button{padding:10px 8px}
 #temps{display:flex;flex-wrap:wrap;gap:4px 18px;width:100%;justify-content:flex-start;text-align:left;font-weight:400;background:var(--panel);border:0;border-left:6px solid var(--mustard);border-radius:12px;padding:10px 14px;margin:0 0 14px}#temps b{font:700 24px/1 "Barlow Condensed",sans-serif}
 #sentjobs li{padding:12px 0;border-bottom:1px solid var(--line)}#sentjobs .part{display:block;margin-top:4px}
+.leftline{border-top:1px solid var(--line);padding:10px 0}.leftline p{margin:0 0 8px;overflow-wrap:anywhere}
