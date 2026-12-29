@@ -92,7 +92,7 @@
     const t = String(text || ''), tries = [...t.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map(m => m[1]).reverse();
     const at = t.search(/\{\s*["“]bbq["”]/); if (at >= 0) tries.push(t.slice(at, t.lastIndexOf('}') + 1));
     for (const s of tries) for (const v of [s, s.replace(/[“”]/g, '"')]) {
-      try { const d = JSON.parse(v); if (d && d.bbq === 1 && fits(d)) return d; } catch {}
+      try { const d = JSON.parse(v); if (typeof d?.works === 'string') d.works = d.works.toLowerCase().match(/^\s*(yes|partly|no)\b/)?.[1] || d.works; if (d && d.bbq === 1 && fits(d)) return d; } catch {}
     }
     return null;
   }
@@ -107,7 +107,7 @@
       const old = Number.isInteger(c.n) ? ingredients[c.n - 1] : null, why = words(c.why), item = words(c.item);
       if (c.do === 'remove' && old) { gone.add(c.n - 1); diff.push({kind: 'remove', item: old.item, before: old, why}); continue; }
       if (c.do === 'add' && item) {
-        const i = {item, amount: pos(c.amount) && c.amount / k, unit: words(c.unit), original: '', grams: pos(c.grams) && c.grams / k, gPerMl: pos(c.gPerMl), group: words(c.group), main: false};
+        const i = {item, amount: pos(c.amount) && c.amount / k, unit: words(c.unit), original: '', grams: pos(c.grams) && c.grams / k, gPerMl: pos(c.gPerMl), group: words(c.group).replace(/^\[(.*)\]$/, '$1'), main: false};
         added.push(i); diff.push({kind: 'add', item, after: i, why}); continue;
       }
       if (c.do !== 'change' || !old) continue;
