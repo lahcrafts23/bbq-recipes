@@ -228,6 +228,23 @@
     r.steps.forEach((s, n) => { const t = cleanStep(s); if (t !== s) { const lost = sentences(s).filter(x => !t.includes(x)).join(' '); out.push({kind: 'step', n, before: s, after: t || null, text: t, safe: SAFE.test(lost)}); } });
     return out;
   }
-  const api = {sort, group, suggestions};
+  // The other way round: a suggestion as a plain part of the recipe. "Suggestion: use a big bowl." becomes "Use a big bowl."
+  const TALK = /\b(?:(?:copied|original|source|cook'?s?) (?:text|recipe|list|ingredient)|the (?:text|original|source|copy|list|method|recipe) (?:only |just )?(?:says?|gives?|stops|lists|is|does|left)|not (?:from|in|part of) the|read from|on the photo|not stated|usda)\b/i, big = t => t.replace(/^(\W*)([a-z])/, (m, a, b) => a + b.toUpperCase());
+  const MARK = /\b(?:(?:this|which|the time|this amount|this size) is (?:only |just )?an? suggest(?:ion|ed amount)|(?:is|are|as) (?:only |just )?(?:an? )?suggest(?:ions?|ed)(?: only)?|(?:an? )?suggest(?:ions?|ed)(?: only)?)\b[:,]?\s*/gi;
+  function accept(t) {
+    if (!has(t)) return t;
+    let s = t.replace(/\s*\(([^()]*)\)/g, (m, p) => {
+      if (!has(p)) return m; const left = p.replace(/, as the (?:text|original|list|recipe)\b.*$/i, '').split(/;\s*|, (?=not )/).filter(x => !(TALK.test(x) && !/^\s*suggest/i.test(x)) && !(TALK.test(x) && /^\s*suggestion:/i.test(x))).map(x => x.replace(MARK, '').replace(/^[\s,:]+|[\s,:]+$/g, '')).filter(x => x && !/^(?:amount|size|setting|time|storage time|portion count|serving|for order of serving|total)$/i.test(x) && !TALK.test(x)).join('; ');
+      return left ? ` (${left})` : '';
+    });
+    s = sentences(s).map(x => {
+      if (!has(x)) return x; if (/^\(?this is (?:only )?a suggest(?:ion|ed amount)(?:[;,.]|$)/i.test(x) && !/:/.test(x)) return '';
+      return big(x.replace(/^(\(?)(\w+ )?suggestion for (?:the )?([^:]{2,40}):/i, '$1$3:').replace(/^(\(?)(timing|storage|serving|weight) suggestion:/i, '$1$2:').replace(/^this is a suggested amount:\s*/i, '').replace(/^(\(?)(?:one |a )?suggestion\b(?:,? not (?:from|in) the original(?: text)?| \([^()]*\))?:\s*/i, '$1').replace(/^(\(?)suggested (?!instead)([^:]{2,40}?)(?: \((?:not|from)[^()]*\))?:/i, '$1$2:').replace(/^suggested instead:\s*/i, '').replace(/^as a suggest(?:ed|ion)(?: only)?,?\s*/i, '')
+        .replace(/,? ?\bas a suggestion(?: only)?\b,?/gi, '').replace(/^this is a suggestion(?:, as [^:]*)?: /i, '').replace(/^the amounts? (?:is|are) (?:a )?suggestions?\.$/i, '').replace(/ (is|are) suggestions?:/i, ':').replace(/^suggested: /i, '').replace(/, suggestion: /i, ', ').replace(/\b(?:a |an )?suggested (?=\w)/gi, m => /^an? /i.test(m) ? 'a ' : ''));
+    }).filter(Boolean).join(' ');
+    return big(s.replace(/\s+([,.;:])/g, '$1').replace(/ {2,}/g, ' ').trim()) || t;
+  }
+  const acceptItem = t => { const s = has(t) ? accept(t.replace(/\s*[-–]\s*suggest(?:ion|ed)$/i, '')) : t; return /^[a-z]/.test(t) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
+  const api = {sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);
