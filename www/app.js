@@ -474,7 +474,8 @@ async function ask(r, want, notice, mine) {
 }
 // The app's own way: the website works the change out, and the answer comes straight back. What is under way is kept here, not saved.
 const working = {};
-const NOT_NOW = {spent: 'The free changes for today are used up. They start again at about 1 pm.', slow: 'You have asked for a lot of changes today. You can ask again after about 1 pm.'};
+const OLD_SITE = 'The recipe website needs updating before the app can do this. Trying again will not help yet.';
+const NOT_NOW = {'not found': OLD_SITE, off: OLD_SITE, 'no answer': 'The AI was too busy or gave no answer. Wait a minute, then try again.', spent: 'The free changes for today are used up. They start again at about 1 pm.', slow: 'You have asked for a lot of changes today. You can ask again after about 1 pm.'};
 const noLuck = e => NOT_NOW[e.code] || (navigator.onLine === false ? 'There is no internet at the moment.' : 'That did not work this time.');
 async function workOut(r, want, notice, mine) {
   if (WEB && !SITE) return ask(r, want, notice, mine);
