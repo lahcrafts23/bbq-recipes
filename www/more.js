@@ -238,33 +238,42 @@ window.More = a => {
     const {dish} = Calc.kindOf(r);
     return dish === 'Main meals' ? 'mains' : r.type === 'Sides and salads' || r.type === 'Bread and sweets' && /bread|bun|roti|focaccia|scone/i.test(r.name) ? 'sides' : r.type === 'Bread and sweets' ? 'sweets' : r.type === 'Sauces and marinades' ? 'sauces' : /drink/i.test(dish) || /\b(punch|drink|lemonade|beer|wine)\b/i.test(r.name) ? 'drinks' : 'sides';
   }
-  // People have a bit of everything, so dishes of the same kind add up. The mains decide how many the meal feeds.
+  // How many the whole meal feeds. With one dish it is what the recipe says. With more, everyone has less of each: each main
+  // counts for what it says or for the raw weight of its meat, whichever is more, and sides and sweets stretch the mains, up to a point.
+  const portions = x => Math.max(x.r.serves || 0, x.r.meatGrams ? x.r.meatGrams / Calc.rawEach(x.r) : 0);
   function headcount(d) {
-    const by = {}; for (const x of d) { const g = groupOf(x.r); if (g) by[g] = (by[g] || 0) + feeds(x); }
-    const key = ['mains', 'sides', 'sweets'].find(g => by[g]); return {by, all: key ? Math.max(1, Math.round(by[key])) : 0};
+    const by = {}; let mains = 0, dishesIn = 0; for (const x of d) { const g = groupOf(x.r); if (!g) continue; by[g] = (by[g] || 0) + feeds(x); if (g === 'mains') mains += portions(x) * timesOf(x); if (['mains', 'sides', 'sweets'].includes(g)) dishesIn++; }
+    const key = ['mains', 'sides', 'sweets'].find(g => by[g]), n = !key ? 0 : key !== 'mains' || dishesIn < 2 ? by[key] : mains + Math.min(.4 * mains, .35 * (by.sides || 0) + .1 * (by.sweets || 0));
+    return {by, all: key ? Math.max(1, Math.round(n)) : 0, least: by.mains && dishesIn > 1 ? Math.max(1, Math.round(by.mains)) : 0};
   }
   // The change to one dish that makes it feed this many. Whole birds only come in whole numbers.
-  function sizeFor(x, people) {
-    let k = people / x.r.serves; const bird = x.r.type === 'Chicken' && x.r.ingredients.some(i => i.main && /\bwhole (chicken|bird)\b/i.test(i.item));
+  function sizeFor(x, people, each = x.r.serves) {
+    let k = people / each; const bird = x.r.type === 'Chicken' && x.r.ingredients.some(i => i.main && /\bwhole (chicken|bird)\b/i.test(i.item));
     if (bird) k = Math.max(1, Math.ceil(k - .2));
     return x.r.meatGrams ? {meat: {...x.meat, grams: Math.round(x.r.meatGrams * k), ...(bird ? {one: false} : {})}} : {k: +k.toFixed(3)};
   }
+  // Sides, sweets, sauces and drinks for everyone, then as much of the mains as it takes.
   function fitted(d, people) {
     const n = {}; for (const x of d) { const g = groupOf(x.r); if (g) n[g] = (n[g] || 0) + 1; }
-    return new Map(d.filter(x => groupOf(x.r)).map(x => [x.id, sizeFor(x, people / n[groupOf(x.r)])]));
+    const one = d.filter(x => ['mains', 'sides', 'sweets'].includes(groupOf(x.r))).length < 2;
+    const at = s => new Map(d.filter(x => groupOf(x.r)).map(x => { const g = groupOf(x.r); return [x.id, g === 'mains' && !one ? sizeFor(x, s * people / n[g], portions(x)) : sizeFor(x, people / n[g])]; }));
+    if (!n.mains || one) return at(1);
+    for (let s = .25; s < 1; s += .01) { const f = at(s); if (headcount(d.map(x => ({...x, ...f.get(x.id)}))).all >= people) return f; }
+    return at(1);
   }
   // The recipe and the shopping list are shown at the size this meal needs.
   const sizeUp = x => { if (x.r.type !== 'Rubs' && Math.abs(a.scaleOf(x.r).k - timesOf(x)) > .005) a.sizeK(x.r, timesOf(x)); };
   function peoplePanel(m, d) {
-    const {by, all} = headcount(d); if (!all) return null;
-    const want = m.people || 0, fit = want ? fitted(d, want) : null, best = fit && headcount(d.map(x => ({...x, ...fit.get(x.id)}))).by, off = fit && Object.keys(by).some(g => by[g] < want - .6 || by[g] > Math.max(want, best[g]) + .6), gap = all - want;
+    const {by, all, least} = headcount(d); if (!all) return null;
+    const want = m.people || 0, fit = want ? fitted(d, want) : null, best = fit && headcount(d.map(x => ({...x, ...fit.get(x.id)}))), off = fit && (all < want || all > Math.max(want, best.all) || Object.keys(by).some(g => g !== 'mains' && (by[g] < want - .6 || by[g] > Math.max(want, best.by[g]) + .6))), gap = all - want;
     return h('section', {class: 'panel', id: 'people', 'data-jump': ''}, h('h3', {}, 'How many will it feed?'), h('p', {class: 'big', id: 'feeds'}, `Enough for about ${count(all, 'person').replace('persons', 'people')}`),
-      Object.keys(by).length > 1 ? h('p', {class: 'sub'}, GROUPS.filter(([g]) => by[g]).map(([g, t], i) => `${i ? t : t[0].toUpperCase() + t.slice(1)} for ${Math.max(1, Math.round(by[g]))}`).join(', ') + '.') : null,
+      least && least < all ? h('p', {id: 'least'}, `Or about ${least} if everyone is very hungry and has a full helping of meat.`) : null,
+      Object.keys(by).length > 1 ? h('p', {class: 'sub'}, 'What the recipes say on their own: ' + GROUPS.filter(([g]) => by[g]).map(([g, t], i) => `${t} for ${Math.max(1, Math.round(by[g]))}`).join(', ') + '.') : null,
       h('label', {class: 'gap'}, h('span', {}, 'How many people are eating?'), h('input', {id: 'eaters', inputmode: 'numeric', autocomplete: 'off', value: want || '', onfocus: e => e.target.select(), onchange: e => { const v = Math.round(Number(e.target.value)); if (e.target.value.trim() === '' || v >= 1 && v <= 500) setMeal({people: v || 0}); else { e.target.value = want || ''; say('Type a number of people, such as 8.'); } }})),
       !want ? h('p', {class: 'sub'}, 'Type it in to see if you have too much or not enough.')
         : off ? [h('p', {}, gap > 0 ? `That is enough for ${gap} more than you need.` : gap < 0 ? `That is ${-gap} short.` : 'The mains are right, but something else is too much or not enough.'), h('button', {class: 'main', id: 'fit', style: 'width:100%', onclick: () => setMeal(o => { const f = fitted(dishes(o), want); return {items: o.items.map(y => ({...y, ...f.get(y.id)}))}; })}, `Change the amounts to feed ${want}`)]
           : h('p', {class: 'sub', id: 'fits'}, `The amounts are right for ${count(want, 'person').replace('persons', 'people')}. If you cannot buy meat that size, type in what you got.`),
-      h('p', {class: 'sub'}, 'Dishes of the same kind are added together, as people have a bit of each.'));
+      h('p', {class: 'sub'}, 'This counts all the food together. With more on the table, people have a bit of each and less of any one dish.'));
   }
   const setMeal = patch => mealing = mealing.then(async () => {
     const old = meal(), m = {...old, ...(typeof patch === 'function' ? patch(old) : patch), ids: []}, N = plug()?.LocalNotifications;

@@ -242,6 +242,24 @@
     r.serves = r.meatGrams = r.cookMin = r.cookTempC = r.coreTempC = null;
     return r;
   }
+  // Raw meat for one person, in grams, by the cut: bones, and big joints that shrink over a long cook, need more.
+  function rawEach(r) {
+    const n = (r.name + ' ' + (r.ingredients || []).filter(i => i.main).map(i => i.item).join(' ')).toLowerCase();
+    if (/leftover|bacon/.test(n)) return 150;
+    if (/bone.?in|\bribs?\b|\bwings?\b|nibbles|drumstick|\bshin\b|\brack|shank/.test(n)) return 450;
+    if (/whole (?:\w+ )?(?:chicken|bird|duck)|brisket|chuck|cheek|shoulder|\bbutt\b/.test(n)) return 400;
+    return /mince|breast|steak|bavette|fillet|prawn|fish|salmon|burger|kebab/.test(n) ? 225 : 300;
+  }
+  // Every recipe that makes something to eat or drink says how many it serves. If nobody said, it is worked out from the
+  // amounts and marked as a guess. Not for a rub, or for a fat or stock made to cook with.
+  function withServes(r) {
+    if (r.serves || r.type === 'Rubs' || /\b(rub|seasoning|tallow|lard|dripping|stock|broth|brine)\b/i.test(r.name)) return r;
+    const list = r.ingredients || [], main = list.filter(i => i.main).reduce((s, i) => s + (i.grams || 0), 0), all = list.reduce((s, i) => s + (i.grams || 0), 0), {dish} = kindOf(r);
+    const n = dish === 'Main meals' && (r.meatGrams || main) ? (r.meatGrams || main) / rawEach(r) : !all ? 0 : dish === 'Drinks and preserves' ? list.filter(i => unitOf(i.unit) === 'ml' || unitOf(i.unit) === 'l').reduce((s, i) => s + i.amount * (unitOf(i.unit) === 'l' ? 1000 : 1), 0) / (/wine/i.test(r.name) ? 150 : 250)
+      : r.type === 'Sauces and marinades' ? all / 60 : r.type === 'Bread and sweets' ? all / 100 : r.type === 'Sides and salads' ? all / 200 : all / 350;
+    if (n > 0) { r.serves = Math.min(500, Math.max(1, Math.round(n))); r.servesGuess = true; }
+    return r;
+  }
   // What a recipe can be filtered by. A rub or sauce counts for the meat in its name.
   const MEATS = ['Beef', 'Pork', 'Lamb', 'Chicken', 'Other meat', 'Seafood'];
   function kindOf(r) {
@@ -249,6 +267,6 @@
     return {meat: MEATS.includes(r.type) ? r.type : named ? named[0] : 'No meat',
       dish: MEATS.includes(r.type) ? 'Main meals' : r.type === 'Other' && section(r) === 'drinks' ? 'Drinks and preserves' : r.type};
   }
-  const api = {MEATS, kindOf, dry, justRub, inRub, withMsg, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);
