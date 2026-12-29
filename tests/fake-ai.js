@@ -6,6 +6,7 @@ const run = async (model, o) => {
   if (/spent please/.test(t)) throw new Error('4006: you have used up your daily free allocation of 10,000 neurons');
   if (/broken please/i.test(t) || /second please/.test(t) && /gpt/.test(model)) throw new Error('5000: no');
   if (/second please/.test(t)) return {response: {bbq: 1, works: 'yes', answer: 'From the second one.', changes: []}, usage: {prompt_tokens: 100, completion_tokens: 100}};
+  const temp = c => say({bbq: 1, works: 'yes', answer: `Cook it to ${c}.`, changes: [], steps: [`Cook it to ${c} °C.`, 'Rest it.'], minutes: [60, 10], coreTempC: c}); if (/hotter please/i.test(t)) return temp(76); if (/cooler please/i.test(t)) return temp(60);
   if (/nothing please/i.test(t)) return say({bbq: 1, works: 'yes', answer: 'It is all there.', changes: [], steps: null, minutes: []});
   if (/waffle please/.test(t)) return say({nope: 1});
   if (/^Rewrite this recipe/.test(t)) return say({bbq: 1, works: 'yes', answer: 'Less smoke.', version: {setup: 'Fan oven.', steps: ['Heat the oven.', 'Bake it.'], minutes: [15, 180], tempC: 140, cookMin: 180}, tips: []});
