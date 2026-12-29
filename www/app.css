@@ -42,9 +42,10 @@ textarea{min-height:110px;display:block;margin-bottom:10px}
 .item{width:100%;border:0;border-radius:0;text-align:left;padding:14px 0;font-weight:400;display:block;background:none}
 .item b{display:block;font-size:20px;line-height:1.25;font-weight:600}
 .panel{background:var(--panel);border-radius:16px;padding:16px;margin:16px 0}.panel h3{margin-top:0}
-.step{display:grid;grid-template-columns:60px 1fr 60px;gap:10px;align-items:center;margin-top:12px}
+.step{display:grid;grid-template-columns:60px minmax(0,1fr) 60px;gap:10px;align-items:center;margin-top:12px}
 .step button{font-size:28px;padding:0;line-height:1}.step label{position:relative}
 .step input{text-align:center;font:700 28px "Barlow Condensed",sans-serif;padding-right:58px;padding-left:58px}
+.step button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .step span{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--soft);font-size:16px}
 .ing{list-style:none;margin:0;padding:0}
 .ing li{padding:10px 0;border-bottom:1px solid var(--line);font-size:19px;line-height:1.35}
@@ -119,3 +120,6 @@ a.link{display:inline-block}
 .notice p{margin:0 0 10px}.notice .row{gap:10px;align-items:center}.check h3{margin-bottom:6px}.check h3 a{color:inherit}.tickline{display:flex;gap:12px;align-items:center;margin:0 0 18px;min-height:44px}.tickline input{width:24px;height:24px;flex:none;accent-color:var(--red,#b3261a)}
 .origrow{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--line)}.origrow input{width:26px;height:26px;flex:none;margin:2px 0 0;accent-color:var(--red)}.origrow>span{flex:1;overflow-wrap:anywhere}.origrow span span,.origrow strong{display:block}.origrow .was{margin-bottom:8px}.origrow .now{font-weight:600}.origrow strong{margin-top:8px}
 .origbox{border-top:1px solid var(--line);padding-bottom:12px}.origbox .origrow{border:0;padding-bottom:4px}.origbox>.link{margin-left:40px;min-height:44px}.origrow textarea{width:100%}
+/* the unit goes under the number, so a long number fits and the box can never spread over the plus and minus buttons */
+.step{align-items:start}.step input{min-width:0;width:100%;padding-left:6px;padding-right:6px}.step span{position:static;display:block;transform:none;text-align:center;margin-top:4px}
+.bigtext .step{grid-template-columns:52px minmax(0,1fr) 52px;gap:8px}.bigtext .step input{font-size:24px;padding-left:2px;padding-right:2px}
