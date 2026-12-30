@@ -60,7 +60,10 @@
   }
   // The dry mix in a recipe: each part's weight and the room it takes up.
   const inRub = (r, i) => !i.main && (r.type === 'Rubs' || /rub|season|spice|dry/i.test(i.group || ''));
-  function rubParts(r) {
+  // Mixed together, fine powders settle into the gaps between coarse ones, so a rub takes up about three quarters of its spices' separate volumes.
+  // PACK is the usual share; pack is the real one, once someone has measured a batch.
+  const PACK = .75;
+  function rubParts(r, pack) {
     const pool = (r.ingredients || []).filter(i => inRub(r, i));
     const parts = [], left = [];
     for (const i of pool) {
@@ -70,7 +73,7 @@
       if (!g && d && vol) g = d * vol;
       if (g && d) parts.push({item: i.item, grams: g, density: d}); else left.push(i.item);
     }
-    return parts.length > 1 ? {parts, left, ml: parts.reduce((s, p) => s + p.grams / p.density, 0)} : null;
+    return parts.length > 1 ? {parts, left, ml: parts.reduce((s, p) => s + p.grams / p.density, 0) * (pack || PACK), grams: parts.reduce((s, p) => s + p.grams, 0)} : null;
   }
   // How much of each part fills a container of `ml`.
   function fill(rub, ml) {

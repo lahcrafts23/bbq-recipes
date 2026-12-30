@@ -1,3 +1,3 @@
 /* Only for the browser version: the viewer's own light or dark choice. */
-:root[data-theme=light]{color-scheme:light;--bg:#fff;--ink:#2a1a16;--soft:#6d5650;--line:#e6d8d2;--panel:#fbf1ec;--redink:#a32015}
-:root[data-theme=dark]{color-scheme:dark;--bg:#1d1715;--ink:#f7ece6;--soft:#c4aea5;--line:#43342f;--panel:#2a211e;--redink:#ff9c8c}
+:root[data-theme=light]{color-scheme:light;--bg:#fff;--ink:#1b1918;--soft:#625c58;--line:#cfcac6;--rule:#1b1918;--panel:#f3f1ef;--slip:#fdeeb5;--redink:#a32015;--greenink:#2c6a3a}
+:root[data-theme=dark]{color-scheme:dark;--bg:#181716;--ink:#f3efeb;--soft:#b8b0aa;--line:#45403c;--rule:#8d857f;--panel:#272423;--slip:#3b3218;--redink:#ff9c8c;--greenink:#8fd19e}

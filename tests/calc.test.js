@@ -10,7 +10,7 @@ a.equal(c.amount({amount: 8, unit: 'whole'}, .5), '4');
 a.equal(c.amount({amount: 1.5, unit: 'bunches'}, 1), '1½ bunches');
 a.equal(c.amount({amount: null, unit: ''}, 3), '');
 const rub = {type: 'Rubs', ingredients: [{item: 'salt', amount: 2, unit: 'tbsp', grams: 36, gPerMl: 1.2}, {item: 'paprika', amount: 4, unit: 'tbsp', gPerMl: .5}, {item: 'love', amount: null}]};
-const p = c.rubParts(rub); a.equal(Math.round(p.ml), 90); a.deepEqual(p.left, ['love']);
+const p = c.rubParts(rub, 1); a.equal(Math.round(p.ml), 90); a.equal(Math.round(c.rubParts(rub).ml * 4), 270); a.equal(Math.round(c.rubParts(rub, .5).ml), 45); a.deepEqual(p.left, ['love']);
 const f = c.fill(p, 180); a.equal(Math.round(f.parts[0].grams), 72); a.equal(Math.round(f.parts[1].grams), 60); a.equal(Math.round(f.parts.reduce((s, x) => s + x.ml, 0)), 180);
 a.equal(c.rubParts({type: 'Pork', ingredients: [{item: 'pork rub', amount: 150, unit: 'g', grams: 150, gPerMl: .6, group: 'Rub'}]}), null);
 a.equal(c.rubParts({type: 'Pork', ingredients: [{item: 'butter', amount: 150, unit: 'g', grams: 150, gPerMl: .9, group: 'Sauce'}, ...rub.ingredients]}), null);

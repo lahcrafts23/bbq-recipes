@@ -10,6 +10,6 @@ s.listen(0, async () => {
     const m = await p.evaluate(async () => (await fetch(document.querySelector('link[rel=manifest]').href)).json()); a.equal(m.display, 'standalone'); for (const i of m.icons) a.ok(fs.existsSync(path.join(dir, i.src)));
     await p.click('#view button >> text=/^Type/'); await p.waitForSelector('#add-name'); await p.fill('#add-name', 'Toast'); await p.fill('#add-steps', 'Toast it.'); await p.click('#add-save'); await p.waitForSelector('h2 >> text=Toast');
     await new Promise(r => { s.close(r); s.closeAllConnections(); }); await p.goto('about:blank'); await p.goto(url); await p.waitForSelector('#tools'); await p.click('#lately >> text=Toast'); await p.waitForSelector('#startcook'); await p.click('#back'); await p.click('text=How do I'); await p.waitForSelector('text=Put it on my home screen');
-    a.ok(await p.evaluate(() => document.fonts.ready.then(() => document.fonts.check('18px Barlow')))); a.deepEqual(errs, []); a.deepEqual(gone.filter(x => x !== '/favicon.ico'), []); console.log('offline ok'); process.exit(0);
+    a.ok(await p.evaluate(() => document.fonts.ready.then(() => document.fonts.check('18px "Source Sans 3"')))); a.deepEqual(errs, []); a.deepEqual(gone.filter(x => x !== '/favicon.ico'), []); console.log('offline ok'); process.exit(0);
   } catch (e) { console.error(e); process.exit(1); }
 });
