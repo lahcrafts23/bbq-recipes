@@ -15,7 +15,7 @@ window.Sharing = a => {
   }
   const post = (path, d, wait) => ask(path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(d)}, wait);
   // Someone's notes on a recipe are theirs, so it stays with them even when it has been taken down for everyone.
-  const used = id => { const m = my(id); return m.fav || m.cooked || m.want || m.plan || arr(m.notes).length || arr(m.log).length; };
+  const used = id => { const m = my(id); return m.fav || m.cooked || m.want || m.plan || arr(m.notes).length || arr(m.log).length || arr(m.snaps).length; };
   async function pull() {
     const first = !s.rev, came = [];
     for (let more = true, n = 0; more && n < 100; n++) {

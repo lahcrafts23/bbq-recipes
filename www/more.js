@@ -96,6 +96,7 @@ window.More = a => {
       h('progress', {max: steps.length, value: n + 1, 'aria-label': 'How far through'}),
       h('p', {class: 'huge'}, steps[n]), uses.length ? h('div', {class: 'need', id: 'need'}, h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {only: uses})), partOf(steps[n], steps, uses, r) ? h('p', {class: 'sub', id: 'partof'}, 'This is the full amount for the recipe. Check the step for how much goes in now.') : null) : null, job ? [a.jobNotes(job), a.jobHow(job)] : null,
       running ? timerBox(running) : h('div', {class: 'timer'}, box, h('button', {onclick: () => { const m = Calc.duration(box.value); if (!m || m > 7 * 1440) { say('Type a time such as 45 min or 2 h 30.'); box.focus(); return; } startTimer(r, key, label, m); }}, 'Start timer')),
+      photoRow(r, pre && !n ? 'Set up' : `Step ${at + 1}`),
       last ? null : h('p', {class: 'sub upnext'}, `Next: ${steps[n + 1]}`),
       others.length ? [h('h3', {}, 'Other timers'), others.map(t => timerBox(t, true))] : null,
       r.ingredients.length ? h('details', {id: 'allings'}, h('summary', {}, 'All the ingredients'), h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {tick: true})), Math.abs(k - 1) > .005 || Math.abs(rk - 1) > .005 ? h('p', {class: 'note'}, 'These are for your size. Any amounts written in the steps are for the original size.') : null) : null,
@@ -141,18 +142,45 @@ window.More = a => {
 
   /* ---------- 3. cook log ---------- */
   const drafts = {}; let removing = '';
-  const draft = r => drafts[r.id] ||= {date: new Date().toLocaleDateString('en-CA'), stars: 0, weight: r.meatGrams ? String(+(r.meatGrams * a.scaleOf(r).k / 1000).toFixed(2)) : '', time: '', text: '', photo: '', on: a.chosen(r)};
+  const draft = r => drafts[r.id] ||= {date: new Date().toLocaleDateString('en-CA'), stars: 0, weight: r.meatGrams ? String(+(r.meatGrams * a.scaleOf(r).k / 1000).toFixed(2)) : '', time: '', text: '', on: a.chosen(r)};
   const logs = r => arr(my(r.id).log), starText = n => ['\u2605'.repeat(n), h('span', {class: 'faint'}, '\u2605'.repeat(5 - n))];
   // One lasting file box: the screen can be redrawn while the camera or gallery is open.
-  let photoFor = null; const camera = h('input', {type: 'file', accept: 'image/*'});
+  let photoFor = null; const camera = h('input', {type: 'file', accept: 'image/*', id: 'camera'}), pics = window.Pics({h, pic: a.pic, save: a.save}), PIC = /^p[\w-]{1,60}$/;
   camera.addEventListener('change', async () => {
-    const f = camera.files[0], r = photoFor; if (!f || !r) return;
-    try {
-      const im = await createImageBitmap(f), s = Math.min(1, 1100 / Math.max(im.width, im.height)), c = h('canvas', {width: Math.round(im.width * s), height: Math.round(im.height * s)});
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); draft(r).photo = c.toDataURL('image/jpeg', .8); draw();
-    } catch (e) { console.error(e); say('That photo could not be opened. Try another one.'); }
+    const files = [...camera.files], f = photoFor; if (!files.length || !f || !recipes.has(f.id)) return;
+    say(files.length > 1 ? 'Adding your photos\u2026' : 'Adding your photo\u2026', true); let ok = 0;
+    // Each is saved as soon as it is in, so nothing is lost if the phone closes the app half way through a cook.
+    for (const file of files) {
+      let got; try { got = await pics.read(file); } catch (e) { console.error(e); continue; }
+      const p = {id: 'p' + id(), ...got}, m = {...my(f.id), snaps: [...snaps(f), {id: p.id, at: Date.now(), step: f.step}], changed: Date.now()};
+      try { await a.save((_, s, k) => { s.put(m); k.put(p); }); } catch (e) { console.error(e); say('That photo did not save. Your phone may be out of storage.', true); draw(); return; }
+      a.mine.set(f.id, m); pics.keep(p); ok++;
+    }
+    draw(); say(ok === files.length ? (ok > 1 ? `${ok} photos added.` : 'Photo added.') : ok ? `${ok} of ${files.length} added. The rest could not be opened.` : 'That photo could not be opened. Try another one.');
   });
-  const photo = (r, take) => { photoFor = r; camera.value = ''; if (take) camera.setAttribute('capture', 'environment'); else camera.removeAttribute('capture'); camera.click(); };
+  const photo = (r, take, step) => { photoFor = {id: r.id, step: step || ''}; camera.value = ''; camera.multiple = !take; if (take) camera.setAttribute('capture', 'environment'); else camera.removeAttribute('capture'); camera.click(); };
+  // Photos taken while cooking wait in snaps until the cook is logged, then belong to that cook.
+  const snaps = r => arr(my(r.id).snaps), picsOf = x => arr(x.pics).length ? x.pics : x.pic ? [x.pic] : [];
+  const allPics = rid => [...snaps({id: rid}).map(x => x.id).reverse(), ...arr(my(rid).log).flatMap(x => [...picsOf(x)].reverse())];
+  const coverOf = r => { const l = allPics(r.id), c = my(r.id).cover; return l.includes(c) ? c : l[0] || ''; };
+  const strip = (r, ids) => ids.length ? h('div', {class: 'strip'}, ids.map((p, i) => h('button', {'aria-label': `Photo ${i + 1} of ${ids.length}`, onclick: () => go('pic-' + p)}, pics.img(p, {small: true, alt: ''})))) : null;
+  const photoRow = (r, step) => h('div', {class: 'photorow'}, h('div', {class: 'row'}, WEB ? null : h('button', {onclick: () => photo(r, true, step)}, 'Take a photo'), h('button', {class: WEB ? null : 'link', onclick: () => photo(r, false, step)}, WEB ? 'Add a photo' : 'Pick a photo')), strip(r, snaps(r).map(x => x.id)));
+  let dropping = '', looking = '';
+  function viewPic(pid) {
+    const rid = [...a.mine.keys()].find(k => recipes.has(k) && allPics(k).includes(pid)), r = recipes.get(rid); if (!r) return [h('h2', {}, 'That photo is gone'), h('button', {onclick: () => go(rid || '')}, 'Front screen')];
+    const snap = snaps(r).find(x => x.id === pid), log = logs(r).find(x => picsOf(x).includes(pid)), main = coverOf(r) === pid, at = snap?.at || log?.at, looks = h('div', {class: 'even', role: 'group', 'aria-label': 'How the photo looks', id: 'looks'});
+    const set = now => looks.replaceChildren(...Object.entries(pics.LOOKS).map(([k, t]) => h('button', {'aria-pressed': String(k === now), disabled: looking === pid, onclick: async () => { if (k === now || looking) return; looking = pid; set(k); try { await pics.change(pid, k); } catch (e) { console.error(e); say('That did not work. Try again.'); } looking = ''; draw(); }}, t)));
+    pics.look(pid).then(set).catch(e => console.error(e));
+    return [h('h2', {}, r.name), pics.img(pid, {alt: `Your ${r.name}`}), h('p', {class: 'sub'}, [at && day(at), snap?.step].filter(Boolean).join(', ')), looks,
+      h('p', {class: 'sub', style: 'margin-top:12px'}, 'This only changes how the photo looks. The one you took is always kept. Go by your thermometer, not the colour in a photo.'),
+      main ? h('p', {id: 'ismain'}, 'This is the main photo for the recipe.') : h('button', {class: 'main', id: 'makemain', style: 'width:100%', onclick: async () => { if (await setMine(rid, {cover: pid})) say('That is the main photo now.'); }}, 'Make it the main photo'),
+      h('p', {style: 'margin-top:14px'}, dropping === pid ? h('span', {class: 'row'}, h('button', {class: 'main', onclick: () => dropPic(r, pid)}, 'Delete it'), h('button', {onclick: () => { dropping = ''; draw(); }}, 'Keep it')) : h('button', {class: 'link', onclick: () => { dropping = pid; draw(); }}, 'Delete this photo'))];
+  }
+  async function dropPic(r, pid) {
+    const m = {...my(r.id), snaps: snaps(r).filter(x => x.id !== pid), log: logs(r).map(x => picsOf(x).includes(pid) ? {...x, pic: '', pics: picsOf(x).filter(y => y !== pid)} : x), changed: Date.now()};
+    try { await a.save((_, s, p) => { s.put(m); p.delete(pid); }); } catch (e) { console.error(e); say('That did not delete. Try again.'); return; }
+    a.mine.set(r.id, m); pics.forget(pid); dropping = ''; history.back();
+  }
   function viewLog(r) {
     const d = draft(r), set = k => e => { d[k] = e.target.value; };
     const field = (k, label, more) => h('label', {class: 'field'}, h('span', {}, label), h('input', {id: 'log-' + k, autocomplete: 'off', value: d[k], oninput: set(k), ...more}));
@@ -162,26 +190,24 @@ window.More = a => {
       h('p', {class: 'sub', id: 'timehelp'}, (d.filled ? 'Filled in from cooking mode, so change it if it is wrong. ' : '') + 'Count from putting it on to taking it off, not the rest. The app can use this to plan your next one.'),
       Object.values(r.versions).some(Boolean) ? h('div', {class: 'field'}, h('span', {}, 'Cooked how?'), (() => { const s = h('select', {id: 'log-on', 'aria-label': 'Cooked how?', onchange: e => { d.on = e.target.value; }}, Object.keys(COOKERS).filter(k => k === 'photo' || r.versions[k]).map(k => h('option', {value: k}, COOKERS[k]))); s.value = d.on; return s; })()) : null,
       h('label', {class: 'field'}, h('span', {}, 'What would you change next time?'), h('textarea', {id: 'log-text', placeholder: 'What worked, the wood you used, the weather\u2026', value: d.text, oninput: set('text')})),
-      d.photo ? h('img', {class: 'pic', src: d.photo, alt: 'Your photo'}) : null,
-      h('div', {class: 'row'}, WEB ? null : h('button', {onclick: () => photo(r, true)}, 'Take a photo'), h('button', {onclick: () => photo(r)}, d.photo ? 'Pick a different photo' : 'Pick a photo'), d.photo ? h('button', {class: 'link', onclick: () => { d.photo = ''; draw(); }}, 'Remove photo') : null),
+      h('div', {class: 'field'}, h('span', {}, 'Photos'), photoRow(r, 'Finished')),
       h('p', {style: 'margin-top:22px'}, h('button', {class: 'main', id: 'log-save', style: 'width:100%', onclick: () => saveLog(r)}, 'Save this cook'))];
   }
   async function saveLog(r) {
     const d = draft(r), time = str(d.time), took = time ? Calc.duration(time) : null, kg = str(d.weight) ? num(d.weight) : null;
     if (time && !took) { say('The time was not clear. Try something like 45 min or 5 h 30.', true); $('log-time').focus(); return; }
     if (str(d.weight) && !kg) { say('The weight was not clear. Type it in kg, such as 2.3.', true); $('log-weight').focus(); return; }
-    const at = new Date(d.date + 'T12:00').getTime() || Date.now(), pic = d.photo ? 'p' + id() : '', entry = {id: id(), at, stars: d.stars, grams: kg ? Math.round(kg * 1000) : null, mins: took, on: d.on, one: d.one ?? a.oneJoint(r), text: str(d.text), pic};
-    const m = {...my(r.id), cooked: true, want: false, log: [entry, ...logs(r)].sort((x, y) => y.at - x.at), changed: Date.now()};
-    try { await a.save((_, s, p) => { s.put(m); if (pic) p.put({id: pic, data: d.photo}); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.', true); return; }
+    const at = new Date(d.date + 'T12:00').getTime() || Date.now(), entry = {id: id(), at, stars: d.stars, grams: kg ? Math.round(kg * 1000) : null, mins: took, on: d.on, one: d.one ?? a.oneJoint(r), text: str(d.text), pic: '', pics: snaps(r).map(x => x.id)};
+    const m = {...my(r.id), cooked: true, want: false, log: [entry, ...logs(r)].sort((x, y) => y.at - x.at), snaps: [], changed: Date.now()};
+    try { await a.save((_, s) => { s.put(m); }); } catch (e) { console.error(e); say('That did not save. Your phone may be out of storage.', true); return; }
     a.mine.set(r.id, m); delete drafts[r.id]; say('Saved. It is on the recipe and under My cooks.'); if (lastBeforeLog === r.id) history.back(); else location.replace('#' + r.id);
   }
   async function dropLog(r, x) {
     const m = {...my(r.id), log: logs(r).filter(y => y !== x), changed: Date.now()};
-    try { await a.save((_, s, p) => { s.put(m); if (x.pic) p.delete(x.pic); }); a.mine.set(r.id, m); removing = ''; draw(); } catch (e) { console.error(e); say('That did not save. Try again.'); }
+    try { await a.save((_, s, p) => { s.put(m); picsOf(x).forEach(y => { p.delete(y); pics.forget(y); }); }); a.mine.set(r.id, m); removing = ''; draw(); } catch (e) { console.error(e); say('That did not save. Try again.'); }
   }
-  const picBox = x => { const im = h('img', {class: 'pic', alt: 'Photo of this cook'}); a.pic(x.pic).then(p => { if (p?.data) im.src = p.data; else im.remove(); }).catch(() => im.remove()); return im; };
   const logCard = (r, x, named) => h('div', {class: 'note logcard'}, named ? h('button', {class: 'link', onclick: () => go(r.id)}, r.name) : null, h('div', {class: 'sub'}, [day(x.at), x.grams && Calc.grams(x.grams), x.mins && mins(x.mins)].filter(Boolean).join(', ')),
-    x.stars ? h('div', {class: 'gold', 'aria-label': count(x.stars, 'star')}, starText(x.stars)) : null, x.text ? h('div', {}, x.text) : null, x.pic ? picBox(x) : null,
+    x.stars ? h('div', {class: 'gold', 'aria-label': count(x.stars, 'star')}, starText(x.stars)) : null, x.text ? h('div', {}, x.text) : null, strip(r, picsOf(x)),
     removing === x.id ? h('div', {class: 'row'}, h('button', {class: 'main', onclick: () => dropLog(r, x)}, 'Remove this cook'), h('button', {onclick: () => { removing = ''; draw(); }}, 'Keep it')) : h('button', {class: 'link', onclick: () => { removing = x.id; draw(); }}, 'Remove'));
   function took(r) {
     const t = logs(r).filter(x => x.mins).map(x => x.mins).sort((x, y) => x - y), per = logs(r).filter(x => x.mins && x.grams).map(x => x.mins / x.grams * 1000);
@@ -190,7 +216,7 @@ window.More = a => {
   }
   // Goes near the top of a recipe: what you learned last time is most use before you start.
   const lastTime = r => { const l = logs(r)[0]; if (!l) return null; const t = took(r); return h('div', {class: 'note', id: 'lasttime'}, h('strong', {}, 'Last time '), l.stars ? h('span', {class: 'gold'}, starText(l.stars)) : null, l.text ? '\n' + l.text : null, t ? '\n' + t : null); };
-  const cooksOf = r => [h('h3', {}, 'My cooks'), logs(r).map(x => logCard(r, x)), h('button', {id: 'tolog', onclick: () => go('log-' + r.id)}, 'Log a cook')];
+  const cooksOf = r => [h('h3', {}, 'My cooks'), photoRow(r), logs(r).map(x => logCard(r, x)), h('button', {id: 'tolog', onclick: () => go('log-' + r.id)}, 'Log a cook')];
   function viewCooks() {
     const list = [...recipes.values()].flatMap(r => logs(r).map(x => [r, x])).sort((x, y) => y[1].at - x[1].at);
     return [h('h2', {}, 'My cooks'), list.length ? [h('p', {}, count(list.length, 'cook') + ' so far.'), list.map(([r, x]) => logCard(r, x, true))] : h('p', {}, 'Nothing here yet. After you cook something, open the recipe and tap Log a cook. Finishing cooking mode takes you there too.')];
@@ -454,7 +480,7 @@ window.More = a => {
   const DAY = 24 * 60 * MIN;
   function nudge() {
     if (WEB) return null;
-    const last = num(app().backedUp) || 0, now = Date.now(), changed = [...a.mine.values()].some(m => (m.changed || 0) > last && (m.fav || m.cooked || m.want || m.in || arr(m.notes).length || arr(m.log).length)) || [...recipes.values()].some(r => (r.typed || r.from) && (my(r.id).changed || 0) > last);
+    const last = num(app().backedUp) || 0, now = Date.now(), changed = [...a.mine.values()].some(m => (m.changed || 0) > last && (m.fav || m.cooked || m.want || m.in || arr(m.notes).length || arr(m.log).length || arr(m.snaps).length)) || [...recipes.values()].some(r => (r.typed || r.from) && (my(r.id).changed || 0) > last);
     if (!changed || (last && now - last < 14 * DAY) || (app().snooze || 0) > now) return null;
     return h('section', {class: 'panel', id: 'nudge'}, h('p', {}, h('strong', {}, last ? `Your last backup was ${count(Math.floor((now - last) / DAY), 'day')} ago. ` : 'You have not saved a backup yet. '), 'Your notes, favourites and cooks are only on this phone.'),
       h('div', {class: 'row'}, h('button', {class: 'main', onclick: a.backup}, 'Save a backup'), h('button', {onclick: () => a.setApp({snooze: now + 7 * DAY})}, 'Not now')));
@@ -464,6 +490,8 @@ window.More = a => {
   const VIEWS = {timers: viewTimers, shop: viewShop, cooks: viewCooks, meal: viewMeal, plans: viewPlans, 'meal-add': viewMealAdd, coals: viewCoals, temps: viewTemps, have: viewHave};
   const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a whole meal'], ['plans', 'My plans'], ['timers', 'Timers'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'Charcoal guide'], ['temps', 'Meat temperatures']];
   return {
+    thumb: r => { const c = coverOf(r); return c ? pics.img(c, {small: true, alt: ''}) : null; }, picIds: allPics,
+    cover: r => { const c = coverOf(r); return c ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Your photo. Tap to change it.', onclick: () => go('pic-' + c)}, pics.img(c, {alt: `Your ${r.name}`})) : null; },
     TOOLS, nudge, today, running, shopButton, lastTime, cooksOf, mealLink,
     toBuyCount: () => shop().filter(x => !x.done).length,
     cookButton: r => a.stepsOf(r, a.chosen(r)).length ? h('button', {class: 'main', id: 'startcook', style: 'width:100%;margin-top:14px', onclick: () => startCook(r)}, cooking[r.id]?.c === a.chosen(r) && cooking[r.id].n ? 'Carry on cooking' : r.type === 'Rubs' ? 'Make it step by step' : 'Start cooking') : null,
@@ -471,6 +499,7 @@ window.More = a => {
       if (hash !== was) { cameFrom = was; if (hash === 'meal-add' && was === 'meal') mealFind = ''; if (/^cook-/.test(hash)) beforeCook = was; if (/^log-/.test(hash)) lastBeforeLog = /^cook-/.test(was) ? beforeCook : was; was = hash; clearing = false; editing = removing = ''; sending = null; }
       const m = /^(cook|log)-(.+)$/.exec(hash), r = m && recipes.get(m[2]);
       if (r) return m[1] === 'log' ? viewLog(r) : a.stepsOf(r, a.chosen(r)).length ? viewCook(r) : null;
+      const shot = /^pic-(p[\w-]+)$/.exec(hash); if (shot) return viewPic(shot[1]);
       const sent = !Object.hasOwn(VIEWS, hash) && /^meal-([\w-]{20,})$/.exec(hash); if (sent) return viewSent(sent[1]);
       return Object.hasOwn(VIEWS, hash) ? VIEWS[hash]() : null;
     },

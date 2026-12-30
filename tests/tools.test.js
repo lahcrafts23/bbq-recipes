@@ -25,7 +25,7 @@ const recs = [
   await p.click('#next'); await p.waitForSelector('text=Other timers'); await p.evaluate(() => { const t = JSON.parse(localStorage.timers); t[0].end = Date.now() + 1500; localStorage.timers = JSON.stringify(t); }); await p.reload(); await p.waitForSelector('#msg >> text=Timer finished'); await p.click('.timer >> text=OK'); await p.waitForSelector('.timer.rang', {state: 'detached'});
   // finishing leads to the log
   await p.click('#next'); await p.waitForSelector('text=Log this cook'); a.equal(await p.inputValue('#log-weight'), '2'); await p.click('[aria-label="4 stars"]'); await p.fill('#log-time', '2 h 10'); await p.fill('#log-text', 'Less salt next time');
-  const png = await p.screenshot({clip: {x: 0, y: 0, width: 200, height: 200}}); const [ch] = await Promise.all([p.waitForEvent('filechooser'), p.click('text=Pick a photo')]); await ch.setFiles({name: 'a.png', mimeType: 'image/png', buffer: png}); await p.waitForSelector('img.pic'); await shot('22-log');
+  const png = await p.screenshot({clip: {x: 0, y: 0, width: 200, height: 200}}); const [ch] = await Promise.all([p.waitForEvent('filechooser'), p.click('text=Pick a photo')]); await ch.setFiles({name: 'a.png', mimeType: 'image/png', buffer: png}); await p.waitForSelector('.strip img'); await shot('22-log');
   await p.click('#log-save'); await p.waitForSelector('#lasttime >> text=Less salt next time'); a.match(await txt('#lasttime'), /2 h 10 min, about 1 h 5 min a kilo/); await p.waitForFunction(() => document.querySelector('.logcard img')?.naturalWidth > 0); await shot('23-recipe');
   await go('cooks'); await p.waitForSelector('text=1 cook so far'); await p.waitForSelector('.logcard >> text=Lamb leg');
   // shopping list: two recipes, joined up, then changed by hand
