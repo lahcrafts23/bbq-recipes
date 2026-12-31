@@ -186,9 +186,13 @@
     list.forEach((i, n) => { if (head[n]) { const t = i.item.trim().replace(/\s*:$/, '').replace(/^for (?:the )?/i, ''); g = t.charAt(0).toUpperCase() + t.slice(1); } else { if (i.group) g = ''; out.push(i.group || !g ? i : {...i, group: g}); } });
     return out;
   }
+  // "2 chicken breasts (about 600 g total)" has its weight in the words.
+  const inTotal = i => { const m = i.grams == null && /(\d+(?:[.,]\d+)?)\s?(kg|g)(?:rams)?\s+(?:in )?total/i.exec(i.item); return m ? {...i, grams: +m[1].replace(',', '.') * (m[2].toLowerCase() === 'kg' ? 1000 : 1)} : i; };
+  // Some sites print what each thing costs: "2 tbsp olive oil* $0.32".
+  const noPrice = t => String(t || '').replace(/\s*\*?\s*\(?\s*(?:NZ|AU|US)?\$\s?\d+(?:[.,]\d{1,2})?\s*\)?\s*\**\s*$/i, '').trim();
   function ingredients(text) {
-    let group = ''; const out = [], lines = String(text || '').split('\n').map(l => l.trim()).filter(Boolean);
-    lines.forEach((t, n) => { if (/:$/.test(t)) { group = t.slice(0, -1).trim(); return; } if (isPart(t) && lines[n + 1] && !isPart(lines[n + 1])) { const h = t.replace(/^for (?:the )?/i, ''); group = h.charAt(0).toUpperCase() + h.slice(1); return; } out.push(ingredient(t, group)); });
+    let group = ''; const out = [], lines = String(text || '').split('\n').map(noPrice).filter(Boolean);
+    lines.forEach((t, n) => { if (/:$/.test(t)) { group = t.slice(0, -1).trim(); return; } if (isPart(t) && lines[n + 1] && !isPart(lines[n + 1])) { const h = t.replace(/^for (?:the )?/i, ''); group = h.charAt(0).toUpperCase() + h.slice(1); return; } out.push(inTotal(ingredient(t, group))); });
     const meat = out.filter(i => i.grams >= 200 && /\b(beef|steaks?|brisket|chuck|cheeks?|mince|pork|ribs?|ham|lamb|mutton|hogget|venison|chicken|thighs?|drumsticks?|wings|nibbles|turkey|duck|fish|salmon|shoulder|leg|shanks?|roast|prawns?)\b/i.test(i.item) && !/\b(stock|broth|rub|sauce|fat|tallow)\b/i.test(i.item)).sort((a, b) => b.grams - a.grams)[0];
     if (meat) meat.main = true;
     return out;
@@ -281,6 +285,6 @@
     return {meat: MEATS.includes(r.type) ? r.type : named ? named[0] : 'No meat',
       dish: MEATS.includes(r.type) ? 'Main meals' : r.type === 'Other' && section(r) === 'drinks' ? 'Drinks and preserves' : r.type};
   }
-  const api = {isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

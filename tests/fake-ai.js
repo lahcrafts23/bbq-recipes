@@ -2,6 +2,7 @@
 import site from '../site/worker.js';
 const say = d => ({output: [{type: 'reasoning', content: [{text: 'hmm'}]}, {type: 'message', content: [{type: 'output_text', text: 'Fine.\n```json\n' + JSON.stringify(d) + '\n```'}]}], usage: {input_tokens: 1500, output_tokens: 1000}});
 const run = async (model, o) => {
+  if (/whisper/.test(model)) { const n = atob(o.audio.slice(0, 60)); if (n.slice(0, 4) !== 'RIFF') throw new Error('5000: not sound'); return {text: ` two tablespoons of honey ${Math.round((o.audio.length * .75 - 44) / 32000)}. `}; }
   const t = o.input || o.messages.at(-1).content;
   if (/spent please/.test(t)) throw new Error('4006: you have used up your daily free allocation of 10,000 neurons');
   if (/broken please/i.test(t) || /second please/.test(t) && /gpt/.test(model)) throw new Error('5000: no');

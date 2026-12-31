@@ -85,7 +85,9 @@ window.More = a => {
     const keys = timed ? timed.map(x => x.key) : steps.map((_, i) => pre && !i ? 'fire' : i - pre), found = s.key === undefined ? -1 : keys.findIndex(k => String(k) === String(s.key));
     const n = s.n = found >= 0 ? found : Math.min(s.n, steps.length - 1), last = n === steps.length - 1; s.key = keys[n];
     // When each job was reached, so the log can fill in how long it was on for. Going back takes it off again.
-    const move = d => { s.n = n + d; s.key = keys[n + d]; s.seen ||= {}; if (d > 0) s.seen[s.key] ||= Date.now(); else delete s.seen[keys[n]]; keepCooking(); draw(true); scrollTo(0, 0); };
+    const aloud = i => a.voice.read(`${pre && !i ? 'Set up' : `Step ${i - pre + 1}`}. ${steps[i]}${(l => l.length ? `. You need: ${l.map(x => `${Calc.amount(x, Calc.inRub(r, x) ? rk : k)} ${x.item}`).join('. ')}` : '')(K.uses(r.ingredients, steps[i], steps.slice(0, i)).filter(x => Calc.amount(x, 1)))}`);
+    const move = d => { s.n = n + d; s.key = keys[n + d]; s.seen ||= {}; if (d > 0) s.seen[s.key] ||= Date.now(); else delete s.seen[keys[n]]; keepCooking(); draw(true); scrollTo(0, 0); if (a.voice.on()) aloud(n + d); };
+    if (!s.told) { s.told = true; if (a.voice.on()) setTimeout(() => { if (location.hash === '#cook-' + r.id) aloud(n); }); }
     const j = a.jobs(r, s.c), at = n - pre, job = timed?.[n], key = s.c + (timed ? keys[n] : n), label = pre && !n ? 'set up' : `step ${at + 1}`, {k, rk} = a.scaleOf(r);
     const guess = Calc.stepTime(steps[n]) || (job ? job.mins : j?.full && at >= 0 && j.gaps[at]) || 10, running = timers.find(t => t.recipe === r.id && t.key === key), others = timers.filter(t => t !== running);
     // Only the ones with an amount worth showing.
@@ -100,6 +102,7 @@ window.More = a => {
       head.t ? h('p', {class: 'partname'}, head.t) : null, a.apart(head.b), twice ? h('p', {class: 'huge'}, look.lead) : a.underTitle(steps[n], head.t, true), uses.length ? h('div', {class: 'need', id: 'need'}, h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {only: uses})), !twice && partOf(steps[n], steps, uses, r) ? h('p', {class: 'sub', id: 'partof'}, 'This is the full amount for the recipe. Check the step for how much goes in now.') : null) : null, job ? [a.jobNotes(job), a.jobHow(job)] : null,
       running ? timerBox(running) : h('div', {class: 'timer'}, box, h('button', {onclick: () => { const m = Calc.duration(box.value); if (!m || m > 7 * 1440) { say('Type a time such as 45 min or 2 h 30.'); box.focus(); return; } startTimer(r, key, label, m); }}, 'Start timer')),
       photoRow(r, pre && !n ? 'Set up' : `Step ${at + 1}`),
+      a.voice.can() ? h('div', {class: 'row', id: 'aloud'}, h('button', {onclick: () => { const x = !a.voice.on(); a.voice.turn(x); draw(true); if (x) aloud(n); }}, a.voice.on() ? 'Stop reading out loud' : 'Read the steps out loud'), a.voice.on() ? h('button', {onclick: () => aloud(n)}, 'Say it again') : null) : null,
       last ? null : h('p', {class: 'sub upnext'}, `Next: ${steps[n + 1]}`),
       others.length ? [h('h3', {}, 'Other timers'), others.map(t => timerBox(t, true))] : null,
       r.ingredients.length ? h('details', {id: 'allings'}, h('summary', {}, 'All the ingredients'), h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {tick: true})), Math.abs(k - 1) > .005 || Math.abs(rk - 1) > .005 ? h('p', {class: 'note'}, 'These are for your size. Any amounts written in the steps are for the original size.') : null) : null,
@@ -522,7 +525,7 @@ window.More = a => {
   return {
     thumb: r => { const c = coverOf(r); return c ? pics.img(c, {small: true, alt: ''}) : theirs(r).length ? shot(theirs(r)[0], true, '') : null; }, picIds: allPics,
     cover: r => { const c = coverOf(r); return c ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Your photo. Tap to change it.', onclick: () => go('pic-' + c)}, pics.img(c, {alt: `Your ${r.name}`})) : theirs(r).length ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Photo from someone who made it', onclick: () => go('shot-' + theirs(r)[0])}, shot(theirs(r)[0], false, r.name)) : null; },
-    TOOLS, nudge, today, running, shopButton, lastTime, cooksOf, mealLink,
+    left: id => { if (cooking[id]) cooking[id].told = false; }, TOOLS, nudge, today, running, shopButton, lastTime, cooksOf, mealLink,
     toBuyCount: () => shop().filter(x => !x.done).length,
     cookButton: r => a.stepsOf(r, a.chosen(r)).length ? h('button', {class: 'main', id: 'startcook', style: 'width:100%;margin-top:14px', onclick: () => startCook(r)}, cooking[r.id]?.c === a.chosen(r) && cooking[r.id].n ? 'Carry on cooking' : r.type === 'Rubs' ? 'Make it step by step' : 'Start cooking') : null,
     view(hash) {

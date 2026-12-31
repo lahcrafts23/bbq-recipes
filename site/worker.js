@@ -1,7 +1,7 @@
 // Recipes that everyone sees. Anyone can add one. Nobody can change one that is here: an edit stays with the person who made it.
 // A recipe can be taken down by whoever added it, or by the owner (the first phone to say so, straight after setting this up).
 const ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, KEY = /^[\w-]{20,80}$/, BIG = 60000, PER_DAY = 40, MOST = 5000, PAGE = 100;
-const FIELDS = ['id', 'name', 'type', 'serves', 'servesGuess', 'meatGrams', 'prepMin', 'cookMin', 'cookTempC', 'coreTempC', 'timedGrams', 'ingredients', 'steps', 'versions', 'swaps', 'gaps', 'typed', 'raw', 'from', 'about', 'unanswered', 'warning', 'msg'];
+const FIELDS = ['id', 'name', 'type', 'serves', 'servesGuess', 'meatGrams', 'prepMin', 'cookMin', 'cookTempC', 'coreTempC', 'timedGrams', 'ingredients', 'steps', 'versions', 'swaps', 'gaps', 'typed', 'raw', 'from', 'link', 'about', 'unanswered', 'warning', 'msg'];
 const HEAD = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-key', 'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'};
 const reply = (d, status = 200) => Response.json(d, {status, headers: HEAD});
 const hash = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -83,6 +83,19 @@ const COOK = 'You are a careful, experienced cook who changes recipes for a reci
 const DAY = 9000, HOLD = 1300, ASKS = 25;
 const words = d => typeof d === 'string' ? d : typeof d?.response === 'string' ? d.response : d?.response ? '```json\n' + JSON.stringify(d.response) + '\n```' : typeof d?.choices?.[0]?.message?.content === 'string' ? d.choices[0].message.content
   : (Array.isArray(d?.output) ? d.output : []).filter(x => x?.type === 'message').flatMap(x => Array.isArray(x.content) ? x.content : []).map(c => c?.text || '').join('') || (typeof d?.output_text === 'string' ? d.output_text : '');
+// Writes down what is said in a short piece of a video's sound: base64 of a 16 kHz WAV, 20 seconds or so at a time. Nothing is kept.
+const EAR = '@cf/openai/whisper-large-v3-turbo', PIECE = 1200000, SOUND = 25, HEARS = 90;
+async function hear(req, env) {
+  if (Number(req.headers.get('content-length')) > PIECE) return reply({error: 'big'}, 413);
+  const audio = await req.text(); if (audio.length < 2000 || audio.length > PIECE || !audio.startsWith('UklGR')) return reply({error: 'bad'}, 400);
+  if (!env.AI) return reply({error: 'off'}, 503);
+  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'ear ' + await hash(day + (req.headers.get('cf-connecting-ip') || ''));
+  const count = (w, n) => db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, ?3) ON CONFLICT (who, day) DO UPDATE SET n = n + ?3 RETURNING n').bind(w, day, n).first('n');
+  if (await count(who, 1) > HEARS) return reply({error: 'slow'}, 429);
+  if (await count('ai', SOUND) > DAY) { await count('ai', -SOUND); return reply({error: 'spent'}, 429); }
+  try { const a = await env.AI.run(EAR, {audio, vad_filter: true, condition_on_previous_text: false}); return reply({text: String(a?.text || '').slice(0, 4000)}); }
+  catch (e) { console.error(EAR, e?.message); return /neuron|allocation|4006/i.test(e?.message) ? reply({error: 'spent'}, 429) : reply({error: 'no answer'}, 502); }
+}
 async function change(req, env) {
   const d = await body(req), t = d?.text; if (typeof t !== 'string' || t.length < 20 || t.length > 16000) return reply({error: 'bad'}, 400);
   if (!env.AI) return reply({error: 'off'}, 503);
@@ -111,6 +124,7 @@ async function api(req, env) {
   if (u.pathname === '/api/recipes' && req.method === 'POST') return add(req, db);
   if (/^\/api\/photos(\/|$)/.test(u.pathname)) return photos(req, u, db);
   if (u.pathname === '/api/change' && req.method === 'POST') return change(req, env);
+  if (u.pathname === '/api/hear' && req.method === 'POST') return hear(req, env);
   if (u.pathname === '/api/claim' && req.method === 'POST') {
     const d = await body(req); if (!d || !KEY.test(d.key)) return reply({error: 'bad'}, 400); const me = await hash(d.key);
     await db.prepare("INSERT INTO meta (k, v) VALUES ('owner', ?1) ON CONFLICT (k) DO NOTHING").bind(me).run(); return reply({owner: await owner(db) === me});

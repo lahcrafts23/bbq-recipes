@@ -5,6 +5,7 @@ window.Help = a => {
   const ALL = [
     ['Cooking', [
       ['Cook a recipe step by step', 'Open the recipe and tap Start cooking. You get one step at a time in big text, with how much you need for it and a timer.', 's-all', 'Choose a recipe', 'start mode instructions'],
+      ['Have the steps read out loud', 'In cooking mode, tap Read the steps out loud. Each step is read when you get to it. Tap Say it again to repeat it.', 's-all', 'Choose a recipe', 'voice speak talk hands listen audio'],
       ['Work out when to start', 'Open the recipe, tap Plan, then Plan my cook. Set when you want to eat, and every step gets a time.', 's-all', 'Choose a recipe', 'schedule time ready reminder reminders'],
       ['Cook several dishes for one meal', 'Add your dishes, set when you want to eat, and you get one list of jobs with times.', 'meal', 'Plan a whole meal', 'menu guests party people feed'],
       ['See what I have planned', 'My plans lists every meal and recipe you have planned.', 'plans', 'My plans', 'saved schedule'],
@@ -21,6 +22,7 @@ window.Help = a => {
       ['Cook it on something else', 'Open the recipe and tap Charcoal BBQ, Oven or Normal BBQ under Cook it another way.', 's-all', 'Choose a recipe', 'oven gas convert swap version'],
       ['Change an ingredient', 'Open the recipe, tap Change it, then Ask for a change. Say what you want, tap Work out the changes, then Change this recipe. To change it yourself, tap Edit recipe.', 's-all', 'Choose a recipe', 'edit swap substitute replace allergy sauce thicker runnier'],
       ['Add my own recipe', WEB ? 'Paste the whole recipe in the top box and tap Sort it out for me, or type it in.' : 'Paste the whole recipe in the top box and tap Sort it out for me. You can also type it in, or add it from photos or a video.', 'add', 'Add a recipe', 'new type paste photo video screenshot import'],
+      ['Add a recipe from Facebook, Instagram or a website', 'Tap Share there and choose What\u2019s Cooking. If the app cannot read the recipe from the link, it tells you what to do instead. You can share screenshots and videos the same way.', 'incoming', 'How it works', 'reel share link tiktok social media web page url', 'app'],
       ['Fix or hide a notice on a recipe', 'Tap Use the suggestion to change the recipe to what it says, or Checked, hide this if it is fine. Things to check has all of them in one place, and you can bring any back.', 'checks', 'Things to check', 'check this warning notification wrong missing hide dismiss'],
       ['Change a suggestion to something else', 'On the notice, tap Change it my way and type what you want instead. To write the exact words yourself, tap Type my own beside the suggestion.', 'checks', 'Things to check', 'type own words different suggestion instead'],
       ['Take out suggestions', 'On the notice, tap Ignore it, use the original. If there is no notice, tap See the suggestions under Method. Tick the ones you do not want.', 'checks', 'Things to check', 'original photo wording ignore suggestion revert'],

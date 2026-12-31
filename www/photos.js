@@ -44,26 +44,51 @@ window.Photos = a => {
       return out;
     } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }
   }
+  // What is said in the video, written down by the free AI on the shared website. Cut into short pieces, each at its quietest moment.
+  const RATE = 16000;
+  function wav(x) {
+    const b = new DataView(new ArrayBuffer(44 + x.length * 2)), t = (o, s) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+    t(0, 'RIFF'); b.setUint32(4, 36 + x.length * 2, true); t(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, RATE, true); b.setUint32(28, RATE * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); t(36, 'data'); b.setUint32(40, x.length * 2, true);
+    for (let i = 0; i < x.length; i++) b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 32767, true);
+    return new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = no; f.readAsDataURL(new Blob([b])); });
+  }
+  const loud = (x, from, to) => { let s = 0; for (let i = from; i < to; i += 4) s += x[i] * x[i]; return Math.sqrt(s / Math.max(1, (to - from) / 4)); };
+  async function listen(file, tell, ok) {
+    if (!a.hear() || file.size > 150e6) return {text: '', bad: !!a.hear()};
+    let sound; try { sound = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await file.arrayBuffer()); } catch (e) { console.warn('no sound', e?.message); return {text: '', none: true}; }
+    const all = sound.getChannelData(0), two = sound.numberOfChannels > 1 ? sound.getChannelData(1) : null, end = Math.min(all.length, 300 * RATE), out = []; let bad = false;
+    const x = new Float32Array(end); for (let i = 0; i < end; i++) x[i] = two ? (all[i] + two[i]) / 2 : all[i];
+    if (loud(x, 0, end) < .0015) return {text: '', none: true};
+    for (let at = 0; at < end && ok();) {
+      let to = Math.min(end, at + 20 * RATE); if (to < end) { let best = Infinity, cut = to; for (let p = to - 4 * RATE; p < to; p += RATE / 10) { const l = loud(x, p, p + RATE / 5); if (l < best) { best = l; cut = p + RATE / 10; } } to = Math.round(cut); }
+      tell(Math.round(at / end * 100));
+      if (to - at > RATE / 2 && loud(x, at, to) > .001) try { out.push((await a.hear()(await wav(x.subarray(at, to)))).trim()); } catch (e) { console.warn('hear', e?.message); bad = true; break; }
+      at = to;
+    }
+    return {text: out.filter(Boolean).join(' ').trim(), bad, cut: all.length > end};
+  }
   async function add(files) {
     if (busy || !files.length) return;
-    const run = ++stopped; let bad = 0, over = 0, badVideo = 0;
+    const run = ++stopped; let bad = 0, over = 0, badVideo = 0, deaf = 0;
     for (const [i, f] of files.entries()) {
       if (run !== stopped) break;
       const room = MOST - pictures(), film = f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|3gp)$/i.test(f.name); if (room < 1) { over++; continue; }
       const tell = p => { busy = `${film ? 'Looking through the video' : 'Adding'} ${files.length > 1 ? `${i + 1} of ${files.length}` : ''}${p ? ` ${p}%` : ''}`; const el = document.getElementById('photobusy'); if (el) el.textContent = busy; };
       tell(0); draw();
-      try { const urls = film ? await video(f, Math.min(12, room), tell, () => run === stopped) : await photo(f); if (run === stopped && urls.length) shots.push({id: id(), name: f.name, video: film, urls}); }
+      try { const urls = film ? await video(f, Math.min(12, room), tell, () => run === stopped) : await photo(f); if (run !== stopped || !urls.length) continue; const s = {id: id(), name: f.name, video: film, urls}; shots.push(s); if (!film) continue;
+        const said = p => { busy = `Listening to what they say${p ? ` ${p}%` : ''}`; const el = document.getElementById('photobusy'); if (el) el.textContent = busy; }; said(0);
+        const h1 = await listen(f, said, () => run === stopped); if (run !== stopped) break; if (h1.bad) deaf++; if (h1.text) { s.heard = true; notes = [notes.trim(), `Said in the video: ${h1.text}`].filter(Boolean).join('\n\n'); keep(); } }
       catch (e) { console.warn(e); film ? badVideo++ : bad++; }
     }
     if (run !== stopped) return;
     busy = ''; draw();
-    const t = [bad && `${count(bad, 'file')} could not be opened as a photo.`, badVideo && `${count(badVideo, 'video')} could not be read on this phone. Take screenshots of it instead.`, over && `${count(over, 'file')} left out, as Claude takes about ${MOST} pictures at a time. Send these first, then do the rest.`].filter(Boolean).join(' '); if (t) say(t, true);
+    const t = [bad && `${count(bad, 'file')} could not be opened as a photo.`, badVideo && `${count(badVideo, 'video')} could not be read on this phone. Take screenshots of it instead.`, deaf && 'The app could not listen to all of the video. Type in anything they said, such as amounts.', over && `${count(over, 'file')} left out, as Claude takes about ${MOST} pictures at a time. Send these first, then do the rest.`].filter(Boolean).join(' '); if (t) say(t, true);
   }
   // The file boxes stay the same through a redraw, as the screen can change while the gallery is open.
   const boxOf = accept => { const b = h('input', {type: 'file', ...(accept ? {accept} : {})}); b.multiple = true; b.addEventListener('change', () => add([...b.files])); return b; };
   const folders = boxOf(''), gallery = boxOf('image/*,video/*'), open = b => { b.value = ''; b.click(); };
 
-  const question = () => `These pictures are from my phone. Copy every recipe in them into my recipe app.${shots.some(s => s.video) ? ' Some pictures are pages of numbered stills from a cooking video, in order: read any words on the screen and work out the steps from what is shown. You cannot hear the sound, so tell me what you could not be sure of.' : ''}
+  const question = () => `These pictures are from my phone. Copy every recipe in them into my recipe app.${shots.some(s => s.video) ? ' Some pictures are pages of numbered stills from a cooking video, in order: read any words on the screen and work out the steps from what is shown. ' + (shots.some(s => s.heard) ? 'What was said in it is written below. A computer wrote it down, so a word may be wrong, and it may be the words of a song.' : 'You cannot hear the sound.') + ' Tell me what you could not be sure of.' : ''}
 
 ${notes.trim() ? `What I know about them: "${notes.trim()}"\n\n` : ''}One recipe may be split over several pictures, they may be out of order, and there may be more than one recipe. Keep to what they say. Do not fill a gap without telling me.
 
@@ -116,12 +141,21 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
         open2 ? h('div', {style: 'margin-top:12px'}, box, h('button', {onclick: () => take(box.value)}, 'Use this')) : null,
         h('div', {class: 'row', style: 'gap:22px;margin-top:14px'}, shots.length ? h('button', {class: 'link', onclick: send}, 'Send them again') : null, again('Start again'))]; }
     const n = pictures();
-    return [top, h('p', {}, 'Claude reads the pictures and writes the recipe out. It uses your own Claude app, so it costs nothing extra, but it does count towards your Claude limit.'),
+    return [top, h('p', {}, 'Claude reads the pictures and writes the recipe out. It uses your own Claude app, so it costs nothing extra, but it does count towards your Claude limit. For a video, the app also listens and writes down what they say.'),
       busy ? h('section', {class: 'panel'}, h('p', {id: 'photobusy', role: 'status'}, busy), h('button', {class: 'link', onclick: () => { stopped++; busy = ''; draw(); }}, 'Stop'))
         : h('div', {class: 'row'}, h('button', {class: n ? null : 'main', id: 'fromfolders', onclick: () => open(folders)}, 'Pick from my folders'), h('button', {id: 'fromgallery', onclick: () => open(gallery)}, 'Google Photos')),
       shots.length ? [h('ul', {class: 'shots'}, shots.map(s => h('li', {}, h('img', {src: s.urls[0], alt: s.name}), h('span', {class: 'sub'}, s.video ? `Video, ${count(s.urls.length, 'page')} of stills` : 'Photo'), h('button', {class: 'link', 'aria-label': `Remove ${s.name}`, onclick: () => { shots = shots.filter(x => x !== s); draw(); }}, 'Remove')))),
-        h('label', {class: 'field'}, h('span', {}, shots.some(s => s.video) ? 'Claude cannot hear a video. Paste its caption, or type anything they said, such as amounts' : 'Anything to add? You can leave this empty'), h('textarea', {id: 'photonotes', rows: 3, value: notes, oninput: e => { notes = e.target.value; keep(); }})),
-        h('button', {class: 'main', id: 'photosend', style: 'width:100%', disabled: !!busy, onclick: send}, `Send ${count(n, 'picture')} to Claude`)] : null];
+        h('label', {class: 'field'}, h('span', {}, shots.some(s => s.heard) ? 'What they said in the video. Fix anything that is wrong, or add to it' : shots.some(s => s.video) ? 'Nothing was heard in the video. Paste its caption, or type anything they said, such as amounts' : 'Anything to add? You can leave this empty'), h('textarea', {id: 'photonotes', rows: shots.some(s => s.heard) ? 8 : 3, value: notes, oninput: e => { notes = e.target.value; keep(); }})),
+        h('button', {class: 'main', id: 'photosend', style: 'width:100%', disabled: !!busy, onclick: send}, `Send ${count(n, 'picture')} to Claude`)] : busy ? null : h('p', {style: 'margin-top:18px'}, h('button', {class: 'link', id: 'gotanswer', onclick: () => { stage = 'sent'; keep(); draw(true); }}, 'I already have Claude\u2019s answer'))];
   }
-  return {view};
+  // Pictures and videos that were shared to the app from somewhere else.
+  async function takeIn(files, words) {
+    if (stage === 'found' && found) { location.hash = 'photos'; draw(true); say('Save or throw away these recipes first, then share the new pictures again.', true); return; }
+    for (let i = 0; busy && i < 600; i++) await new Promise(ok => setTimeout(ok, 200));
+    if (stage) { stage = ''; shots = []; notes = ''; }
+    if (words) notes = [notes.trim(), words].filter(Boolean).join('\n').slice(0, 4000);
+    keep(); if (location.hash === '#photos') draw(true); else location.hash = 'photos';
+    await add(files);
+  }
+  return {view, take: takeIn};
 };

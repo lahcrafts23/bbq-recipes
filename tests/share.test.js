@@ -122,6 +122,9 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [
     const pic = 'h' + 'a'.repeat(24), jpg = '/9j/AAAA', send = (o, k) => api('/api/photos', {json: {key: k || J, id: pic, recipe: id, data: jpg, thumb: jpg, ...o}, headers: {'cf-connecting-ip': '9.9.9.9'}}); for (const o of [{data: 'iVBORw0KGgo='}, {data: '<svg>'}, {id: 'x'}, {data: '/9j/' + 'A'.repeat(390000)}]) a.equal((await send(o))[0], 400); a.equal((await send({recipe: 'tnothing001'}))[0], 404);
     let c = []; for (let i = 0; i < 22; i++) c.push((await send({id: 'h' + String(i).padStart(24, '0')}))[0]); a.equal(c.filter(x => x === 200).length, 20); a.equal(c.at(-1), 429);
     a.equal((await api('/api/recipes/' + id, {method: 'DELETE', headers: {'x-key': K}}))[0], 200); a.equal((await list()).filter(x => !x.gone).length, 0); await dee.context().close(); await eve.context().close(); }
+  // the sound of a video, written down
+  { const say = (n, body) => fetch(U + '/api/hear', {method: 'POST', headers: {'content-type': 'text/plain'}, body: body ?? Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(40 + n * 32000)]).toString('base64')}).then(async r => [r.status, await r.json()]);
+    a.deepEqual(await say(20), [200, {text: ' two tablespoons of honey 20. '}]); a.equal((await say(0, 'nonsense'))[0], 400); a.equal((await say(0, 'x'.repeat(5000)))[0], 400); a.equal((await say(60))[0], 413); }
   // a stranger cannot flood it
   let codes = []; for (let i = 0; i < 4; i++) codes.push((await api('/api/recipes', {json: {key: J, recipes: Array.from({length: 15}, (_, n) => ({id: `tflood${i}x${n}`, name: 'Spam'}))}}))[0]); a.ok(codes.includes(429), String(codes));
   a.ok(await bob.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); 
