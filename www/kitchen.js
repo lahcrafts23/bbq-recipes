@@ -98,21 +98,41 @@
   // onion powder), that word alone is not enough. The meat is left out, as it is in nearly every step. "Mix the rub" means everything under Rub.
   const bare = t => String(t || '').toLowerCase().replace(/[^a-z\u00c0-\u024f' -]/g, ' ').split(/[ -]+/).filter(Boolean).map(one);
   const ENDS = /^(powder|flake|seed|leave|leaf|clove|juice|zest|sprig|fillet|slice|chunk|piece|ground|dried|fresh|extra|optional|each|more|taste)$/, MIXES = /\b(?:mix|combine|whisk|stir|blend|make|add all|put all|shake(?! off| the))\b([^.;:\d]{0,45})/gi;
-  function uses(list, step) {
-    step = String(step || '').replace(/\b(lets?|so|helps?) (that )?(the )?(rub|marinade|sauce|flavours?)\b[^.]*/gi, ' ');
+  function uses(list, step, earlier = []) {
+    step = String(step || '').replace(/\bbaking (?=dish|tray|paper|sheet|tin|pan)|\bginger beer\b|\b(?:in)?to the [a-z]+ mixture\b/gi, '').replace(/\b(lets?|so|helps?) (that )?(the )?(rub|marinade|sauce|flavours?)\b[^.]*/gi, ' ');
     const w = bare(step), has = x => w.includes(x), names = list.map(i => { const t = plainName(i.item).split(/ (?:to|for|from|or|plus|with|in|at|cut|such) /)[0]; return bare(t); });
     const ending = names.map(n => n.at(-1)), out = [];
     list.forEach((i, n) => {
       const x = names[n], last = ending[n]; if (!last || i.main || NOTHING_TO_BUY.test(plainName(i.item))) return;
-      const shared = ending.filter((e, m) => e === last && m !== n).length > 0, before = x.at(-2);
+      const shared = ending.some((e, m) => e === last && names[m].join(' ') !== x.join(' ')), before = x.at(-2);
       if (ENDS.test(last) ? before && has(before) && (has(last) || !names.some((y, m) => m !== n && y.includes(before))) : has(last) && (!shared || before && has(before))) out.push(i);
     });
     for (const g of new Set(list.map(i => i.group).filter(Boolean))) {
       const word = bare(g).filter(x => !/^(the|for|and|dry|wet|homemade|optional|bbq|to|serve)$/.test(x)).at(-1);
-      if (word && out.length < 2 && [...step.matchAll(MIXES)].some(([, after]) => bare(after.split(/ (?:to|into|with|in|over|on) /)[0]).includes(word))) for (const i of list) if (i.group === g && !i.main && !out.includes(i)) out.push(i);
+      if (word && (new Set(out.map(i => names[list.indexOf(i)].join(' '))).size < 2 || new RegExp(`\\ball (?:of )?the ${word}\\w* ingredients`, 'i').test(step)) && [...step.matchAll(MIXES)].some(([, after]) => bare(after.split(/ (?:to|into|with|in|over|on) /)[0]).includes(word))) for (const i of list) if (i.group === g && !i.main && !out.includes(i)) out.push(i);
     }
-    return list.filter(i => out.includes(i));
+    // "milk chocolate" is not also the milk
+    const at = i => list.indexOf(i), SIZE = /\b(?:large|small|medium|big) /g, full = i => names[at(i)].join(' ').replace(SIZE, ''), text = ` ${w.join(' ')} `;
+    let kept = out.filter(i => !out.some(o => o !== i && full(o) !== full(i) && ` ${full(o)} `.includes(` ${full(i)} `) && w.filter(x => x === ending[at(i)]).length <= 1 && text.includes(` ${full(o)} `)));
+    // The same thing can be in the recipe twice, such as sugar in the batter and in the sauce. Work out which one this step means:
+    // by the amount written in it, then by what else is in the step, then by the part it names.
+    const amounts = [...step.replace(/[½¼¾⅓⅔]/g, (c, p, all) => (/\d/.test(all[p - 1] || '') ? '' : '0') + ({'½': '.5', '¼': '.25', '¾': '.75', '⅓': '.333', '⅔': '.667'})[c]).matchAll(/(\d+(?:\.\d+)?)\s*([a-z]*)/gi)].map(m => [+m[1], one(m[2].toLowerCase()).replace(/^tablespoon$/, 'tbsp').replace(/^teaspoon$/, 'tsp').replace(/^gram$/, 'g')]);
+    const said = i => i.amount && amounts.some(([a, u]) => Math.abs(a - i.amount) < .01 && u === String(i.unit || '').toLowerCase() || u === 'g' && i.grams && Math.abs(a - i.grams) < .5);
+    const part = (i, words) => bare(i.group).some(x => x.length > 2 && !/^(the|for|and|dry|wet|hot|cold)$/.test(x) && !names[at(i)].includes(x) && words.includes(x));
+    for (const name of [...new Set(kept.map(full)), ...new Set(kept.map(full))]) {
+      const same = kept.filter(i => full(i) === name); if (same.length < 2) continue;
+      const rest = kept.filter(i => full(i) !== name && kept.filter(x => full(x) === full(i)).length === 1), votes = i => rest.filter(x => x.group === i.group).length, most = Math.max(...same.map(votes));
+      const pick = [said, i => most > 0 && votes(i) === most, i => part(i, w)].map(f => same.filter(f)).find(l => l.length && l.length < same.length);
+      if (pick) { kept = kept.filter(i => !same.includes(i) || pick.includes(i)); continue; }
+      // The same amount in both places: go by the steps just before.
+      if (same.every(said)) for (const s of earlier.slice(-8).reverse()) {
+        const b = bare(s), near = uses(list, s).filter((i, _, all) => all.filter(x => full(x) === full(i)).length === 1), l = [i => part(i, b), i => near.some(x => x.group === i.group)].map(f => same.filter(f)).find(l => l.length && l.length < same.length);
+        if (l) { kept = kept.filter(i => !same.includes(i) || l.includes(i)); break; }
+      }
+    }
+    return list.filter(i => kept.includes(i));
   }
+  const sameName = (a, b) => { const f = i => bare(plainName(i.item)).join(' ').replace(/\b(?:large|small|medium|big) /g, ''); return f(a) === f(b); };
 
   /* ---------- charcoal, for a 57 cm kettle ---------- */
   // Amounts are Weber's for its own briquettes: a basket on each side for indirect, one layer in the middle for direct.
@@ -144,6 +164,6 @@
     ['Fish and seafood', [['Fish', '63 °C', 'Or when it flakes easily'], ['Prawns', '63 °C', 'Pink and firm'], ['Mussels and clams', 'When the shells open', 'Throw out any that stay shut']]],
     ['Leftovers', [['Anything reheated', '75 °C', 'Steaming hot all the way through']]],
   ];
-  const api = {plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, uses, FIRES, TOP_UP, charcoal, TEMPS};
+  const api = {plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, uses, sameName, FIRES, TOP_UP, charcoal, TEMPS};
   if (typeof module !== 'undefined') module.exports = api; else root.Kitchen = api;
 })(typeof window === 'undefined' ? globalThis : window);

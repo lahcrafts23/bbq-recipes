@@ -175,9 +175,20 @@
     return {item, amount, unit, original: '', grams, gPerMl, group, main: false};
   }
   // The whole box: one ingredient a line, with a line ending in ":" as a heading. The biggest piece of meat sets the meat weight.
+  // "Sauce" on a line of its own is a heading, even without a colon. Only plain part names count, so "soy sauce" stays an ingredient.
+  const PARTS = /^(?:for (?:the )?|the )?(?:(?:wet|dry|hot|cold|main|chocolate|cake|sponge|pudding|crumble|cheesecake) )?(?:puddings?|cakes?|sponge|batter|sauce|syrup|(?:hot |cold )?liquids?|ingredients|mix|mixture|rub|marinade|glaze|topping|icing|frosting|ganache|filling|base|crust|dough|pastry|crumble|dressing|brine|salsa|slaw|salad|patty|patties|garnish|braise|to serve|to finish|serving)$/i;
+  const isPart = t => PARTS.test(String(t || '').trim().replace(/\s*:$/, ''));
+  // Puts the headings back in a list where they were read as ingredients.
+  function regroup(list) {
+    const head = list.map((i, n) => !i.group && !i.amount && !i.grams && isPart(i.item) && !!list[n + 1] && !(isPart(list[n + 1].item) && !list[n + 1].amount));
+    if (!head.includes(true)) return list;
+    let g = ''; const out = [];
+    list.forEach((i, n) => { if (head[n]) { const t = i.item.trim().replace(/\s*:$/, '').replace(/^for (?:the )?/i, ''); g = t.charAt(0).toUpperCase() + t.slice(1); } else { if (i.group) g = ''; out.push(i.group || !g ? i : {...i, group: g}); } });
+    return out;
+  }
   function ingredients(text) {
-    let group = ''; const out = [];
-    for (const l of String(text || '').split('\n')) { const t = l.trim(); if (!t) continue; if (/:$/.test(t)) { group = t.slice(0, -1).trim(); continue; } out.push(ingredient(t, group)); }
+    let group = ''; const out = [], lines = String(text || '').split('\n').map(l => l.trim()).filter(Boolean);
+    lines.forEach((t, n) => { if (/:$/.test(t)) { group = t.slice(0, -1).trim(); return; } if (isPart(t) && lines[n + 1] && !isPart(lines[n + 1])) { const h = t.replace(/^for (?:the )?/i, ''); group = h.charAt(0).toUpperCase() + h.slice(1); return; } out.push(ingredient(t, group)); });
     const meat = out.filter(i => i.grams >= 200 && /\b(beef|steaks?|brisket|chuck|cheeks?|mince|pork|ribs?|ham|lamb|mutton|hogget|venison|chicken|thighs?|drumsticks?|wings|nibbles|turkey|duck|fish|salmon|shoulder|leg|shanks?|roast|prawns?)\b/i.test(i.item) && !/\b(stock|broth|rub|sauce|fat|tallow)\b/i.test(i.item)).sort((a, b) => b.grams - a.grams)[0];
     if (meat) meat.main = true;
     return out;
@@ -270,6 +281,6 @@
     return {meat: MEATS.includes(r.type) ? r.type : named ? named[0] : 'No meat',
       dish: MEATS.includes(r.type) ? 'Main meals' : r.type === 'Other' && section(r) === 'drinks' ? 'Drinks and preserves' : r.type};
   }
-  const api = {MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

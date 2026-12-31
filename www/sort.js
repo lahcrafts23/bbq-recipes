@@ -167,7 +167,8 @@
       if (/^(?:step\s*)?\d{1,2}\s*[.):]?$/i.test(t)) { style = true; open = false; alone = true; return; }       // the number sits on its own line
       const n = numbered(t) || alone; alone = false; if (numbered(t)) { style = true; t = t.replace(/^step\s*\d{1,2}\s*[.):\-–]?\s*|^\d{1,2}\s*[.):]\s*/i, ''); if (!t) { open = false; return; } }
       const prev = steps[steps.length - 1];
-      if (prev && prev.title) { steps[steps.length - 1] = {t: `${prev.t}: ${t}`, n: prev.n || n}; open = true; return; }
+      if (prev && prev.title) { steps[steps.length - 1] = {t: `${prev.t}: ${t}`, n: prev.n || n, list: isAmount(t) && t.length < 60}; open = true; return; }
+      if (prev && prev.list && !n && t.length < 60 && isAmount(t) && !/[.!]$/.test(t)) { prev.t += ', ' + t; return; }       // "Add:" and then one thing on each line
       if (/:$/.test(t) && t.length < 50) { steps.push({t: t.slice(0, -1).trim(), title: true, n}); return; }
       if (prev && prev.n && open && !n && !bullet(r.l)) { prev.t = join(prev.t, t); return; }       // the steps have numbers and this line does not, so it belongs to the one above
       if (prev && open && !n && !bullet(r.l) && (!r.gap || /^[a-z]/.test(t)) && (/^[a-z(]/.test(t) || (!/[.!?:)]$/.test(prev.t) && prev.t.length > 30 && !VERB.test(t)))) { prev.t += ' ' + t; return; }       // one step wrapped over two lines
@@ -177,7 +178,7 @@
       if (r.used) return;
       if (r.head) { where = r.head; open = false; return; }
       const t = strip(r.l), next = live[i + 1], look = looks(r.l);
-      const title = !isAmount(t) && t.length < 45 && t.split(' ').length <= 6 && !/[.!,]$/.test(t) && (/:$/.test(t) || (/^for (?:the |a )?\w/i.test(t) || PART.test(t)) && (r.gap || /^for the/i.test(t)) && !bullet(r.l) && next && !next.head && looks(next.l) === 'ing' && !next.gap);
+      const title = (Calc.isPart(t) && where !== 'steps' && next && !next.head && looks(next.l) === 'ing') || !isAmount(t) && t.length < 45 && t.split(' ').length <= 6 && !/[.!,]$/.test(t) && (/:$/.test(t) || (/^for (?:the |a )?\w/i.test(t) || PART.test(t)) && (r.gap || /^for the/i.test(t)) && !bullet(r.l) && next && !next.head && looks(next.l) === 'ing' && !next.gap);
       let to = where; const lone = where === 'ing' && r.gap && !bullet(r.l) && next && !next.head && bullet(next.l) && !isAmount(t) && t.length < 60;       // a plain line above a bulleted list
       if (where === 'ing' && !hasSteps && (look === 'step' || look === 'prose')) { to = where = 'steps'; }
       else if (where === 'steps' && !hasIng && look === 'ing' && !steps.length) to = 'ing';
