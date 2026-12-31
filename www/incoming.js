@@ -19,6 +19,10 @@ window.Incoming = a => {
   }
   const good = text => { if (!str(text)) return 0; const x = Sorter.sort(text), n = Calc.ingredients(x.ing).length, m = Calc.lines(x.steps).length; return n >= 2 && m ? 2 : n >= 3 ? 1 : 0; };
 
+  // Everything said in a video, copied from somewhere else: hundreds of words with times beside them, or that sound like someone talking.
+  const TALK = /\b(?:i|i[’']m|i[’']ve|i[’']ll|we[’']re|we[’']ve|gonna|going to|yeah|okay|ok|um|uh|guys|you know|kind of|sort of|that[’']s|there[’']s|let[’']s|really|actually|basically)\b/gi;
+  const isTalk = t => { t = str(t); const n = t.split(/\s+/).length; return n > 300 && ((t.match(/^\s*[\[(]?\d{1,2}:\d{2}/gm) || []).length > 5 || (t.match(TALK) || []).length > n * .03 && (t.match(/^\W*\d[\d.,\/]*\s*(?:g|kg|ml|l|tsp|tbsp|cups?)\b/gim) || []).length < 4); };
+  const said = t => a.photos.take([], 'Said in the video: ' + str(t).replace(/^\s*[\[(]?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?(?:\s*(?:-->|-)\s*\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?)?[\])]?\s*/gm, '').replace(/\s+/g, ' ').trim(), true);
   // A caption often opens with the name of the dish and then some chat: "Smoky beef ribs 🔥 You need these!"
   const nameFrom = t => {
     const first = str(t).split('\n').map(str).find(l => /[a-z]{3}/i.test(l)) || '', n = first.split(/[.!?|:#@]|\p{Extended_Pictographic}|\s[-\u2013\u2014]\s/u).map(x => x.replace(/[^\p{L}\p{N})]+$/u, '').replace(/^\s*how to make (?:the |a |an |my )?/i, '').trim()).find(x => /[a-z]{3}/i.test(x)) || '';
@@ -105,6 +109,7 @@ window.Incoming = a => {
       if (f.length) { await a.photos.take(f, words); if (missed) say(missed, true); } else say(missed, true);
       return;
     }
+    if (isTalk(words)) return said(words);
     if (good(words) === 2 || !url) return a.put(words, tidyLink(url));
     await open(url, words, str(x.title));
   }
@@ -116,14 +121,16 @@ window.Incoming = a => {
     const start = str(now.text || now.words);
     return [h('h2', {}, now.reached ? 'The recipe was not in that link' : 'That page would not open'),
       h('p', {}, now.reached ? (name ? `${name} only lets the app see part of a post, and sometimes nothing. The recipe may also only be in the video.` : 'The page did not have a recipe the app could read.') : 'Check your internet, then try again. Some sites do not let apps read them.'),
-      h('div', {class: 'panel', id: 'otherway'}, h('h3', {}, 'What works instead'), h('ul', {class: 'todo'},
+      h('div', {class: 'panel', id: 'findit'}, h('h3', {}, 'Track it down'), h('p', {}, 'Claude searches the web for the same recipe written down, using the words under the post. Send it, then paste the answer back.'),
+        h('button', {class: 'main', id: 'trackit', style: 'width:100%', onclick: () => { const t = str(now.draft ?? start); if (!t) { say('Type what the dish is, or who cooked it, in the box below first.', true); document.getElementById('inwords')?.focus(); return; } a.photos.find(`The link: ${tidyLink(now.url) || now.url}\nThe words with it: ${t}`); }}, 'Track down the recipe')),
+      h('div', {class: 'panel', id: 'otherway'}, h('h3', {}, 'Other ways'), h('ul', {class: 'todo'},
         h('li', {}, 'If the recipe is in the words under it: open them out in full, take screenshots, then share the screenshots to What\u2019s Cooking.'),
         h('li', {}, 'If it is in the video: record your screen with the sound on while it plays, then share that video to What\u2019s Cooking. It reads the words on the screen and listens to what they say. Long videos work too.'),
-        h('li', {}, 'If you can copy the words, paste them in below.'))),
-      h('label', {class: 'field'}, h('span', {}, 'The words of the recipe'), h('textarea', {id: 'inwords', rows: 6, value: now.draft ?? start, oninput: e => { now.draft = e.target.value; }})),
-      h('button', {class: 'main', id: 'inuse', style: 'width:100%', onclick: () => { const t = str(now.draft ?? start); if (!t) { say('Paste the words in the box first.', true); return; } const link = tidyLink(now.url); now = null; a.put(t, link, true); }}, 'Sort it out for me'),
+        h('li', {}, 'If you have the words, such as from a website that writes down videos, paste them in below. It can be everything they said.')), h('button', {id: 'copylink', style: 'margin-top:6px', onclick: async () => { try { await plug().Clipboard.write({string: tidyLink(now.url) || now.url}); say('Link copied.'); } catch { say('Could not copy the link.', true); } }}, 'Copy the link')),
+      h('label', {class: 'field'}, h('span', {}, 'The words with it'), h('textarea', {id: 'inwords', rows: 6, value: now.draft ?? start, oninput: e => { now.draft = e.target.value; }})),
+      h('button', {id: 'inuse', style: 'width:100%', onclick: () => { const t = str(now.draft ?? start); if (!t) { say('Paste the words in the box first.', true); return; } const link = tidyLink(now.url); now = null; if (isTalk(t)) said(t); else a.put(t, link, true); }}, 'Sort it out for me'),
       h('div', {class: 'row', style: 'margin-top:14px'}, h('button', {onclick: () => open(now.url, now.words, now.title)}, 'Try the link again'), h('button', {onclick: () => { location.hash = 'photos'; }}, 'Pick screenshots or a video')), h('button', {class: 'link', onclick: done}, 'Leave it')];
   }
   function start() { const p = plug()?.ShareIn; if (!p) return; p.addListener?.('shared', () => { take(); }); take(); }
-  return {start, view, host, nameFrom, tidyLink, look, good};
+  return {start, isTalk, said, view, host, nameFrom, tidyLink, look, good};
 };
