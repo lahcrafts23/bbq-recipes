@@ -148,6 +148,81 @@
     });
     return out;
   }
+  // Titles for a method that has none of its own, worked out from what each step is doing. A step that does not say stays with the one before.
+  // Returns one title for each step, the same title for steps that belong together, or null when titles would not help.
+  const NOTE = /^(?:suggest(?:ion|ed)|note\b|optional (?:note|variation)|timing|storage|to store|to use from|serving size|aside from|amount to use|how much|leave the bottled|any leftover|this rub suits|alternative method|if cooking the)/i;
+  const DO = 'put|place|lay|move|wrap|rest|sear|take|remove|spritz|transfer|seal|make|trim|cook|set|open|light|add|slice|pull|cut|carve|unwrap|lift|dip|preheat|insert|cover|season';
+  const LEAD = new RegExp(`^(?:(?:when|once|after|while|as soon as|at|during) [^.]{3,120}?,\\s+(?=(?:${DO})\\b)|(?!(?:${DO})\\b)[^:.]{5,120}: (?=(?:${DO})\\b)|(?:suggestion|optional)\\b[^:]{0,45}: )`, 'i'), LEAD2 = /^(?:(?:suggestion|suggested|optional|optionally|preferred option|other option)\b[^:,]{0,40}[:,]\s*|(?:then|now|next|finally|meanwhile|while [^,]{3,50}|after [^,]{3,50}|once [^,]{3,60}|when [^,]{3,70}|as soon as [^,]{3,50}|at (?:the |about )[^,]{3,50}|in a [^,]{3,40}|using [^,]{3,30}|for the [^,]{3,30}|with the [^,]{3,40}),\s*)/i;
+  const FOOD = /\b(brisket|ribs?|steaks?|chicken|chops|cheeks?|shanks?|shoulder|wings|nibbles|burgers?|kebabs|carrots|prawns|lamb|pork|beef|fish|salmon|venison)\b/i, MEATY = 'brisket|ribs?|racks?|steaks?|chicken|chops|cheeks?|shin|leg|shoulder|butt|belly|wings|nibbles|patties|kebabs?|cylinders|lamb|pork|beef|meat|birds?|fillets?|breasts?|pieces|skewers?|sheftalia|souvla|rotisserie|cherries|carrots|tray|dish|pies?|skillet|loaf|batter|fat|it|them';
+  const re = t => new RegExp(t, 'i');
+  const IS = {
+    wrap: re(`^(?:re-?)?wrap\\b|^(?:tightly )?seal\\b|\\bwrap (?:it|them|the (?:${MEATY})) (?:tightly|completely|in)\\b|^(?:cover|seal) the (?:tray|dish|oven dish|pan)\\b[^.]*\\bfoil\\b|\\blay out (?:the |some )?foil\\b|\\b(?:put|move|transfer|place) the [a-z ]{3,20} (?:in|into|to|onto) (?:an? |the |some )?(?:large )?(?:foil|aluminium)\\b`),
+    rest: re(`^(?:rest|let (?:it|them|the (?:${MEATY})) rest|slice\\b[^.]*\\bserve|serve|carve|pull|unwrap, slice|after resting|crack the foil,|finish with|transfer to a serving|to serve|garnish)\\b|\\brest (?:the |it |them |for |uncovered)[^.]*\\b(?:minutes|hours?)\\b|\\b(?:chilly bin)\\b|\\b(?:then |and )(?:slice and )?serve\\b|^(?:slice|cut) (?:each piece |it |them |the [a-z]+ )?(?:very )?(?:thinly|into (?:pieces|portions|\\d+))`),
+    cook: re(`^(?:cook|smoke|smoke-roast|grill|sear|roast|bake|air fry|fry|spritz|flip|turn (?:them|it)|baste|braise|simmer|hang|let the meat spin|hold it at|return|keep (?:cooking|smoking)|close the lid|put the lid on|lift the lid|do not (?:keep )?(?:open|lift)|check (?:the (?:thickest|internal|colour|temperature)|that|there)|probe|push (?:a|the) temperature|insert)\\b|^(?:put|place|lay|move|lower|put) (?:the |your )?(?:[a-z-]+ ){0,3}?(?:${MEATY})\\b[^.]*\\b(?:on|in|over|into|onto|back)\\b[^.]*\\b(?:cooker|smoker|pit|barbecue|bbq|grill|oven|indirect|coals|rotisserie|heat|weber|air fryer|channel)\\b|^put the (?:${MEATY}) on\\b|\\binternal temperature\\b`),
+    prep: re(`^(?:trim|remove (?:any|all|the (?:wing|outer|membrane|hard|thin|silver)|excess|as much)|cut|score|spatchcock|separate|pat|wash|thaw|dice|open up|quarter|flip the [a-z]+ and trim|take the [a-z ]+ out of its|slice the|expect to trim|spread out|skewer|thread|line|wipe|rinse|strain|roughly chop|finely chop|peel|divide|form|soak|prepare)\\b`),
+    season: re(`^(?:rub|season|salt the|marinate|coat|sprinkle|spray|moisten|lightly moisten|give the|massage|refrigerate|cover (?:and refrigerate|the bowl)|leave (?:the|it|on)|let the|set the [a-z]+ aside to|apply|spritz the (?:trimmed|lamb ribs)|re-roll|squeeze the)\\b|\\bto sweat\\b|\\brub (?:the|it|them|over) `),
+    mix: re(`^(?:mix|combine|whisk|blend|puree|stir|beat|grind|toast|melt|dissolve|add|put (?:all|the [a-z, ]+ (?:in|into) (?:a|the) (?:large |medium |small )?(?:bowl|food|saucepan|jug|pan|pot|blender))|pour|tip|knead|gently)\\b`)};
+  const get = n => root[n] || (typeof module === 'object' && module.exports ? require(`./${n.toLowerCase()}.js`) : null);
+  const bareStep = s => s.replace(LEAD, '').replace(LEAD2, ''), MEAT = MEATY.replace(/\|(?:tray|dish|skillet|loaf|batter|fat|it|them)(?=\||$)/g, ''), COALS = /^(?:put|place|add|pour|light|line)\b[^.]{0,45}\b(?:charcoal|briquettes|chimney|wood chunks?|smoking wood)\b/i;
+  const TYPE = {Beef: 'beef', Pork: 'pork', Lamb: 'lamb', Chicken: 'chicken', Seafood: 'seafood'};
+  // On the heat for the first time. Until then, flipping or spritzing the meat is still getting it ready.
+  const HOT = re(`^(?:cook|smoke|smoke-roast|grill|sear|roast|bake|air fry|fry|simmer|braise|hang|reheat)\\b|^(?:put|place|lay|move|lower|return)\\b[^.]*\\b(?:on|in|over|into|onto|inside)\\b[^.]*\\b(?:cooker|smoker|pit|barbecue|bbq|grill|oven(?! dish| tray)|(?:cooking )?grate|indirect|coals|rotisserie|heat|weber|air fryer|channel)\\b|^put the (?:${MEATY})(?: \\w+)? (?:on|in)\\b(?=[.,]| and| uncovered| once)|\\bsmoke-roast\\b|^let the meat spin|^cover and (?:bake|cook|simmer)|\\b(?:and|then) (?:place|put|lay) (?:it|them|the \\w+) (?:directly )?(?:on|in|over) the (?:grill|bbq|barbecue|cooker|smoker|pit|oven)\\b`);
+  function titles(r, steps) {
+    const own = steps.map(s => r.typed ? show(s).title : ''); if (new Set(own.filter(Boolean)).size > 1) { let t = ''; return own.map(x => t = x || t); }
+    if (steps.length < 5) return null;
+    const groups = [...new Set((r.ingredients || []).map(i => i.group).filter(Boolean))].filter(g => !/^(?:to |the |for )?(?:meat|serve|finish|smoke|smoking|fuel|fire|tacos|garnish|optional|topping|serving|coating|frying|lamb|wrap|brais\w*(?: liquid)?|tray liquid|spritz|pastry|skewers|patty)$/i.test(g.trim()));
+    const tidy = g => g.replace(/\s*\([^)]*\)| and meat$/gi, '').trim().toLowerCase(), oven = !FIRES.test(steps.join(' ')), only = /^(?:Rubs|Sauces and marinades)$/.test(r.type || '');
+    const food = !/\b(?:pies?|rotis?|toast|mac and cheese|burgers?)\b/i.test(r.name || '') && (FOOD.exec(r.name || '') || FOOD.exec((r.ingredients || []).find(i => i.main)?.item || '') || ['', TYPE[r.type]])[1]?.toLowerCase(), sweet = /^(?:Bread and sweets|Other)$/.test(r.type || ''), Flow = get('Flow'), Kitchen = get('Kitchen');
+    const NAME = {fire: oven ? 'Heat the oven' : 'Get the BBQ ready', prep: food && !sweet ? `Prepare the ${food}` : 'Get it ready', cook: r.type === 'Bread and sweets' && oven ? 'Bake' : 'Cook', wrap: 'Wrap', rest: sweet ? 'Finish and serve' : 'Rest and serve', note: 'Good to know'};
+    const making = (s, now) => {
+      const named = /\b(?:make|prepare) the ([a-z ]{3,30}?)(?=[.:,]| while| and|$)/i.exec(s.slice(0, 90)); if (named && (Calc.isPart(named[1]) || groups.some(g => tidy(g).includes(named[1].toLowerCase())) || /\b(?:brine|rub|raita|salsa|sauce|marinade|yoghurt|couscous|glaze|dressing|slaw|filling|dough)$/i.test(named[1]))) return `Make the ${named[1].toLowerCase()}`;
+      const label = /^([A-Za-z ]{3,24}): (?:mix|combine|put|whisk)\b/i.exec(s); if (label && Calc.isPart(label[1])) return `Make the ${label[1].toLowerCase()}`;
+      const said = groups.find(g => re(`^(?:put|mix|combine|add|blend|simmer|start simmering)\\b[^.]{0,40}\\b(?:all |rest of )?(?:the |your )?(?:dry )?${tidy(g).split(' ').pop()}\\b[^.]{0,25}\\b(?:ingredients|herbs|spices)\\b`).test(s)); if (said) return `Make the ${tidy(said)}`;
+      // Once it is cooking, only a proper mix starts something new: adding or stirring something in does not. Vegetables charred for a sauce are the sauce.
+      const v = bareStep(s), veg = /^(?:grill|roast|char|toast)\b/i.test(v) && !re(`\\b(?:${MEAT})\\b`).test(v.slice(0, 70));
+      if (cooked ? !/^(?:mix|combine|whisk|blend|puree|melt)\b/i.test(v) : !veg && !IS.mix.test(v) && !IS.mix.test(s)) return '';
+      const used = Kitchen ? Kitchen.uses(r.ingredients, s) : [], n = {}; for (const i of used) if (i.group) n[i.group] = (n[i.group] || 0) + 1;
+      const [g, c] = Object.entries(n).sort((a, b) => b[1] - a[1])[0] || []; return c > 1 && groups.includes(g) && c >= used.length / 2 ? `Make the ${tidy(g)}` : '';
+    };
+    let last = only ? 'Make it' : '', cooked = false; const out = [];
+    const tail = steps.length - [...steps].reverse().findIndex(s => !NOTE.test(s));
+    steps.forEach((raw, n) => {
+      const s = bareStep(raw), t = cap(s), hot = HOT.test(t) && !/^(?:cook over high|put (?:the |your )?(?:cooking )?(?:grill|grate|lid)\b)|switched-off/i.test(t) && !COALS.test(t), sauce = /^make the/i.test(last); let now = '';
+      if (n >= tail) now = NAME.note;
+      else if (only) now = /^(?:transfer|store|keep|serve|drizzle|brush|to (?:serve|store)|rub the|rub generously|for best|if (?:using|you are|the rub)|the rub (?:is|has)|because|you can|take the jar|pour out|grill|rest the|for the best result)\b/i.test(t) || last === 'Use and store it' ? 'Use and store it' : 'Make it';
+      else if (NOTE.test(t) && !n) now = '';
+      else if (now = making(raw, last) || making(s, last)) ;
+      else if ((Flow?.isLight(raw) || Flow?.isLight(t) || last === NAME.fire && /^(?:if the smoke|wait (?:for|until)|pour (?:the|half)|add (?:a |the |some |one |three |[\w ]{1,12})?(?:chunk|wood|cherry)|put the (?:grill|lid|cooking grill)|open all the vents|light)\b/i.test(t) || COALS.test(t) && !cooked) && !hot) now = cooked && !/chimney|direct grill/i.test(t) ? '' : /\bair fryer\b/i.test(t) ? 'Heat the air fryer' : /\boven\b/i.test(t) && !FIRES.test(t) ? 'Heat the oven' : /\bfrying pan\b/i.test(t) && !FIRES.test(t) ? '' : NAME.fire;
+      else if (cooked && IS.wrap.test(t) && last !== NAME.rest) now = NAME.wrap;
+      else if (IS.rest.test(t) && (cooked || n > steps.length * .7) && !IS.cook.test(t) && !(sauce && !/^(?:serve|slice|carve|pull|rest)\b/i.test(t))) now = NAME.rest;
+      else if (/^optional/i.test(raw) && hot) ;
+      else if (cooked ? hot || IS.cook.test(t) && !sauce || sauce && /^at (?:the|about) /i.test(raw) : hot) { now = last === NAME.wrap ? NAME.wrap : last === NAME.rest && !hot ? '' : NAME.cook; cooked = true; }
+      else if (sauce && !re(`\\b(?:${MEAT})\\b`).test(t.slice(0, 60)) && !/^(?:trim|line|score|cut)\b/i.test(t) && !hot) ;
+      else if (!cooked && (IS.prep.test(t) || IS.season.test(t) || /^(?:flip|give|leave|place|lay|put|open|take|spike|dab|remove)\b/i.test(t) && re(`\\b(?:${MEAT})\\b`).test(t.slice(0, 60)) && last !== NAME.fire || last === NAME.fire && !COALS.test(t) && (IS.mix.test(t) || /^(?:half-fill|boil|drain|grate|grease|in a)\b/i.test(raw))) && !(/^make the/i.test(last) && /^(?:cover|refrigerate|leave|let)\b/i.test(t))) now = NAME.prep;
+      out.push(last = now || last);
+    });
+    // the first few may not say anything: they go with what comes next
+    const f = out.find(Boolean); for (let i = 0; i < out.length && !out[i]; i++) out[i] = f || '';
+    const kinds = new Set(out); if (kinds.size === 2 && out.filter(t => t === 'Get it ready').length > steps.length * .7) return null;
+    return kinds.size > 1 ? out : null;
+  }
+  const FIRES = /\b(?:bbq|barbecue|smoker|pit|cooker|kettle|charcoal|coals|chimney|weber|hibachi|rotisserie)\b/i;
+
+  // Which steps need a clean bowl or pan of their own, next to something already mixed. Returns the thing to use, or ''.
+  const VESSEL = '(?:mixing bowl|bowl|saucepan|frying pan|pan|pot|jug|food processor|basin)', START = /(?:^|\bmake the [a-z ]+[.:] )(?:put|place|chop|add|crack|break|pour|in an?)\b/i, MIXING = /\b(?:mix|combine|whisk|sift|stir|beat|melt|blend|puree|grind)\b/i;
+  function separate(r, steps, heads) {
+    let busy = false, was = '', used = false;
+    return steps.map((s, n) => {
+      const x = show(s), t = [x.lead && x.lead + ':', x.text || (x.list || []).join(', ')].filter(Boolean).join(' '), head = heads ? heads[n] : x.title || was, fresh = head !== was; was = head; if (fresh) used = false; let need = '';
+      const said = !/^(?:serve|grill)\b/i.test(t) && new RegExp(`\\b(?<!the )(?:separate|another|second|different)\\b (?:[a-z]+ ){0,2}?${VESSEL}\\b`, 'i').exec(t), own = !said && !/^(?:tip|transfer|strain|pass|drain|move|scrape|once|remove|pour the|serve)\b/i.test(t) && new RegExp(`\\bin(?:to)? (?:a|an|your) (?:[a-z-]+ ){0,3}?(${VESSEL})\\b`, 'i').exec(t);
+      const what = m => { const v = new RegExp(VESSEL, 'i').exec(m)[0].toLowerCase(); return v === 'mixing bowl' ? 'bowl' : v; };
+      const start = /^(?:mix|combine|whisk|sift|stir|beat|melt|blend)(?: together| all)?\b/i.test(t) && !/\b(?:in|into|to|with|through) (?:the|this|it)\b|\b(?:mixture|batter|until)\b/i.test(t.slice(0, 70)) && ((x.list || []).length > 1 || (t.match(new RegExp(Q, 'g')) || []).length > 1);
+      if (said) need = what(said[0]); else if (own && busy && (MIXING.test(t) || START.test(t) && (fresh || !used))) need = what(own[1]); else if (busy && /^(?:bring|heat) (?:the )?\d[^.]{0,40}\b(?:water|milk|cream|stock)\b/i.test(t)) need = 'pan'; else if (start && busy && fresh || busy && /^(?:melt|warm|heat)\b[^.]{0,60}\bin the microwave\b/i.test(t)) need = 'bowl';
+      if (said || own || start) used = true; if (said || own && (MIXING.test(t) || START.test(t)) || start) busy = true;
+      return need;
+    });
+  }
+
   // How to show a step: its title, the words that lead in, and a list if it is one.
   function show(step) {
     let t = String(step), title = '', lead = '', list = null; const m = /^([^:]{3,45}): (?=\S)/.exec(t);
@@ -277,6 +352,6 @@
     return big(s.replace(/\s+([,.;:])/g, '$1').replace(/ {2,}/g, ' ').trim()) || t;
   }
   const acceptItem = t => { const s = has(t) ? accept(t.replace(/\s*[-–]\s*suggest(?:ion|ed)$/i, '')) : t; return /^[a-z]/.test(t) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
-  const api = {parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
+  const api = {titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);

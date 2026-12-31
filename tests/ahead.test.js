@@ -12,7 +12,7 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [
   // today at 6 pm: yesterday has gone, so it is all on the day and the choice is not offered
   await go('joint'); await p.click('text=Plan my cook'); await p.waitForSelector('#eat'); a.equal(await p.locator('#ahead').count(), 0); a.ok(!/the day before/.test(await T('.plan')));
   // tomorrow: the trimming and the rub are tonight, and the meat comes out of the fridge in the morning
-  await p.fill('#eat', '2027-01-10T18:00'); await p.locator('#eat').blur(); await until('Start at 6:00 pm'); let t = await T('.plan'); a.match(t, /6:00 pm, the day before\s+Trim the fat off/); a.match(t, /Rub it all over\.\s+Then cover it and keep it in the fridge/); a.match(t, /Take the meat out of the fridge and leave it on the bench/); await shot('35-ahead');
+  await p.fill('#eat', '2027-01-10T18:00'); await p.locator('#eat').blur(); await until('Start at 6:00 pm'); let t = await T('.plan'); a.match(t, /6:00 pm, the day before\s+Prepare the brisket\s+Trim the fat off/); a.match(t, /Rub it all over\.\s+Then cover it and keep it in the fridge/); a.match(t, /Take the meat out of the fridge and leave it on the bench/); await shot('35-ahead');
   await p.fill('#ahead input', '20:30'); await p.locator('#ahead input').blur(); await until('Start at 8:30 pm'); await p.reload(); await until('Start at 8:30 pm');
   await p.click('text=All on the day'); await until('Start at Sun'); a.ok(!/fridge/.test(await T('.plan'))); await p.click('#ahead >> text=The day before'); await until('Start at 8:30 pm');
   // a whole meal: the rub comes first, both ways, and its step for putting it on is left to the meat

@@ -91,12 +91,13 @@ window.More = a => {
     // Only the ones with an amount worth showing.
     const uses = K.uses(r.ingredients, steps[n], steps.slice(0, n)).filter(i => Calc.amount(i, 1));
     // When the step is only a list, and all of it is found, one list is enough: the one at your size.
+    const head = a.planHeads(r, s.c, timed || steps.map((text, i) => ({text, key: keys[i]})))[n];
     const look = Sorter.show(steps[n]), twice = !!look.list && look.list.length === uses.length && uses.every(i => { const w = K.plainName(i.item).toLowerCase().split(' ').pop(); return look.list.some(b => b.toLowerCase().includes(w)); });
     const box = h('input', {id: 'mins', 'aria-label': 'Timer length', autocomplete: 'off', value: timerText[r.id + key] ?? mins(guess), onfocus: e => e.target.select(), oninput: e => { timerText[r.id + key] = e.target.value; }});
     return h('div', {class: 'cook'}, a.temps(r), h('p', {class: 'sub'}, r.name + (s.c === 'photo' ? '' : `, ${COOKERS[s.c]}`)),
       h('div', {class: 'found'}, h('h2', {}, pre && !n ? 'Set up' : `Step ${at + 1} of ${steps.length - pre}`), job ? h('span', {class: 'time'}, when(job.at, Date.now())) : null),
       h('progress', {max: steps.length, value: n + 1, 'aria-label': 'How far through'}),
-      Sorter.show(steps[n]).title ? h('p', {class: 'partname'}, Sorter.show(steps[n]).title) : null, twice ? h('p', {class: 'huge'}, look.lead) : a.stepText(steps[n], true), uses.length ? h('div', {class: 'need', id: 'need'}, h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {only: uses})), !twice && partOf(steps[n], steps, uses, r) ? h('p', {class: 'sub', id: 'partof'}, 'This is the full amount for the recipe. Check the step for how much goes in now.') : null) : null, job ? [a.jobNotes(job), a.jobHow(job)] : null,
+      head.t ? h('p', {class: 'partname'}, head.t) : null, a.apart(head.b), twice ? h('p', {class: 'huge'}, look.lead) : a.underTitle(steps[n], head.t, true), uses.length ? h('div', {class: 'need', id: 'need'}, h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {only: uses})), !twice && partOf(steps[n], steps, uses, r) ? h('p', {class: 'sub', id: 'partof'}, 'This is the full amount for the recipe. Check the step for how much goes in now.') : null) : null, job ? [a.jobNotes(job), a.jobHow(job)] : null,
       running ? timerBox(running) : h('div', {class: 'timer'}, box, h('button', {onclick: () => { const m = Calc.duration(box.value); if (!m || m > 7 * 1440) { say('Type a time such as 45 min or 2 h 30.'); box.focus(); return; } startTimer(r, key, label, m); }}, 'Start timer')),
       photoRow(r, pre && !n ? 'Set up' : `Step ${at + 1}`),
       last ? null : h('p', {class: 'sub upnext'}, `Next: ${steps[n + 1]}`),

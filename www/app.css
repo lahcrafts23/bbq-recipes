@@ -142,3 +142,4 @@ dd,.big,.time,.huge,.temps b,#temps b,.step input,ol li::before{font-variant-num
 ol li.parthead{counter-increment:none;display:block;padding:26px 0 6px;border-bottom:2px solid var(--ink)}ol li.parthead::before{content:none}h4{font:700 23px/1.2 "Zilla Slab",Georgia,serif;color:var(--redink);margin:0}.plan h4{margin:2px 0 4px}
 .steptext{line-height:1.45}.bits{list-style:none;margin:6px 0 0;padding:0}ol .bits li,.bits li{display:block;padding:3px 0 3px 14px;border:0;border-left:3px solid var(--line);counter-increment:none;font-size:inherit}ol .bits li::before{content:none}
 .partname{font:700 24px/1.2 "Zilla Slab",Georgia,serif;color:var(--redink);margin:14px 0 -6px}.for>span{display:block}
+.apart{display:table;font-weight:700;border:2px solid var(--ink);padding:3px 9px;margin:2px 0 8px}.cook .apart{font-size:20px;margin:14px 0 0}

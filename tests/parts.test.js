@@ -18,6 +18,14 @@ const long = ['Prepare', 'Grease a dish.', 'Make the batter', 'In a bowl, combin
 a.deepEqual(pt, ['Prepare: Grease a dish.', 'Make the batter: In a bowl, combine: 225g plain flour 165g brown sugar', 'Add: 110g melted butter, 2 large eggs', 'Mix it.', 'Make the sauce: Mix together: 330g brown sugar, 40g cocoa powder, Pinch of salt', 'Sprinkle it over.', 'Bake: Bake for 45 minutes.']);
 a.deepEqual(X.parts(pt).map(x => x.t), pt); a.deepEqual(X.show(pt[1]), {title: 'Make the batter', lead: 'In a bowl, combine', text: '', list: ['225g plain flour', '165g brown sugar']});
 a.equal(X.parts(['Slice onions', 'Make the sauce', 'Fry onions', 'Serve', 'Eat']).length, 5);      // no full stops anywhere, so nothing says which are titles
+// methods with no titles of their own get them, and say when something needs a bowl to itself
+const lamb = {id: 'tlamb0001', name: 'Lamb Shoulder with Couscous', type: 'Lamb', serves: 6, typed: false, versions: {kettle: null, oven: null, gas: null}, swaps: [], gaps: {}, unanswered: [], warning: '', about: '', meatGrams: 2000,
+  ingredients: [{...i(2, 'kg', 'lamb shoulder'), main: true, grams: 2000}, ...[[20, 'g', 'salt'], [5, 'g', 'cumin']].map(x => ({...i(...x), group: 'Rub'})), ...[[300, 'g', 'couscous'], [400, 'ml', 'stock']].map(x => ({...i(...x), group: 'Couscous'}))],
+  steps: ['Mix the salt and cumin in a small bowl.', 'Trim the fat off the lamb.', 'Rub the lamb all over.', 'Preheat your smoker to 135 °C.', 'Put the lamb in the smoker and cook for 5 hours.', 'Wrap the lamb tightly in foil.', 'Rest the lamb for 1 hour.', 'While it rests, make the couscous. Put the couscous in a large bowl and pour over the stock.', 'Slice and serve.']};
+a.deepEqual(X.titles(lamb, lamb.steps), ['Make the rub', 'Prepare the lamb', 'Prepare the lamb', 'Get the BBQ ready', 'Cook', 'Wrap', 'Rest and serve', 'Make the couscous', 'Rest and serve']);
+a.deepEqual(X.separate(lamb, lamb.steps, X.titles(lamb, lamb.steps)).map((v, n) => v && `${n} ${v}`).filter(Boolean), ['7 bowl']);
+a.deepEqual(X.separate({typed: true}, pt, X.titles({typed: true}, pt)).map((v, n) => v && `${n} ${v}`).filter(Boolean), ['4 bowl']);      // the sauce is not mixed in with the batter
+a.equal(X.titles(lamb, lamb.steps.slice(0, 3)), null);
 // the shopping list says what each lot is for
 let sl = K.addTo([], [K.toBuy(C.ingredient('250 g plain flour'), 1)], 'Pudding', () => 'a'); sl = K.addTo(sl, [K.toBuy(C.ingredient('250 g plain flour'), 1)], 'Brownie', () => 'b');
 a.equal(sl.length, 1); a.equal(K.line(sl[0]), '500 g plain flour'); a.deepEqual(K.shares(sl[0]), [{name: 'Pudding', much: '250 g'}, {name: 'Brownie', much: '250 g'}]);
@@ -39,5 +47,9 @@ const before = K.addTo([{id: 'z', key: sl[0].key, name: 'plain flour', g: 100, f
   await p.goto('http://phone.test/#tpud0001'); await p.reload(); await p.click('#toshop'); await p.waitForTimeout(300);
   await put({...old, id: 'tbrown01', name: 'Brownie'}); await p.goto('http://phone.test/#tbrown01'); await p.reload(); await p.waitForSelector('h2 >> text=Brownie'); await p.click('#toshop'); await p.waitForTimeout(300);
   await p.evaluate(() => { location.hash = 'shop'; }); await p.waitForSelector('.for'); const flour = await p.innerText('.buy:has-text("plain flour")'); a.match(flour, /450 g plain flour\s+Self-Saucing Pudding: 225 g\s+Brownie: 225 g/); await p.screenshot({path: path.join(__dirname, 'shots/91-shop.png')});
+  await put(lamb); await p.goto('http://phone.test/#tlamb0001'); await p.reload(); await p.waitForSelector('h2 >> text=Lamb Shoulder'); await unfold(p);
+  a.deepEqual(await p.locator('ol h4').allInnerTexts(), ['Make the rub', 'Prepare the lamb', 'Get the BBQ ready', 'Cook', 'Wrap', 'Rest and serve', 'Make the couscous', 'Rest and serve']); a.deepEqual(await p.locator('ol .apart').allInnerTexts(), ['Use a separate bowl']);
+  a.equal(await p.locator('ol.steps > li:not(.parthead)').count(), 9); await p.locator('#method').scrollIntoViewIfNeeded(); await p.screenshot({path: path.join(__dirname, 'shots/92-titles.png'), fullPage: true});
+  await p.click('text=Start cooking'); a.equal(await p.innerText('.partname'), 'Make the rub'); for (let n = 0; n < 7; n++) await p.click('button:text-is("Next")'); a.equal(await p.innerText('.partname'), 'Make the couscous'); a.equal(await p.innerText('.cook .apart'), 'Use a separate bowl'); await p.screenshot({path: path.join(__dirname, 'shots/93-bowl.png')});
   a.deepEqual(errs, []); await b.close(); console.log('parts ok');
 })().catch(e => { console.error(String(e.stack || e).slice(0, 900)); process.exit(1); });
