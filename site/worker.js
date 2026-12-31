@@ -11,6 +11,9 @@ const make = db => made ||= db.batch([
   'CREATE INDEX IF NOT EXISTS recipes_rev ON recipes (rev)',
   'CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS adds (who TEXT, day TEXT, n INTEGER NOT NULL, PRIMARY KEY (who, day))',
+  'CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, recipe TEXT NOT NULL, author TEXT NOT NULL, at INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0, thumb TEXT NOT NULL, body TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS photos_rev ON photos (rev)',
+  'CREATE INDEX IF NOT EXISTS photos_recipe ON photos (recipe)',
 ].map(q => db.prepare(q))).catch(e => { made = null; throw e; });
 const owner = db => db.prepare("SELECT v FROM meta WHERE k = 'owner'").first('v');
 const NEXT = '(SELECT COALESCE(MAX(rev), 0) + 1 FROM recipes)';
@@ -39,6 +42,38 @@ async function add(req, db) {
     (await db.prepare('SELECT author FROM recipes WHERE id = ?1').bind(id).first('author') === me ? done : refused).push(id);
   }
   return reply({done, refused});
+}
+// Photos people chose to share. Small JPEGs only, and few enough to stay inside the free database: 1,100 of at most 400 KB.
+const PIC = /^h[0-9a-f]{24}$/, B64 = /^\/9j\/[\w+/]+={0,2}$/, NEXTPIC = '(SELECT COALESCE(MAX(rev), 0) + 1 FROM photos)', PICS = 1100, PICDAY = 20, PICEACH = 30;
+async function addPhoto(req, db) {
+  const d = await body(req); if (!d || !KEY.test(d.key) || typeof d.id !== 'string' || !PIC.test(d.id) || typeof d.recipe !== 'string' || typeof d.data !== 'string' || typeof d.thumb !== 'string' || d.data.length > 380000 || d.thumb.length > 24000 || !B64.test(d.data) || !B64.test(d.thumb)) return reply({error: 'bad'}, 400);
+  const me = await hash(d.key), r = await db.prepare('SELECT gone FROM recipes WHERE id = ?1').bind(d.recipe).first(); if (!r || r.gone) return reply({error: 'gone'}, 404);
+  if (await db.prepare('SELECT COUNT(*) AS n FROM photos WHERE recipe = ?1 AND gone = 0').bind(d.recipe).first('n') >= PICEACH) return reply({error: 'full'}, 507);
+  if (await db.prepare('SELECT COUNT(*) AS n FROM photos WHERE gone = 0').first('n') >= PICS) return reply({error: 'full'}, 507);
+  if (await owner(db) !== me) {
+    const day = new Date().toISOString().slice(0, 10), who = 'pic ' + await hash(day + (req.headers.get('cf-connecting-ip') || ''));
+    if (await db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, 1) ON CONFLICT (who, day) DO UPDATE SET n = n + 1 RETURNING n').bind(who, day).first('n') > PICDAY) return reply({error: 'slow'}, 429);
+  }
+  const at = Date.now(); await db.prepare(`INSERT INTO photos (id, rev, recipe, author, at, thumb, body) VALUES (?1, ${NEXTPIC}, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (id) DO NOTHING`).bind(d.id, d.recipe, me, at, d.thumb, d.data).run();
+  return reply({done: true, at});
+}
+async function photos(req, u, db) {
+  if (u.pathname === '/api/photos') {
+    if (req.method === 'POST') return addPhoto(req, db); if (req.method !== 'GET') return reply({error: 'not found'}, 404);
+    const since = Math.max(0, Math.floor(Number(u.searchParams.get('since'))) || 0), {results} = await db.prepare('SELECT id, rev, recipe, at, gone FROM photos WHERE rev > ?1 ORDER BY rev LIMIT 500').bind(since).all();
+    return reply({photos: results.map(x => x.gone ? {id: x.id, gone: true} : {id: x.id, recipe: x.recipe, at: x.at}), rev: results.at(-1)?.rev || since, more: results.length === 500});
+  }
+  const [id, small, extra] = u.pathname.slice('/api/photos/'.length).split('/'); if (!PIC.test(id) || extra != null || small != null && small !== 's') return reply({error: 'not found'}, 404);
+  if (req.method === 'GET') {
+    const x = await db.prepare(`SELECT ${small ? 'thumb' : 'body'} AS b FROM photos WHERE id = ?1 AND gone = 0`).bind(id).first('b'); if (!x) return reply({error: 'gone'}, 404);
+    return new Response(Uint8Array.from(atob(x), c => c.charCodeAt(0)), {headers: {...HEAD, 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800', 'x-robots-tag': 'noindex'}});
+  }
+  if (req.method === 'DELETE') {
+    const x = await db.prepare('SELECT author, gone FROM photos WHERE id = ?1').bind(id).first(), key = req.headers.get('x-key') || '', me = KEY.test(key) ? await hash(key) : ''; if (!x || x.gone) return reply({error: 'gone'}, 404);
+    if (!me || me !== x.author && me !== await owner(db)) return reply({error: 'not yours'}, 403);
+    await db.prepare(`UPDATE photos SET gone = 1, thumb = '', body = '', rev = ${NEXTPIC} WHERE id = ?1`).bind(id).run(); return reply({gone: true});
+  }
+  return reply({error: 'not found'}, 404);
 }
 // Works out a change to a recipe with the AI that comes free with Cloudflare. The free part is 10,000 units a day for the whole account, and this
 // stops itself before that, so it cannot run up a bill. Units for each token: what goes in, what comes out.
@@ -74,6 +109,7 @@ async function api(req, env) {
     return reply({recipes: results.map(r => r.gone ? {id: r.id, gone: true} : {id: r.id, recipe: JSON.parse(r.body)}), rev: results.at(-1)?.rev || since, more: results.length === PAGE, claimed: !!await owner(db)});
   }
   if (u.pathname === '/api/recipes' && req.method === 'POST') return add(req, db);
+  if (/^\/api\/photos(\/|$)/.test(u.pathname)) return photos(req, u, db);
   if (u.pathname === '/api/change' && req.method === 'POST') return change(req, env);
   if (u.pathname === '/api/claim' && req.method === 'POST') {
     const d = await body(req); if (!d || !KEY.test(d.key)) return reply({error: 'bad'}, 400); const me = await hash(d.key);
@@ -84,7 +120,8 @@ async function api(req, env) {
     if (req.method === 'GET') return reply({id, recipe: JSON.parse(r.body)});
     if (req.method === 'DELETE') {
       const key = req.headers.get('x-key') || '', me = KEY.test(key) ? await hash(key) : ''; if (!me || me !== r.author && me !== await owner(db)) return reply({error: 'not yours'}, 403);
-      await db.prepare(`UPDATE recipes SET gone = 1, body = '{}', rev = ${NEXT} WHERE id = ?1`).bind(id).run(); return reply({gone: true});
+      await db.prepare(`UPDATE recipes SET gone = 1, body = '{}', rev = ${NEXT} WHERE id = ?1`).bind(id).run();
+      await db.prepare(`UPDATE photos SET gone = 1, thumb = '', body = '', rev = ${NEXTPIC} WHERE recipe = ?1 AND gone = 0`).bind(id).run(); return reply({gone: true});
     }
   }
   return reply({error: 'not found'}, 404);

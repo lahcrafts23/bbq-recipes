@@ -172,6 +172,27 @@ window.More = a => {
   const coverOf = r => { const l = allPics(r.id), c = my(r.id).cover; return l.includes(c) ? c : l[0] || ''; };
   const strip = (r, ids) => ids.length ? h('div', {class: 'strip'}, ids.map((p, i) => h('button', {'aria-label': `Photo ${i + 1} of ${ids.length}`, onclick: () => go('pic-' + p)}, pics.img(p, {small: true, alt: ''})))) : null;
   const photoRow = (r, step) => h('div', {class: 'photorow'}, h('div', {class: 'row'}, WEB ? null : h('button', {onclick: () => photo(r, true, step)}, 'Take a photo'), h('button', {class: WEB ? null : 'link', onclick: () => photo(r, false, step)}, WEB ? 'Add a photo' : 'Pick a photo')), strip(r, snaps(r).map(x => x.id)));
+  // Photos everyone can see. They come from the shared recipes, so without internet they are left out.
+  const theirs = r => a.share()?.photos.of(r.id) || [], shot = (sid, small, alt) => { const e = h('img', {class: small ? 'thumb' : 'pic', alt, loading: 'lazy'}); e.onerror = () => (e.closest('.cover, .strip button') || e).remove(); e.src = a.share().photos.url(sid, small); return e; };
+  let sharingPic = '';
+  async function sharePic(r, pid) {
+    if (sharingPic) return; sharingPic = pid; draw(); let ok = false;
+    try { const pack = await pics.pack(pid); ok = !!pack && await a.share().photos.send(r.id, pid, pack); } catch (e) { console.error(e); say('That photo could not be shared.', true); }
+    sharingPic = ''; draw(); if (ok) say('Everyone can see that photo now.');
+  }
+  const shareBtn = (r, pid, label) => h('button', {id: 'sharepic', disabled: !!sharingPic, onclick: () => sharePic(r, pid)}, sharingPic === pid ? 'Sharing\u2026' : label);
+  function photosOf(r) {
+    const s = a.share(), all = theirs(r), can = s?.shared(r.id), next = can && allPics(r.id).find(p => !s.photos.sent(p));
+    return [h('h3', {}, 'Photos'), all.length ? [h('p', {class: 'sub', style: 'margin:0'}, 'From everyone who has made it'), h('div', {class: 'strip', id: 'everyone'}, all.map((x, i) => h('button', {'aria-label': `Shared photo ${i + 1} of ${all.length}`, onclick: () => go('shot-' + x)}, shot(x, true, ''))))] : can ? h('p', {class: 'sub', style: 'margin:0 0 10px'}, 'Nobody has shared a photo of this yet.') : null,
+      photoRow(r), next ? h('div', {class: 'photorow'}, shareBtn(r, next, all.length || allPics(r.id).length > 1 ? 'Share my latest photo with everyone' : 'Share my photo with everyone'), h('p', {class: 'sub'}, 'Anyone with the app or the link will see it, so check there is nothing private in it.')) : null];
+  }
+  let ending = '';
+  function viewShot(sid) {
+    const s = a.share()?.photos, r = recipes.get(s?.recipe(sid)); if (!r) return [h('h2', {}, 'That photo is gone'), h('button', {onclick: () => go('')}, 'Front screen')];
+    const stop = async () => { ending = ''; if (await s.drop(sid)) { say('That photo is taken down for everyone.'); history.back(); } else draw(); };
+    return [h('h2', {}, r.name), shot(sid, false, `${r.name}, photo from someone who made it`), h('p', {class: 'sub'}, `${s.mine(sid) ? 'You shared this' : 'Shared'} ${day(s.at(sid))}`), h('button', {onclick: () => go(r.id)}, 'Open the recipe'),
+      s.canDrop(sid) ? h('p', {style: 'margin-top:14px'}, ending === sid ? h('span', {class: 'row'}, h('button', {class: 'main', onclick: stop}, 'Take it down for everyone'), h('button', {onclick: () => { ending = ''; draw(); }}, 'Leave it up')) : h('button', {class: 'link', onclick: () => { ending = sid; draw(); }}, 'Take this photo down')) : h('p', {style: 'margin-top:14px'}, h('button', {class: 'link', onclick: async () => { await s.hide(sid); say('You will not see that photo again.'); history.back(); }}, 'Hide this photo'))];
+  }
   let dropping = '', looking = '';
   function viewPic(pid) {
     const rid = [...a.mine.keys()].find(k => recipes.has(k) && allPics(k).includes(pid)), r = recipes.get(rid); if (!r) return [h('h2', {}, 'That photo is gone'), h('button', {onclick: () => go(rid || '')}, 'Front screen')];
@@ -181,9 +202,11 @@ window.More = a => {
     return [h('h2', {}, r.name), pics.img(pid, {alt: `Your ${r.name}`}), h('p', {class: 'sub'}, [at && day(at), snap?.step].filter(Boolean).join(', ')), looks,
       h('p', {class: 'sub', style: 'margin-top:12px'}, 'This only changes how the photo looks. The one you took is always kept. Go by your thermometer, not the colour in a photo.'),
       main ? h('p', {id: 'ismain'}, 'This is the main photo for the recipe.') : h('button', {class: 'main', id: 'makemain', style: 'width:100%', onclick: async () => { if (await setMine(rid, {cover: pid})) say('That is the main photo now.'); }}, 'Make it the main photo'),
+      a.share()?.photos.sent(pid) ? h('p', {id: 'isshared', style: 'margin-top:14px'}, 'Everyone can see this photo. ', h('button', {class: 'link', onclick: async () => { if (await a.share().photos.drop(a.share().photos.sent(pid))) { draw(); say('Only you can see that photo now.'); } }}, 'Stop sharing it')) : a.share()?.shared(rid) ? h('div', {style: 'margin-top:14px'}, shareBtn(r, pid, 'Share it with everyone'), h('p', {class: 'sub'}, 'Anyone with the app or the link will see it, so check there is nothing private in it.')) : null,
       h('p', {style: 'margin-top:14px'}, dropping === pid ? h('span', {class: 'row'}, h('button', {class: 'main', onclick: () => dropPic(r, pid)}, 'Delete it'), h('button', {onclick: () => { dropping = ''; draw(); }}, 'Keep it')) : h('button', {class: 'link', onclick: () => { dropping = pid; draw(); }}, 'Delete this photo'))];
   }
   async function dropPic(r, pid) {
+    const up = a.share()?.photos.sent(pid); if (up && !await a.share().photos.drop(up)) return;      // deleting your photo takes it down as well
     const m = {...my(r.id), snaps: snaps(r).filter(x => x.id !== pid), log: logs(r).map(x => picsOf(x).includes(pid) ? {...x, pic: '', pics: picsOf(x).filter(y => y !== pid)} : x), changed: Date.now()};
     try { await a.save((_, s, p) => { s.put(m); p.delete(pid); }); } catch (e) { console.error(e); say('That did not delete. Try again.'); return; }
     a.mine.set(r.id, m); pics.forget(pid); dropping = ''; history.back();
@@ -223,7 +246,7 @@ window.More = a => {
   }
   // Goes near the top of a recipe: what you learned last time is most use before you start.
   const lastTime = r => { const l = logs(r)[0]; if (!l) return null; const t = took(r); return h('div', {class: 'note', id: 'lasttime'}, h('strong', {}, 'Last time '), l.stars ? h('span', {class: 'gold'}, starText(l.stars)) : null, l.text ? '\n' + l.text : null, t ? '\n' + t : null); };
-  const cooksOf = r => [h('h3', {}, 'My cooks'), photoRow(r), logs(r).map(x => logCard(r, x)), h('button', {id: 'tolog', onclick: () => go('log-' + r.id)}, 'Log a cook')];
+  const cooksOf = r => [photosOf(r), h('h3', {}, 'My cooks'), logs(r).map(x => logCard(r, x)), h('button', {id: 'tolog', onclick: () => go('log-' + r.id)}, 'Log a cook')];
   function viewCooks() {
     const list = [...recipes.values()].flatMap(r => logs(r).map(x => [r, x])).sort((x, y) => y[1].at - x[1].at);
     return [h('h2', {}, 'My cooks'), list.length ? [h('p', {}, count(list.length, 'cook') + ' so far.'), list.map(([r, x]) => logCard(r, x, true))] : h('p', {}, 'Nothing here yet. After you cook something, open the recipe and tap Log a cook. Finishing cooking mode takes you there too.')];
@@ -497,8 +520,8 @@ window.More = a => {
   const VIEWS = {timers: viewTimers, shop: viewShop, cooks: viewCooks, meal: viewMeal, plans: viewPlans, 'meal-add': viewMealAdd, coals: viewCoals, temps: viewTemps, have: viewHave};
   const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a whole meal'], ['plans', 'My plans'], ['timers', 'Timers'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'Charcoal guide'], ['temps', 'Meat temperatures']];
   return {
-    thumb: r => { const c = coverOf(r); return c ? pics.img(c, {small: true, alt: ''}) : null; }, picIds: allPics,
-    cover: r => { const c = coverOf(r); return c ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Your photo. Tap to change it.', onclick: () => go('pic-' + c)}, pics.img(c, {alt: `Your ${r.name}`})) : null; },
+    thumb: r => { const c = coverOf(r); return c ? pics.img(c, {small: true, alt: ''}) : theirs(r).length ? shot(theirs(r)[0], true, '') : null; }, picIds: allPics,
+    cover: r => { const c = coverOf(r); return c ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Your photo. Tap to change it.', onclick: () => go('pic-' + c)}, pics.img(c, {alt: `Your ${r.name}`})) : theirs(r).length ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Photo from someone who made it', onclick: () => go('shot-' + theirs(r)[0])}, shot(theirs(r)[0], false, r.name)) : null; },
     TOOLS, nudge, today, running, shopButton, lastTime, cooksOf, mealLink,
     toBuyCount: () => shop().filter(x => !x.done).length,
     cookButton: r => a.stepsOf(r, a.chosen(r)).length ? h('button', {class: 'main', id: 'startcook', style: 'width:100%;margin-top:14px', onclick: () => startCook(r)}, cooking[r.id]?.c === a.chosen(r) && cooking[r.id].n ? 'Carry on cooking' : r.type === 'Rubs' ? 'Make it step by step' : 'Start cooking') : null,
@@ -506,7 +529,7 @@ window.More = a => {
       if (hash !== was) { cameFrom = was; if (hash === 'meal-add' && was === 'meal') mealFind = ''; if (/^cook-/.test(hash)) beforeCook = was; if (/^log-/.test(hash)) lastBeforeLog = /^cook-/.test(was) ? beforeCook : was; was = hash; clearing = false; editing = removing = ''; sending = null; }
       const m = /^(cook|log)-(.+)$/.exec(hash), r = m && recipes.get(m[2]);
       if (r) return m[1] === 'log' ? viewLog(r) : a.stepsOf(r, a.chosen(r)).length ? viewCook(r) : null;
-      const shot = /^pic-(p[\w-]+)$/.exec(hash); if (shot) return viewPic(shot[1]);
+      const own = /^pic-(p[\w-]+)$/.exec(hash); if (own) return viewPic(own[1]); const all = /^shot-(h[0-9a-f]{24})$/.exec(hash); if (all) return viewShot(all[1]);
       const sent = !Object.hasOwn(VIEWS, hash) && /^meal-([\w-]{20,})$/.exec(hash); if (sent) return viewSent(sent[1]);
       return Object.hasOwn(VIEWS, hash) ? VIEWS[hash]() : null;
     },

@@ -3,7 +3,7 @@
 window.Sharing = a => {
   'use strict';
   const {h, say, draw, str, arr, count, recipes, my, save, clean, forget, HOME, SITE} = a, KEY = '_share';
-  const ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, fresh = () => ({id: KEY, key: '', rev: 0, on: [], mine: [], wait: [], hid: [], edited: [], owner: false});
+  const PIC = /^h[0-9a-f]{24}$/, ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, fresh = () => ({id: KEY, key: '', rev: 0, on: [], mine: [], wait: [], hid: [], edited: [], owner: false, pics: [], picRev: 0, sent: {}, shy: []});
   let s = fresh(), claimed = true, busy = false, last = 0, trouble = '';
   const has = (k, id) => s[k].includes(id), put = (k, id) => { if (!has(k, id)) s[k] = [...s[k], id]; }, drop = (k, id) => { s[k] = s[k].filter(x => x !== id); };
   const keep = fn => save((r, m, p) => { fn?.(r, m, p); m.put(s); });
@@ -43,12 +43,35 @@ window.Sharing = a => {
       await keep(); if (arr(d.refused).length) say(`${count(d.refused.length, 'recipe')} could not be shared, but you still have ${d.refused.length === 1 ? 'it' : 'them'}.`, true);
     }
   }
+  // Photos people chose to share. Only the list is kept here; the pictures load when they are looked at.
+  async function pullPics() {
+    const was = s.pics.length; let got = false;
+    for (let more = true, n = 0; more && n < 20; n++) {
+      const d = await ask('/api/photos?since=' + s.picRev); more = d.more === true; const ids = new Set(arr(d.photos).map(x => str(x?.id))); if (!ids.size) break; got = true;
+      s.pics = [...s.pics.filter(x => !ids.has(x.id)), ...arr(d.photos).filter(x => PIC.test(x?.id) && !x.gone && ID.test(x.recipe)).map(x => ({id: x.id, recipe: x.recipe, at: Number(x.at) || 0}))]; s.picRev = Number(d.rev) || s.picRev;
+    }
+    if (got) await keep(); return got || s.pics.length !== was;
+  }
+  const picsFor = id => s.pics.filter(x => x.recipe === id && !s.shy.includes(x.id)).sort((x, y) => x.at - y.at).map(x => x.id), picUrl = (id, small) => `${HOME}/api/photos/${id}${small ? '/s' : ''}`;
+  const PICWHY = {slow: 'You have shared a lot of photos today. Try again tomorrow.', full: 'There is no room for more photos on this recipe.', gone: 'This recipe is not shared any more, so its photos cannot be.'};
+  // pid is this phone's own name for the photo. It is made smaller first, and nothing but the picture goes with it.
+  async function sendPic(recipe, pid, pack) {
+    const sid = 'h' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
+    try { const d = await post('/api/photos', {key: s.key, id: sid, recipe, ...pack}, 60000); s.sent = {...s.sent, [pid]: sid}; s.pics = [...s.pics.filter(x => x.id !== sid), {id: sid, recipe, at: Number(d.at) || Date.now()}]; await keep(); return true; }
+    catch (e) { console.error(e); say(PICWHY[e.code] || 'The photo was not shared. Check your internet, then try again.', true); return false; }
+  }
+  async function dropPic(sid) {
+    try { await ask('/api/photos/' + sid, {method: 'DELETE', headers: {'x-key': s.key}}); } catch (e) { if (e.code !== 'gone') { console.error(e); say('Could not take the photo down. Check your internet, then try again.', true); return false; } }
+    s.pics = s.pics.filter(x => x.id !== sid); s.sent = Object.fromEntries(Object.entries(s.sent).filter(x => x[1] !== sid)); await keep(); return true;
+  }
+  const photos = {of: picsFor, url: picUrl, sent: pid => s.sent[pid] || '', recipe: sid => s.pics.find(x => x.id === sid)?.recipe || '', at: sid => s.pics.find(x => x.id === sid)?.at || 0, mine: sid => Object.values(s.sent).includes(sid), canDrop: sid => s.owner || Object.values(s.sent).includes(sid), send: sendPic, drop: dropPic, async hide(sid) { s.shy = [...s.shy, sid]; await keep(); }};
   const WHY = {slow: 'You have added a lot today, so the rest will be shared tomorrow.', full: 'The shared recipe book is full.'};
   async function sync(force) {
     if (busy || document.hidden || !force && Date.now() - last < 60000) return; busy = true; last = Date.now(); const before = recipes.size;
     try { await pull(); await push(); trouble = ''; } catch (e) { console.warn(e.message); trouble = WHY[e.code] || 'Could not reach the shared recipes. The app will try again.'; }
+    let shots = false; try { shots = await pullPics(); } catch (e) { console.warn(e.message); }
     busy = false; const at = location.hash.slice(1), still = !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
-    if (still && (at === 'sharing' || recipes.size !== before && (!at || at === 'recipes' || at.startsWith('meal-') && at !== 'meal-add' || at.startsWith('s-')))) draw();
+    if (still && (at === 'sharing' || shots && (recipes.has(at) || at.startsWith('s-')) || recipes.size !== before && (!at || at === 'recipes' || at.startsWith('meal-') && at !== 'meal-add' || at.startsWith('s-')))) draw();
   }
   // For a new recipe. Sent now, or the next time there is internet.
   async function add(ids) { const l = ids.filter(id => ID.test(id) && !has('on', id)); if (!l.length) return; l.forEach(id => put('wait', id)); await keep(); last = 0; sync(true); }
@@ -83,13 +106,13 @@ window.Sharing = a => {
     : claimed ? h('details', {id: 'usecode'}, h('summary', {}, 'I have an owner code'), h('label', {for: 'codebox'}, 'Owner code'), h('input', {id: 'codebox', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: code, oninput: e => { code = e.target.value.replace(/^.*:/, ''); }}), h('button', {class: 'main', onclick: useCode}, 'Make this phone the owner')) : null;
   function view() {
     const extra = spare();
-    return [h('h2', {}, 'Sharing'), h('p', {}, 'New recipes go to everyone who has the app or the link. If someone edits a recipe, only their own copy changes. Notes, favourites and cooks are never shared.'), trouble ? h('p', {class: 'panel', role: 'status'}, trouble) : null,
+    return [h('h2', {}, 'Sharing'), h('p', {}, 'New recipes go to everyone who has the app or the link. If someone edits a recipe, only their own copy changes. Notes, favourites and cooks are never shared. A photo is only shared if you tap the button to share it.'), trouble ? h('p', {class: 'panel', role: 'status'}, trouble) : null,
       h('h3', {}, 'Send it to a friend'), h('p', {style: 'overflow-wrap:anywhere;user-select:text;-webkit-user-select:text'}, link()), h('button', {class: 'main', id: 'sharelink', onclick: () => a.shareText('What\u2019s Cooking', link())}, SITE ? 'Copy the link' : 'Send the link'), h('p', {class: 'sub'}, 'Anyone with the link can see the recipes and add their own.'),
       !claimed && !SITE ? h('section', {class: 'panel', id: 'claim'}, h('p', {}, 'Is this your recipe book? Make this phone the owner, so you can take down any recipe. Only one phone can be.'), h('button', {class: 'main', onclick: claim}, 'Make this phone the owner')) : s.owner ? h('p', {class: 'sub'}, 'This phone is the owner, so you can take down any recipe.') : null, ownerCode(),
       s.wait.length ? h('p', {role: 'status'}, `${count(s.wait.length, 'recipe')} waiting to be shared.`) : null,
       extra.length ? [h('h3', {}, 'Not shared yet'), h('p', {}, `${count(extra.length, 'recipe')} can only be seen by you.`), h('button', {id: 'shareall', onclick: async () => { await add(extra); draw(); }}, extra.length === 1 ? 'Share it' : `Share all ${extra.length}`)] : null,
       s.hid.length ? [h('h3', {}, 'Recipes you deleted'), h('button', {onclick: async () => { s.hid = []; s.rev = 0; await keep(); say('Getting them back\u2026'); await sync(true); draw(); }}, `Bring back ${count(s.hid.length, 'shared recipe')}`)] : null];
   }
-  return {KEY, link, look, work: async text => str((await post('/api/change', {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
+  return {KEY, link, look, photos, work: async text => str((await post('/api/change', {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
     shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
 };

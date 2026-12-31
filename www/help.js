@@ -26,7 +26,7 @@ window.Help = a => {
       ['Take out suggestions', 'On the notice, tap Ignore it, use the original. If there is no notice, tap See the suggestions under Method. Tick the ones you do not want.', 'checks', 'Things to check', 'original photo wording ignore suggestion revert'],
       ['Make a long recipe shorter', 'Open the recipe and scroll to Method. If it has a lot of steps, there is a link that joins the short ones together. Nothing is taken out, and you can undo it.', 's-all', 'Choose a recipe', 'too many steps simplify shorten fewer combine'],
       ['Make a shopping list', 'Tap Add to shopping list on any recipe. The same things are added together, and you can type in your own.', 'shop', 'Shopping list', 'buy groceries supermarket'],
-      ['Add photos of my food', 'In cooking mode, tap Take a photo at any step. You can also add them under My cooks on a recipe. Tap a photo to change how it looks or to make it the main one.', 'cooks', 'My cooks', 'picture camera image tasty edit main cover gallery'],
+      ['Add photos of my food', 'In cooking mode, tap Take a photo at any step. You can also add them under Photos on a recipe. Tap a photo to change how it looks, make it the main one, or share it with everyone.', 'cooks', 'My cooks', 'picture camera image tasty edit main cover gallery'],
       ['Remember how a cook went', 'Log a cook with stars, photos and what to change. You see it the next time you open that recipe.', 'cooks', 'My cooks', 'log notes diary rating stars history']]],
     ['The app', [
       ['Share it with friends', 'New recipes go to everyone who has the app or the link. If someone edits one, only their own copy changes.', 'sharing', 'Sharing', 'link send owner', 'share'],
