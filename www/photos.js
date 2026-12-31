@@ -3,9 +3,9 @@
 window.Photos = a => {
   'use strict';
   const {h, say, draw, plug, num, str, arr, count, Calc, TYPES} = a, MOST = 18, SHEET = 4;
-  let shots = [], busy = '', notes = '', stage = '', found = null, stopped = 0;       // shots: {id, name, urls: [jpeg data], video}
-  try { ({stage = '', notes = '', found = null} = JSON.parse(localStorage.photoAsk || '{}')); } catch {}
-  const keep = () => { try { localStorage.photoAsk = JSON.stringify({stage, notes, found}); } catch {} };
+  let shots = [], busy = '', notes = '', stage = '', found = null, stopped = 0, talk = false;       // shots: {id, name, urls: [jpeg data], video}
+  try { ({stage = '', notes = '', found = null, talk = false} = JSON.parse(localStorage.photoAsk || '{}')); } catch {}
+  const keep = () => { try { localStorage.photoAsk = JSON.stringify({stage, notes, found, talk}); } catch {} };
   const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const pictures = () => shots.reduce((n, s) => n + s.urls.length, 0);
   const canvas = (w, t) => Object.assign(document.createElement('canvas'), {width: Math.round(w), height: Math.round(t)});
@@ -41,7 +41,7 @@ window.Photos = a => {
         l.forEach((f, j) => { const px = j % 2 * w, py = Math.floor(j / 2) * t; x.drawImage(f, px, py); x.fillStyle = '#000'; x.fillRect(px, py, 54, 34); x.fillStyle = '#fff'; x.font = 'bold 24px sans-serif'; x.fillText(String(i + j + 1), px + 10, py + 26); });
         out.push(c.toDataURL('image/jpeg', .82)); await pause();
       }
-      return out;
+      return Object.assign(out, {seconds: long});
     } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }
   }
   // What is said in the video, written down by the free AI on the shared website. Cut into short pieces, each at its quietest moment.
@@ -53,8 +53,8 @@ window.Photos = a => {
     return new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = no; f.readAsDataURL(new Blob([b])); });
   }
   const loud = (x, from, to) => { let s = 0; for (let i = from; i < to; i += 4) s += x[i] * x[i]; return Math.sqrt(s / Math.max(1, (to - from) / 4)); };
-  async function listen(file, tell, ok) {
-    if (!a.hear() || file.size > 150e6) return {text: '', bad: !!a.hear()};
+  async function listen(file, tell, ok, film = 0) {
+    if (!a.hear() || file.size > 150e6 || film > 300) return {text: '', bad: !!a.hear()};
     let sound; try { sound = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await file.arrayBuffer()); } catch (e) { console.warn('no sound', e?.message); return {text: '', none: true}; }
     const all = sound.getChannelData(0), two = sound.numberOfChannels > 1 ? sound.getChannelData(1) : null, end = Math.min(all.length, 300 * RATE), out = []; let bad = false;
     const x = new Float32Array(end); for (let i = 0; i < end; i++) x[i] = two ? (all[i] + two[i]) / 2 : all[i];
@@ -69,7 +69,7 @@ window.Photos = a => {
   }
   async function add(files) {
     if (busy || !files.length) return;
-    const run = ++stopped; let bad = 0, over = 0, badVideo = 0, deaf = 0;
+    const run = ++stopped; let bad = 0, over = 0, badVideo = 0, deaf = 0, far = 0;
     for (const [i, f] of files.entries()) {
       if (run !== stopped) break;
       const room = MOST - pictures(), film = f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|3gp)$/i.test(f.name); if (room < 1) { over++; continue; }
@@ -77,20 +77,20 @@ window.Photos = a => {
       tell(0); draw();
       try { const urls = film ? await video(f, Math.min(12, room), tell, () => run === stopped) : await photo(f); if (run !== stopped || !urls.length) continue; const s = {id: id(), name: f.name, video: film, urls}; shots.push(s); if (!film) continue;
         const said = p => { busy = `Listening to what they say${p ? ` ${p}%` : ''}`; const el = document.getElementById('photobusy'); if (el) el.textContent = busy; }; said(0);
-        const h1 = await listen(f, said, () => run === stopped); if (run !== stopped) break; if (h1.bad) deaf++; if (h1.text) { s.heard = true; notes = [notes.trim(), `Said in the video: ${h1.text}`].filter(Boolean).join('\n\n'); keep(); } }
+        const h1 = await listen(f, said, () => run === stopped, urls.seconds); if (run !== stopped) break; if (h1.bad) urls.seconds > 300 || f.size > 150e6 ? far++ : deaf++; if (h1.text) { s.heard = true; notes = [notes.trim(), `Said in the video: ${h1.text}`].filter(Boolean).join('\n\n'); keep(); } }
       catch (e) { console.warn(e); film ? badVideo++ : bad++; }
     }
     if (run !== stopped) return;
     busy = ''; draw();
-    const t = [bad && `${count(bad, 'file')} could not be opened as a photo.`, badVideo && `${count(badVideo, 'video')} could not be read on this phone. Take screenshots of it instead.`, deaf && 'The app could not listen to all of the video. Type in anything they said, such as amounts.', over && `${count(over, 'file')} left out, as Claude takes about ${MOST} pictures at a time. Send these first, then do the rest.`].filter(Boolean).join(' '); if (t) say(t, true);
+    const t = [bad && `${count(bad, 'file')} could not be opened as a photo.`, badVideo && `${count(badVideo, 'video')} could not be read on this phone. Take screenshots of it instead.`, far && 'That video is a long one. To have it listened to, share it from your gallery: tap Share there and choose What\u2019s Cooking.', deaf && 'The app could not listen to all of the video. Type in anything they said, such as amounts.', over && `${count(over, 'file')} left out, as Claude takes about ${MOST} pictures at a time. Send these first, then do the rest.`].filter(Boolean).join(' '); if (t) say(t, true);
   }
   // The file boxes stay the same through a redraw, as the screen can change while the gallery is open.
   const boxOf = accept => { const b = h('input', {type: 'file', ...(accept ? {accept} : {})}); b.multiple = true; b.addEventListener('change', () => add([...b.files])); return b; };
   const folders = boxOf(''), gallery = boxOf('image/*,video/*'), open = b => { b.value = ''; b.click(); };
 
-  const question = () => `These pictures are from my phone. Copy every recipe in them into my recipe app.${shots.some(s => s.video) ? ' Some pictures are pages of numbered stills from a cooking video, in order: read any words on the screen and work out the steps from what is shown. ' + (shots.some(s => s.heard) ? 'What was said in it is written below. A computer wrote it down, so a word may be wrong, and it may be the words of a song.' : 'You cannot hear the sound.') + ' Tell me what you could not be sure of.' : ''}
+  const question = () => `${talk ? `Below is everything said in a long cooking video${pictures() ? ', and the pictures are stills from it' : ''}. Work out each recipe that is cooked and write it for my recipe app. Leave out the chat, but keep the amounts, times, temperatures and tips. A computer wrote the words down, so some may be wrong.` : 'These pictures are from my phone. Copy every recipe in them into my recipe app.'}${talk ? '' : shots.some(s => s.video) ? ' Some pictures are pages of numbered stills from a cooking video, in order: read any words on the screen and work out the steps from what is shown. ' + (shots.some(s => s.heard) ? 'What was said in it is written below. A computer wrote it down, so a word may be wrong, and it may be the words of a song.' : 'You cannot hear the sound.') + ' Tell me what you could not be sure of.' : ''}
 
-${notes.trim() ? `What I know about them: "${notes.trim()}"\n\n` : ''}One recipe may be split over several pictures, they may be out of order, and there may be more than one recipe. Keep to what they say. Do not fill a gap without telling me.
+${notes.trim() ? `What I know about them: "${notes.trim()}"\n\n` : ''}${talk ? 'There may be more than one recipe.' : 'One recipe may be split over several pictures, they may be out of order, and there may be more than one recipe.'} Keep to what they say. Do not fill a gap without telling me.
 
 First, if an amount, a temperature, a step or a name is missing or unclear, ask me about all of it in one short message, with a suggestion for each, and wait for my answer. If nothing is missing, or once I have answered, reply with one JSON code block in exactly this shape, which my app reads, and nothing after it:
 {"bbq":1,"recipes":[{"name":"","type":"one of: ${TYPES.join(', ')}","serves":4,"meatGrams":1500,"prepMin":20,"cookMin":90,"cookTempC":120,"coreTempC":75,"ingredients":[{"item":"brown sugar","amount":2,"unit":"g, kg, ml, l, tsp, tbsp, cup, or a word like cloves, or empty","grams":25,"gPerMl":0.83,"group":"Rub","main":false}],"steps":["..."],"minutes":[10,90]}]}
@@ -99,14 +99,14 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
 - "steps": the method in order, in clear plain sentences. "minutes": exactly one number for each step, the time from starting it to starting the next one, and for the last step until eating.
 - "coreTempC": the safe temperature in the middle of the meat.`;
   async function send() {
-    const p = plug(), text = question(); if (!pictures()) return;
+    const p = plug(), text = question(); if (!pictures() && !talk) return;
     try {
       if (!p) throw new Error('phone');
       const files = []; let n = 0;
       for (const s of shots) for (const u of s.urls) files.push((await p.Filesystem.writeFile({path: `recipe-picture-${++n}.jpg`, data: u.split(',')[1], directory: 'CACHE'})).uri);
       try { await p.Clipboard.write({string: text}); } catch (e) { console.error(e); }
       stage = 'sent'; found = null; keep(); draw(true); scrollTo(0, 0);
-      await p.Share.share({title: 'Recipes from photos', text, files, dialogTitle: 'Choose Claude'});
+      await p.Share.share({title: 'Recipes from photos', text, ...(files.length ? {files} : {}), dialogTitle: 'Choose Claude'});
     } catch (e) { if (!a.cancelled(e)) { console.error(e); say('Those pictures could not be shared. Try fewer at a time.', true); } }
   }
   const typedText = r => { let g = ''; return r.ingredients.map(i => { const head = i.group && i.group !== g ? i.group + ':\n' : ''; g = i.group; return head + [i.amount, i.unit, i.item].filter(Boolean).join(' '); }).join('\n'); };
@@ -122,7 +122,7 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
     if (!list.length) { open2 = true; say(text ? 'There is no finished recipe in that. If Claude asked you something, answer it first, then tap Copy under its last reply.' : 'Nothing has been copied yet. In Claude, tap Copy under the reply first.', true); draw(); return; }
     open2 = false; pasted = ''; found = list; stage = 'found'; keep(); say(''); draw(true); scrollTo(0, 0);
   }
-  const clear = () => { stopped++; shots = []; busy = notes = stage = ''; found = null; open2 = false; keep(); };
+  const clear = () => { stopped++; shots = []; busy = notes = stage = ''; talk = false; found = null; open2 = false; keep(); };
   async function save() {
     const names = new Set([...a.recipes.values()].map(r => r.name)), list = found.map(r => { let name = r.name; for (let n = 2; names.has(name); n++) name = `${r.name} (${n})`; names.add(name); return {...r, name}; });
     if (!await a.saveAll(list)) return;
@@ -141,21 +141,23 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
         open2 ? h('div', {style: 'margin-top:12px'}, box, h('button', {onclick: () => take(box.value)}, 'Use this')) : null,
         h('div', {class: 'row', style: 'gap:22px;margin-top:14px'}, shots.length ? h('button', {class: 'link', onclick: send}, 'Send them again') : null, again('Start again'))]; }
     const n = pictures();
-    return [top, h('p', {}, 'Claude reads the pictures and writes the recipe out. It uses your own Claude app, so it costs nothing extra, but it does count towards your Claude limit. For a video, the app also listens and writes down what they say.'),
+    const long = a.long()?.open();
+    return [top, long ? h('button', {class: 'main', id: 'tolong', style: 'width:100%;margin-bottom:18px', onclick: () => { location.hash = 'long'; }}, long.done ? 'Your long video is written down' : 'Carry on with your long video') : null, h('p', {}, 'Claude reads the pictures and writes the recipe out. It uses your own Claude app, so it costs nothing extra, but it does count towards your Claude limit. For a video, the app also listens and writes down what they say.'),
       busy ? h('section', {class: 'panel'}, h('p', {id: 'photobusy', role: 'status'}, busy), h('button', {class: 'link', onclick: () => { stopped++; busy = ''; draw(); }}, 'Stop'))
         : h('div', {class: 'row'}, h('button', {class: n ? null : 'main', id: 'fromfolders', onclick: () => open(folders)}, 'Pick from my folders'), h('button', {id: 'fromgallery', onclick: () => open(gallery)}, 'Google Photos')),
-      shots.length ? [h('ul', {class: 'shots'}, shots.map(s => h('li', {}, h('img', {src: s.urls[0], alt: s.name}), h('span', {class: 'sub'}, s.video ? `Video, ${count(s.urls.length, 'page')} of stills` : 'Photo'), h('button', {class: 'link', 'aria-label': `Remove ${s.name}`, onclick: () => { shots = shots.filter(x => x !== s); draw(); }}, 'Remove')))),
-        h('label', {class: 'field'}, h('span', {}, shots.some(s => s.heard) ? 'What they said in the video. Fix anything that is wrong, or add to it' : shots.some(s => s.video) ? 'Nothing was heard in the video. Paste its caption, or type anything they said, such as amounts' : 'Anything to add? You can leave this empty'), h('textarea', {id: 'photonotes', rows: shots.some(s => s.heard) ? 8 : 3, value: notes, oninput: e => { notes = e.target.value; keep(); }})),
-        h('button', {class: 'main', id: 'photosend', style: 'width:100%', disabled: !!busy, onclick: send}, `Send ${count(n, 'picture')} to Claude`)] : busy ? null : h('p', {style: 'margin-top:18px'}, h('button', {class: 'link', id: 'gotanswer', onclick: () => { stage = 'sent'; keep(); draw(true); }}, 'I already have Claude\u2019s answer'))];
+      shots.length || talk ? [h('ul', {class: 'shots'}, shots.map(s => h('li', {}, h('img', {src: s.urls[0], alt: s.name}), h('span', {class: 'sub'}, s.video ? `Video, ${count(s.urls.length, 'page')} of stills` : 'Photo'), h('button', {class: 'link', 'aria-label': `Remove ${s.name}`, onclick: () => { shots = shots.filter(x => x !== s); draw(); }}, 'Remove')))),
+        h('label', {class: 'field'}, h('span', {}, talk || shots.some(s => s.heard) ? 'What they said in the video. Fix anything that is wrong, or add to it' : shots.some(s => s.video) ? 'Nothing was heard in the video. Paste its caption, or type anything they said, such as amounts' : 'Anything to add? You can leave this empty'), h('textarea', {id: 'photonotes', rows: talk || shots.some(s => s.heard) ? 8 : 3, value: notes, oninput: e => { notes = e.target.value; keep(); }})),
+        h('button', {class: 'main', id: 'photosend', style: 'width:100%', disabled: !!busy, onclick: send}, n ? `Send ${count(n, 'picture')} to Claude` : 'Send the words to Claude')] : busy ? null : h('p', {style: 'margin-top:18px'}, h('button', {class: 'link', id: 'gotanswer', onclick: () => { stage = 'sent'; keep(); draw(true); }}, 'I already have Claude\u2019s answer'))];
   }
   // Pictures and videos that were shared to the app from somewhere else.
-  async function takeIn(files, words) {
-    if (stage === 'found' && found) { location.hash = 'photos'; draw(true); say('Save or throw away these recipes first, then share the new pictures again.', true); return; }
+  async function takeIn(files, words, long) {
+    if (stage === 'found' && found) { location.hash = 'photos'; draw(true); say('Save or throw away these recipes first, then share the new pictures again.', true); return false; }
     for (let i = 0; busy && i < 600; i++) await new Promise(ok => setTimeout(ok, 200));
-    if (stage) { stage = ''; shots = []; notes = ''; }
-    if (words) notes = [notes.trim(), words].filter(Boolean).join('\n').slice(0, 4000);
+    if (stage || long) { stage = ''; shots = []; notes = ''; talk = false; }
+    if (long) talk = true;
+    if (words) notes = [notes.trim(), words].filter(Boolean).join('\n').slice(0, long || talk ? 200000 : 4000);
     keep(); if (location.hash === '#photos') draw(true); else location.hash = 'photos';
-    await add(files);
+    await add(files); return true;
   }
   return {view, take: takeIn};
 };

@@ -155,7 +155,7 @@
     return {...p, items: sort(items), total: p.total + all + early, on: p.on + early, off: p.off + all + early};
   }
   /* ---------- what can be done the day before ---------- */
-  const MEAT = ['Beef', 'Pork', 'Lamb', 'Chicken', 'Game'];
+  const MEAT = ['Beef', 'Pork', 'Lamb', 'Chicken', 'Wild game', 'Game'];
   const SAFE = /^(?:suggestion: |optional: |rub: )?(?:trim|remove|cut|slice|separate|score|flip|open up|expose|spatchcock|lay|mix|combine|put all the|rub|coat|season|sprinkle|spray|spritz|lightly moisten|prepare the|take the \w+ ?\w* out of its|make the|cover the bowl)\b/i;
   const NOT_SAFE = /\b(mince|patt(?:y|ies)|egg|prawns?|fish|skewers?|rotisserie|lemon juice|lime|vinegar|yoghurt|brine|pan|caul|from the fridge)\b/i;
   const RUBBED = /^(?:rub|season|coat)\b/i, SERVE = /^(?:to serve|serve|spoon|drizzle|pour the chilled|add the ginger ale|float|take the jar|pour out)\b/i;

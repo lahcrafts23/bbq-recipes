@@ -90,7 +90,7 @@
     if (/\b(?:sauce|marinade|glaze|gravy|dressing|mayo|aioli|salsa|brine|chimichurri|mop|spritz)$/.test(n)) return 'Sauces and marinades';
     if (/\b(?:cakes?|brownies?|cookies?|biscuits?|muffins?|buns?|(?:flat|garlic )?bread|focaccia|naan|loaf|scones?|slice|pudding|pavlova|crumble|cheesecake|pancakes?|doughnuts?|tart|fudge)\b/.test(n) && !/\b(?:meat|fish|crab|burger|steak|chicken|pork|beef|lamb|potato)\b/.test(n)) return 'Bread and sweets';
     if (/\b(?:salad|slaw|coleslaw|fries|wedges|mash|carrots?|vegetables|veges|kumara|potato(?:es)?|asparagus|corn|beans|mac and cheese|mac & cheese)\b/.test(n) && !/\b(?:chicken|beef|pork|lamb|steak|prawn)\b/.test(n)) return 'Sides and salads';
-    const MEAT = [['Chicken', /\b(?:chicken|chook|drumsticks?|wings)\b/], ['Lamb', /\b(?:lamb|mutton|hogget)\b/], ['Pork', /\b(?:pork|bacon|ham|spare ?ribs|baby back)\b/], ['Seafood', /\b(?:fish|salmon|prawns?|shrimp|snapper|mussels?|scallops?|crayfish|paua|squid|tuna|seafood|kahawai)\b/], ['Beef', /\b(?:beef|brisket|steaks?|short ribs?|chuck|burgers?|scotch fillet|sirloin|rump|mince)\b/], ['Other meat', /\b(?:venison|turkey|duck|goat|rabbit|sausages?)\b/]];
+    const MEAT = [['Wild game', Calc.GAME], ['Chicken', /\b(?:chicken|chook|drumsticks?|wings)\b/], ['Lamb', /\b(?:lamb|mutton|hogget)\b/], ['Pork', /\b(?:pork|bacon|ham|spare ?ribs|baby back)\b/], ['Seafood', /\b(?:fish|salmon|prawns?|shrimp|snapper|mussels?|scallops?|crayfish|paua|squid|tuna|seafood|kahawai)\b/], ['Beef', /\b(?:beef|brisket|steaks?|short ribs?|chuck|burgers?|scotch fillet|sirloin|rump|mince)\b/], ['Other meat', /\b(?:turkey|sausages?)\b/]];
     for (const t of [n, first]) { const f = t && MEAT.map(([k, re]) => [k, re.exec(t)?.index ?? -1]).filter(x => x[1] >= 0); if (f?.length) return f[0][0]; }
     return 'Other';
   }
@@ -103,8 +103,16 @@
     return [...out, t.slice(from)];
   }
   // A paste that lost its line breaks: put them back before the headings, bullets and step numbers.
+  // Some apps lose the line breaks in a list: "400g minced pork300g minced shrimpHandful of coriander (minced)1 large knob". One pair could be
+  // anything, so a line only counts as stuck together when it has two or more places where a new amount starts straight after a word.
+  const STUCK = /([a-z)])(?=(?:\d+\s\d+\/\d+|\d+(?:[.,\/]\d+)?|[\u00bc-\u00be\u2150-\u215e])\s*(?:[a-z(]))/g;
+  function unstick(l) {
+    if ((l.match(STUCK) || []).length < 2) return l;
+    return l.replace(/:\s*(?=[\d\u00bc-\u00be\u2150-\u215e])/g, ':\n').replace(STUCK, '$1\n').replace(/([a-z]{2}|\))(?=[A-Z][a-z]+ )/g, '$1\n');
+  }
   function relax(text) {
-    let t = text.replace(/\r\n?/g, '\n');
+    let t = text.replace(/\r\n?/g, '\n').split('\n').map(unstick).join('\n').replace(/\s+(?:\.{3}|\u2026)?\s*(?:see )?less\s*$/i, '');      // "less" is the button that folds a caption away
+    t = t.replace(/^([^\S\n]*)ingredients for (?:the |a )?([^:\n]{3,30}):[^\S\n]*$/gim, '$1Ingredients:\n$2:');
     t = t.replace(/([^\n])[ \t]+(?=(?:Ingredients|INGREDIENTS|Method|METHOD|Directions|DIRECTIONS|Instructions|INSTRUCTIONS)\s*:)/g, '$1\n');
     if (t.split('\n').filter(l => l.trim()).length < 6) t = t.replace(/([^\n])[ \t]+(?=(?:Ingredients|INGREDIENTS|Method|METHOD|Directions|DIRECTIONS|Instructions|INSTRUCTIONS)\s+(?:[\d•\-▢A-Z]))/g, '$1\n').replace(/\s+(?=[•▢□●▪✅☐]\s*\S)/g, '\n');
     return t;
@@ -255,7 +263,7 @@
     let part = ''; for (let i = 0; i < rows.length; i++) { const r = rows[i]; if (r.head) { part = r.head; continue; } if (part === 'junk') continue; const f = facts(r.l, rows[i + 1] && !rows[i + 1].head ? rows[i + 1].l : '', out, part === 'steps'); if (f) { r.fact = true; if (f === 2) rows[++i].fact = true; } }
     const live = rows.filter(r => !r.fact), first = live.findIndex(r => r.head === 'ing' || r.head === 'steps'), top = first < 0 ? live : live.slice(0, first), hasIng = live.some(r => r.head === 'ing'), hasSteps = live.some(r => r.head === 'steps');
     // the name: the first short line that is not something else
-    const nameless = t => t.length > 120 || (/[.!]$/.test(t) && t.split(' ').length > 6) || isAmount(strip(t)) || numbered(strip(t));
+    const nameless = t => t.length > 120 || /\b(?:tips?|notes?)\s*:?$/i.test(t) || (/[.!]$/.test(t) && t.split(' ').length > 6) || isAmount(strip(t)) || numbered(strip(t));
     let at = top.findIndex(r => /^(?:recipe(?: name)?|title|name)\s*[:\-–]\s*\S/i.test(r.l)); if (at < 0) at = top.findIndex((r, i) => i < 6 && !r.head && !nameless(r.l) && !bullet(r.l) && !(/:$/.test(r.l) && PART.test(bare(r.l))));
     if (at >= 0) { const r = top[at]; let n = bare(r.l.replace(/^(?:recipe(?: name)?|title|name)\s*[:\-–]\s*(?=\S)/i, '')).replace(/[^\p{L}\p{N})!?'"%]+$/u, ''); if (n === n.toUpperCase() && /[A-Z]{3}/.test(n)) n = cap(n.toLowerCase()); if (n) { out.name = n.slice(0, 120); r.used = true; } }
 

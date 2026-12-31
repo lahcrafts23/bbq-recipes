@@ -96,8 +96,9 @@ window.Incoming = a => {
   }
   async function take() {
     let x; try { x = await plug()?.ShareIn?.take(); } catch (e) { console.error(e); return; }
-    if (!x || !str(x.text) && !arr(x.files).length && !x.missed) return;
+    if (!x || !str(x.text) && !arr(x.files).length && !x.missed && !x.talk) return;
     document.getElementById('drawer')?.close?.();
+    if (x.talk) { a.long.begin(x.talk); return; }
     const text = str(x.text), url = urlIn(text), words = text.replace(url, ' ').trim();
     if (arr(x.files).length || x.missed) {
       const f = await files(x), missed = x.missed ? `${x.missed === 1 ? 'One file' : x.missed + ' files'} could not be brought in. It has to be a photo or a video.` : '';
@@ -117,7 +118,7 @@ window.Incoming = a => {
       h('p', {}, now.reached ? (name ? `${name} only lets the app see part of a post, and sometimes nothing. The recipe may also only be in the video.` : 'The page did not have a recipe the app could read.') : 'Check your internet, then try again. Some sites do not let apps read them.'),
       h('div', {class: 'panel', id: 'otherway'}, h('h3', {}, 'What works instead'), h('ul', {class: 'todo'},
         h('li', {}, 'If the recipe is in the words under it: open them out in full, take screenshots, then share the screenshots to What\u2019s Cooking.'),
-        h('li', {}, 'If it is in the video: record your screen with the sound on while it plays, then share that video to What\u2019s Cooking. It reads the words on the screen and listens to what they say.'),
+        h('li', {}, 'If it is in the video: record your screen with the sound on while it plays, then share that video to What\u2019s Cooking. It reads the words on the screen and listens to what they say. Long videos work too.'),
         h('li', {}, 'If you can copy the words, paste them in below.'))),
       h('label', {class: 'field'}, h('span', {}, 'The words of the recipe'), h('textarea', {id: 'inwords', rows: 6, value: now.draft ?? start, oninput: e => { now.draft = e.target.value; }})),
       h('button', {class: 'main', id: 'inuse', style: 'width:100%', onclick: () => { const t = str(now.draft ?? start); if (!t) { say('Paste the words in the box first.', true); return; } const link = tidyLink(now.url); now = null; a.put(t, link, true); }}, 'Sort it out for me'),

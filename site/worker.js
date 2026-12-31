@@ -84,11 +84,12 @@ const DAY = 9000, HOLD = 1300, ASKS = 25;
 const words = d => typeof d === 'string' ? d : typeof d?.response === 'string' ? d.response : d?.response ? '```json\n' + JSON.stringify(d.response) + '\n```' : typeof d?.choices?.[0]?.message?.content === 'string' ? d.choices[0].message.content
   : (Array.isArray(d?.output) ? d.output : []).filter(x => x?.type === 'message').flatMap(x => Array.isArray(x.content) ? x.content : []).map(c => c?.text || '').join('') || (typeof d?.output_text === 'string' ? d.output_text : '');
 // Writes down what is said in a short piece of a video's sound: base64 of a 16 kHz WAV, 20 seconds or so at a time. Nothing is kept.
-const EAR = '@cf/openai/whisper-large-v3-turbo', PIECE = 1200000, SOUND = 25, HEARS = 90;
+const EAR = '@cf/openai/whisper-large-v3-turbo', PIECE = 1200000, HEARS = 220;
 async function hear(req, env) {
   if (Number(req.headers.get('content-length')) > PIECE) return reply({error: 'big'}, 413);
   const audio = await req.text(); if (audio.length < 2000 || audio.length > PIECE || !audio.startsWith('UklGR')) return reply({error: 'bad'}, 400);
   if (!env.AI) return reply({error: 'off'}, 503);
+  const SOUND = Math.ceil(audio.length * .75 / 32000 / 60 * 46.63) + 1;      // units, by how long it is
   const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'ear ' + await hash(day + (req.headers.get('cf-connecting-ip') || ''));
   const count = (w, n) => db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, ?3) ON CONFLICT (who, day) DO UPDATE SET n = n + ?3 RETURNING n').bind(w, day, n).first('n');
   if (await count(who, 1) > HEARS) return reply({error: 'slow'}, 429);

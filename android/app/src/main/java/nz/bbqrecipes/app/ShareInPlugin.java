@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.util.Base64;
 import android.os.Environment;
 import android.provider.MediaStore;
 import androidx.core.content.IntentCompat;
@@ -34,6 +35,7 @@ import java.util.List;
 public class ShareInPlugin extends Plugin {
 
     private static final long BIGGEST = 300L * 1024 * 1024;
+    private static final long LONG = 5 * 60 * 1000;
     private static final int PAGE = 3 * 1024 * 1024, MOST = 20;
     private static final String FOLDER = Environment.DIRECTORY_DOWNLOADS + "/Whats Cooking/";
     /** Says what it is. The sites that make link previews for other apps answer this. */
@@ -69,6 +71,7 @@ public class ShareInPlugin extends Plugin {
         getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
         new Thread(() -> {
             JSArray files = new JSArray();
+            JSObject talk = null;
             int missed = 0;
             File dir = new File(getContext().getCacheDir(), "inbox");
             File[] old = dir.listFiles();
@@ -82,6 +85,12 @@ public class ShareInPlugin extends Plugin {
                     String type = getContext().getContentResolver().getType(u);
                     end = ShareInCore.ending(type);
                     if (end == null) throw new IOException("not a picture or video");
+                    long ms = type.startsWith("video/") ? LongSound.length(getContext(), u) : 0;
+                    if (ms > LONG) {
+                        if (talk != null) throw new IOException("one at a time");
+                        talk = takeLong(u, ms);
+                        continue;
+                    }
                     to = new File(dir, System.currentTimeMillis() + "-" + files.length() + end);
                     copy(u, to);
                     files.put(new JSObject().put("path", to.getAbsolutePath()).put("type", type).put("name", "shared" + end));
@@ -92,9 +101,69 @@ public class ShareInPlugin extends Plugin {
             }
             synchronized (this) {
                 waiting = new JSObject().put("text", text.length() > 60000 ? text.substring(0, 60000) : text).put("title", title == null ? "" : title).put("files", files).put("missed", missed);
+                if (talk != null) waiting.put("talk", talk);
             }
             notifyListeners("shared", new JSObject(), true);
         }).start();
+    }
+
+    private File longDir() {
+        return new File(getContext().getFilesDir(), "long");
+    }
+
+    private void empty(File dir) {
+        File[] old = dir.listFiles();
+        if (old != null) for (File f : old) f.delete();
+    }
+
+    /** A long video stays where it is. Only its sound and a few pictures are kept here, until it has been written down. */
+    private JSObject takeLong(Uri u, long ms) {
+        File dir = longDir(), part = new File(dir, "new.m4a"), sound = new File(dir, "sound.m4a");
+        JSObject talk = new JSObject().put("ms", ms);
+        notifyListeners("long", new JSObject().put("percent", 0).put("ms", ms), true);
+        try {
+            dir.mkdirs();
+            part.delete();
+            LongSound.pull(getContext(), u, part, ms, p -> notifyListeners("long", new JSObject().put("percent", p).put("ms", ms)));
+            for (File f : dir.listFiles()) if (!f.equals(part)) f.delete();
+            if (!part.renameTo(sound)) throw new IOException("no room");
+            LongSound.pictures(getContext(), u, dir, ms, 16);
+            JSArray stills = new JSArray();
+            File[] all = dir.listFiles((d, n) -> n.startsWith("still-"));
+            if (all != null) {
+                java.util.Arrays.sort(all);
+                for (File f : all) stills.put(f.getAbsolutePath());
+            }
+            return talk.put("id", System.currentTimeMillis()).put("stills", stills);
+        } catch (Exception e) {
+            part.delete();
+            return talk.put("error", e.getMessage() == null ? "" : e.getMessage());
+        }
+    }
+
+    /** The next bit of a long video's sound, ready to be written down. */
+    @PluginMethod
+    public void piece(PluginCall call) {
+        long from = (long) (double) call.getDouble("from", 0.0);
+        new Thread(() -> {
+            File sound = new File(longDir(), "sound.m4a");
+            if (!sound.exists()) {
+                call.reject("The sound is not here any more", "GONE");
+                return;
+            }
+            try {
+                LongSound.Piece p = LongSound.piece(sound, from);
+                call.resolve(new JSObject().put("sound", Base64.encodeToString(p.wav, Base64.NO_WRAP)).put("loud", p.loud).put("next", p.next).put("last", p.last));
+            } catch (Exception e) {
+                call.reject("Could not read the sound", "SOUND", e);
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void forget(PluginCall call) {
+        empty(longDir());
+        call.resolve();
     }
 
     private void copy(Uri from, File to) throws IOException {

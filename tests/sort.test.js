@@ -15,6 +15,32 @@ const gaps = sort('Ribs\nIngredients\n1 rack pork ribs\n2 tbsp rub\nMethod\n1. R
 // joining short steps keeps every word in order, and leaves long waits and cooking to a temperature on their own
 const many = ['Peel the onion.', 'Chop it.', 'Add the garlic', 'Stir.', 'Simmer for 2 hours.', 'Cook until the internal temperature is 95°C.', 'Slice it.', 'Plate it.'], g = group(many), z = t => t.replace(/[^a-z0-9]/gi, ''); a.deepEqual(g.flatMap(x => x.from), many); a.equal(z(g.map(x => x.t).join('')), z(many.join(''))); a.deepEqual(g.map(x => x.t), ['Peel the onion. Chop it. Add the garlic. Stir.', 'Simmer for 2 hours.', 'Cook until the internal temperature is 95°C. Slice it. Plate it.']);
 for (const t of ['', '   ', 'hello', '\n\n:::\n', '1', 'Ingredients', 'Method:\n1.', '🔥🔥']) sort(t);
+// A caption that lost its line breaks, with tips above the ingredients.
+{ const x = sort(`Pork and prawn dumplings. The key is the crispy bottom. Once you’ve got that, you’re golden.
+
+BFC tips:
+* Makes about 30 to 40 dumplings. Freeze some for later.
+* For a milder sauce, use less or no chilli flakes
+* Play with the filling. Any meat or meat substitute works
+
+Ingredients for dumplings:400g minced pork300g minced shrimpHandful of coriander (minced)1 large knob of ginger (minced or grated)2 garlic cloves, minced3 spring onions, chopped1/2 tsp white pepper1 tsp light soy saucePinch of MSG
+Dumpling wrappers
+Dipping sauce:1 tbsp chilli flakes1 tsp paprika1 tsp grated ginger1 tsp grated garlic1 tbsp sesame seeds2 tsp sugar3/4 cup vegetable oil1/2 cup light soy sauce
+1/2 cup Chinese black vinegar
+
+Method
+1. Mix the pork and shrimp with half the spring onions, the coriander, white pepper, soy sauce, ginger, garlic and MSG until fully combined. Rest in the fridge for 30 min.
+2. Add a teaspoon of filling to each wrapper and fold. Any fold works. I find the tortellini fold the easiest, so have fun with it.
+3. Freeze any dumplings you’re not cooking now.
+4. Heat some vegetable oil in a skillet and fry the dumplings on medium for about 5 min, until the bottoms are golden and crispy.
+5. Add a splash of water, cover and steam for about 5 min. Remove the lid and let any remaining water cook off so they don’t stick.
+6. For the sauce, mix the chilli flakes, paprika, ginger, garlic, sesame seeds and sugar in a heatproof bowl. Heat the oil and pour it over while hot. Stir in the soy sauce and vinegar.
+7. Top the dumplings with the remaining spring onions and serve with the dipping sauce less`), c = require('../www/calc.js').ingredients(x.ing);
+  a.deepEqual(c.map(i => [i.group, i.amount, i.unit, i.item].join('|')).slice(0, 4), ['Dumplings|400|g|minced pork', 'Dumplings|300|g|minced shrimp', 'Dumplings|||Handful of coriander (minced)', 'Dumplings|1||large knob of ginger (minced or grated)']);
+  a.equal(c.length, 19); a.equal(c.filter(i => i.group === 'Dipping sauce').length, 9); a.ok(!/tips|milder/i.test(x.ing + x.name)); a.equal(x.steps.split('\n').length, 7); a.match(x.steps, /dipping sauce$/); }
+{ const {type} = require('../www/sort.js'), {kindOf} = require('../www/calc.js');
+  for (const [n, i, t] of [['Venison burgers', '500 g venison mince', 'Wild game'], ['Smoked wild pork leg', '2 kg wild pork leg', 'Wild game'], ['Roast duck', '1 duck', 'Wild game'], ['Backstrap', '1 kg venison backstrap', 'Wild game'], ['Goat cheese pizza', '100 g goat cheese', 'Other'], ['Cheeseburgers', '500 g beef mince', 'Beef'], ['Turkey crown', '2 kg turkey', 'Other meat'], ['Venison rub', '2 tbsp salt', 'Rubs']]) a.equal(type(n, i), t, n);
+  a.deepEqual(kindOf({name: 'Venison burgers', type: 'Wild game', steps: [], ingredients: []}), {meat: 'Wild game', dish: 'Main meals'}); a.equal(kindOf({name: 'Venison rub', type: 'Rubs'}).meat, 'Wild game'); }
 (async () => {
   const b = await chromium.launch(), p = await (await b.newContext({viewport: {width: 360, height: 780}})).newPage(), errs = []; p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message)); await p.route('https://api.github.com/**', r => r.abort());
   await p.route('http://phone.test/**', r => { const f = path.join(www, new URL(r.request().url()).pathname.replace(/^\/$/, '/index.html')); return fs.existsSync(f) ? r.fulfill({path: f}) : r.fulfill({status: 404}); });
