@@ -110,7 +110,7 @@ function mended(r) {
     r = {...r, ingredients: r.ingredients.map(i => i && Calc.inTotal({...i, item: Calc.noPrice(i.item)})), steps: only(arr(r.steps)), gaps: {...r.gaps, photo: g.length === keep.length ? only(g) : null},
       raw: r.raw ? {ing: str(r.raw.ing).split('\n').map(Calc.noPrice).join('\n'), steps: str(r.raw.steps).split('\n').filter(s => !/^see how we calculate/i.test(s)).join('\n')} : r.raw};
   }
-  if (r.id === 'tmy83e3qeeoft00' && r.name === 'Go Back') r = {...r, name: 'Creamy Garlic Chicken'};      // the site's button was taken for the name
+  if (r.id === 'tmy83e3qeeoft00') r = {...r, name: r.name === 'Go Back' ? 'Creamy Garlic Chicken' : r.name, type: r.type === 'Other' ? 'Chicken' : r.type};      // the site's button was taken for the name
   if (r.typed === true) {       // titles such as "Make the sauce" go with the step they are for
     const st = arr(r.steps).map(str).filter(Boolean), p = Sorter.parts(st);
     if (p.length < st.length) { const g = arr(r.gaps?.photo), full = g.length === st.length, steps = p.map(x => x.t); r = {...r, steps, raw: r.raw ? {...r.raw, steps: steps.join('\n')} : r.raw, gaps: {...r.gaps, photo: full ? p.map(x => x.at.every(n => g[n] != null) ? x.at.reduce((s, n) => s + g[n], 0) : null) : null}}; }
@@ -1259,7 +1259,7 @@ function viewAdd(r) {
   const d = draftOf(r), key = r ? r.id : 'new';
   const set = k => e => { d[k] = e.target.value; keepDraft(); };
   const box = (k, label, hint, more = {}) => h('label', {class: 'field'}, h('span', {}, label), h('input', {id: 'add-' + k, placeholder: hint, autocomplete: 'off', value: d[k] ?? '', oninput: set(k), ...more}));
-  const pick = (k, label, list) => { const s = h('select', {id: 'add-' + k, onchange: set(k)}, list.map(([v, t]) => h('option', {value: v}, t))); s.value = d[k]; return h('label', {class: 'field'}, h('span', {}, label), s); };
+  const pick = (k, label, list, also) => { const s = h('select', {id: 'add-' + k, onchange: e => { also?.(); set(k)(e); }}, list.map(([v, t]) => h('option', {value: v}, t))); s.value = d[k]; return h('label', {class: 'field'}, h('span', {}, label), s); };
   const area = (k, label, hint, rows, more) => h('label', {class: 'field'}, h('span', {}, label), h('textarea', {id: 'add-' + k, rows, placeholder: hint, value: d[k] ?? '', oninput: e => { d[k] = e.target.value; keepDraft(); more(); }}));
   const read = h('div'), times = h('div');
   const showIng = () => { const list = Calc.ingredients(d.ing); read.replaceChildren(...(list.length ? [h('details', {id: 'read'}, h('summary', {}, `Check the ${count(list.length, 'ingredient')}`), h('ul', {class: 'ing'}, ingredientRows({ingredients: list}, 1)))] : [])); };
@@ -1272,7 +1272,7 @@ function viewAdd(r) {
     box('name', 'Name', 'Such as Mum\u2019s meatloaf', {maxlength: 120}),
     area('ing', 'Ingredients, one on each line', '1.5 kg pork shoulder\nRub:\n2 tbsp brown sugar\n1 tsp salt', 7, keepOpen(read, showIng)), h('p', {class: 'sub'}, 'For a heading, put a colon at the end of the line, like Rub: or Sauce:'), read,
     area('steps', 'Steps, one on each line', 'Rub the pork all over.\nCook for 5 hours.\nRest for 30 minutes.', 7, keepOpen(times, showTimes)), times,
-    h('details', {id: 'optional', class: 'optional', ...(r ? {open: ''} : {})}, h('summary', {}, 'People, times, heat and section (optional)'), h('div', {}, pick('section', 'Section', [r ? ['keep', 'Leave it where it is'] : ['auto', 'Choose for me'], ...sections().map(s => [s.id, s.name])]), pick('type', 'Type', TYPES.map(t => [t, t])),
+    h('details', {id: 'optional', class: 'optional', ...(r ? {open: ''} : {})}, h('summary', {}, 'People, times, heat and section (optional)'), h('div', {}, pick('section', 'Section', [r ? ['keep', 'Leave it where it is'] : ['auto', 'Choose for me'], ...sections().map(s => [s.id, s.name])]), pick('type', 'Type', TYPES.map(t => [t, t]), () => { d.chose = true; }),
     h('div', {class: 'pair'}, box('serves', 'How many people', 'Such as 6', {inputmode: 'decimal'}), box('prep', 'Prep time', 'Such as 20 min'), box('cook', 'Cook time', 'Such as 2 h 30'), box('heat', 'Heat in \u00b0C', 'Such as 120', {inputmode: 'decimal'}), box('core', 'Meat middle in \u00b0C', 'Such as 95', {inputmode: 'decimal'})))),
     h('div', {class: 'row', style: 'margin-top:18px'}, h('button', {class: 'main', id: 'add-save', onclick: () => saveTyped(r)}, 'Save recipe'), h('button', {class: 'link', onclick: () => { delete drafts[key]; keepDraft(); if (r) history.back(); else { draw(true); scrollTo(0, 0); say('Cleared.'); } }}, r ? 'Cancel' : 'Clear it')),
     r || WEB ? null : [h('h3', {}, 'Have a recipe file?'), h('p', {}, 'You can still open a file from the photo sorter, or a backup.'), h('button', {onclick: pickFile}, 'Open recipe file')]];
@@ -1291,7 +1291,7 @@ async function saveTyped(r) {
   const told = steps.map(s => d.times[s] ?? (Calc.stepTime(s) ? String(Calc.stepTime(s)) : '')), bad = told.findIndex(t => str(t) && Calc.duration(t) == null);
   if (bad >= 0) return stop(`The time for step ${bad + 1} was not clear. Try something like 45 min or 2 h 30.`, 'steps');
   const gaps = told.map(Calc.duration), some = gaps.some(g => g != null), full = steps.length && gaps.every(g => g != null), meat = ing.find(i => i.main), id = r ? r.id : 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + '0';
-  const x = clean({...(r || {}), id, name, typed: true, raw: {ing: d.ing, steps: d.steps}, ...(r ? {} : {link: d.link}), type: d.type, serves: d.serves, servesGuess: !!r?.servesGuess && num(d.serves) === r.serves, prepMin: Calc.duration(d.prep), cookMin: Calc.duration(d.cook), cookTempC: d.heat, coreTempC: d.core,
+  const x = clean({...(r || {}), id, name, typed: true, raw: {ing: d.ing, steps: d.steps}, ...(r ? {} : {link: d.link}), type: !r && d.type === 'Other' && !d.chose ? Sorter.type(name, d.ing) : d.type, serves: d.serves, servesGuess: !!r?.servesGuess && num(d.serves) === r.serves, prepMin: Calc.duration(d.prep), cookMin: Calc.duration(d.cook), cookTempC: d.heat, coreTempC: d.core,
     meatGrams: meat ? meat.grams : null, ingredients: ing, steps, gaps: {...(r?.gaps), photo: full ? gaps : null}});
   if (r) { const v = versionsAfter(r, x); if (Object.keys(v).length < Object.values(r.versions).filter(Boolean).length) Object.assign(x, clean({...x, versions: v})); }
   saving = true;
