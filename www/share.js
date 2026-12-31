@@ -53,6 +53,8 @@ window.Sharing = a => {
   // For a new recipe. Sent now, or the next time there is internet.
   async function add(ids) { const l = ids.filter(id => ID.test(id) && !has('on', id)); if (!l.length) return; l.forEach(id => put('wait', id)); await keep(); last = 0; sync(true); }
   async function edited(id) { if (has('on', id)) { put('edited', id); await keep(); } }
+  // The shared recipe as it was put up, or null.
+  const look = async id => { if (!has('edited', id)) return null; try { return clean((await ask('/api/recipes/' + id)).recipe); } catch (e) { console.warn(e.message); return null; } };
   async function original(id) {
     try { const r = clean((await ask('/api/recipes/' + id)).recipe); if (!r || r.id !== id) throw new Error('not readable'); drop('edited', id); await keep((t, m) => { t.put(r); m.put({...my(id), plan: null, ask: null, own: {}, changed: Date.now()}); }); await a.replaced(r); say('This is the original again.'); }
     catch (e) { console.error(e); say(e.code === 'gone' ? 'The original has been taken down, so only your copy is left.' : 'Could not get the original. Check your internet, then try again.', true); }
@@ -88,6 +90,6 @@ window.Sharing = a => {
       extra.length ? [h('h3', {}, 'Not shared yet'), h('p', {}, `${count(extra.length, 'recipe')} can only be seen by you.`), h('button', {id: 'shareall', onclick: async () => { await add(extra); draw(); }}, extra.length === 1 ? 'Share it' : `Share all ${extra.length}`)] : null,
       s.hid.length ? [h('h3', {}, 'Recipes you deleted'), h('button', {onclick: async () => { s.hid = []; s.rev = 0; await keep(); say('Getting them back\u2026'); await sync(true); draw(); }}, `Bring back ${count(s.hid.length, 'shared recipe')}`)] : null];
   }
-  return {KEY, link, work: async text => str((await post('/api/change', {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
+  return {KEY, link, look, work: async text => str((await post('/api/change', {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
     shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
 };

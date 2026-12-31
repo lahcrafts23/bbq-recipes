@@ -9,6 +9,7 @@ const run = async (model, o) => {
   const temp = c => say({bbq: 1, works: 'yes', answer: `Cook it to ${c}.`, changes: [], steps: [`Cook it to ${c} °C.`, 'Rest it.'], minutes: [60, 10], coreTempC: c}); if (/hotter please/i.test(t)) return temp(76); if (/cooler please/i.test(t)) return temp(60);
   if (/silly please/i.test(t)) return say({bbq: 1, works: 'yes', answer: 'It is all there.', changes: [], steps: null, minutes: [60, 10], prepMin: 20, cookMin: 300, cookTempC: 120, coreTempC: 60});
   if (/edits please/i.test(t)) return say({bbq: 1, works: 'yes', answer: 'Rest it longer.', changes: [], edits: [{do: 'change', step: 2, text: '2. Rest it, covered. (20 min)', minutes: 20}, {do: 'add', step: 1, text: 'Turn it once.', minutes: 5}, {do: 'remove', step: 9}], prepMin: null, cookMin: 60});
+  if (/msggone please/i.test(t)) return say({bbq: 1, works: 'yes', answer: 'Remove MSG.', changes: [{do: 'remove', n: 3, item: 'MSG'}], edits: [{do: 'change', step: 1, text: 'Mix the cumin (excluding MSG) in a bowl.'}]});
   if (/nothing please/i.test(t)) return say({bbq: 1, works: 'yes', answer: 'It is all there.', changes: [], steps: null, minutes: []});
   if (/waffle please/.test(t)) return say({nope: 1});
   if (/^Rewrite this recipe/.test(t)) return say({bbq: 1, works: 'yes', answer: 'Less smoke.', version: {setup: 'Fan oven.', steps: ['Heat the oven.', 'Bake it.'], minutes: [15, 180], tempC: 140, cookMin: 180}, tips: []});
