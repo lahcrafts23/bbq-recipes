@@ -41,6 +41,9 @@ Method
 { const {type} = require('../www/sort.js'), {kindOf} = require('../www/calc.js');
   for (const [n, i, t] of [['Venison burgers', '500 g venison mince', 'Wild game'], ['Smoked wild pork leg', '2 kg wild pork leg', 'Wild game'], ['Roast duck', '1 duck', 'Wild game'], ['Backstrap', '1 kg venison backstrap', 'Wild game'], ['Goat cheese pizza', '100 g goat cheese', 'Other'], ['Cheeseburgers', '500 g beef mince', 'Beef'], ['Turkey crown', '2 kg turkey', 'Other meat'], ['Venison rub', '2 tbsp salt', 'Rubs']]) a.equal(type(n, i), t, n);
   a.deepEqual(kindOf({name: 'Venison burgers', type: 'Wild game', steps: [], ingredients: []}), {meat: 'Wild game', dish: 'Main meals'}); a.equal(kindOf({name: 'Venison rub', type: 'Rubs'}).meat, 'Wild game'); }
+// Instagram's invisible line break, U+2028.
+{ const x = sort('Pork dumplings\n\nBFC tips:\n* Makes about 30. Freeze some for later.\n* For a milder sauce, use less chilli\n\nIngredients for dumplings:\u2028400g minced pork\u2028300g minced shrimp\u2028Handful of coriander (minced)\u2028\nDumpling wrappers\nDipping sauce:\u20281 tbsp chilli flakes\u20281/2 cup light soy sauce\u2028\nMethod\n1. Mix the pork and shrimp.\n2. Fill each wrapper and fold.');
+  a.equal(x.name, 'Pork dumplings'); a.equal(x.ing, 'Dumplings:\n400g minced pork\n300g minced shrimp\nHandful of coriander (minced)\nDumpling wrappers\nDipping sauce:\n1 tbsp chilli flakes\n1/2 cup light soy sauce'); a.equal(x.type, 'Pork'); }
 (async () => {
   const b = await chromium.launch(), p = await (await b.newContext({viewport: {width: 360, height: 780}})).newPage(), errs = []; p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message)); await p.route('https://api.github.com/**', r => r.abort());
   await p.route('http://phone.test/**', r => { const f = path.join(www, new URL(r.request().url()).pathname.replace(/^\/$/, '/index.html')); return fs.existsSync(f) ? r.fulfill({path: f}) : r.fulfill({status: 404}); });

@@ -111,7 +111,7 @@
     return l.replace(/:\s*(?=[\d\u00bc-\u00be\u2150-\u215e])/g, ':\n').replace(STUCK, '$1\n').replace(/([a-z]{2}|\))(?=[A-Z][a-z]+ )/g, '$1\n');
   }
   function relax(text) {
-    let t = text.replace(/\r\n?/g, '\n').split('\n').map(unstick).join('\n').replace(/\s+(?:\.{3}|\u2026)?\s*(?:see )?less\s*$/i, '');      // "less" is the button that folds a caption away
+    let t = text.replace(/\r\n?|[\u2028\u2029\u0085\v\f]/g, '\n').split('\n').map(unstick).join('\n').replace(/\s+(?:\.{3}|\u2026)?\s*(?:see )?less\s*$/i, '');      // "less" is the button that folds a caption away
     t = t.replace(/^([^\S\n]*)ingredients for (?:the |a )?([^:\n]{3,30}):[^\S\n]*$/gim, '$1Ingredients:\n$2:');
     t = t.replace(/([^\n])[ \t]+(?=(?:Ingredients|INGREDIENTS|Method|METHOD|Directions|DIRECTIONS|Instructions|INSTRUCTIONS)\s*:)/g, '$1\n');
     if (t.split('\n').filter(l => l.trim()).length < 6) t = t.replace(/([^\n])[ \t]+(?=(?:Ingredients|INGREDIENTS|Method|METHOD|Directions|DIRECTIONS|Instructions|INSTRUCTIONS)\s+(?:[\d•\-▢A-Z]))/g, '$1\n').replace(/\s+(?=[•▢□●▪✅☐]\s*\S)/g, '\n');
