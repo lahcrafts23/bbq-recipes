@@ -17,3 +17,10 @@ const run = async (model, o) => {
   return say({bbq: 1, works: 'yes', answer: 'Limes are sharper.', changes: [{do: 'change', n: 1, item: 'cabbage, red', amount: 2, unit: 'whole'}, {do: 'add', item: 'lime juice', amount: 30, unit: 'ml', grams: 30, gPerMl: 1}], tips: [], steps: ['Mix it with the lime.'], minutes: [15], prepMin: 15, cookMin: null, cookTempC: null, coreTempC: null});
 };
 export default {fetch: (q, env, c) => site.fetch(q, {...env, AI: {run}}, c)};
+
+// Pretend pages for links, so the tests do not call the real ones.
+const real = globalThis.fetch, html = (t, h = {}) => new Response(t, {headers: {'content-type': 'text/html', ...h}});
+globalThis.fetch = async (u, o) => { u = String(u?.url || u);
+  if (u.includes('locked')) return html('<title>Login</title>'); if (u.includes('hop.example')) return new Response(null, {status: 302, headers: {location: 'https://www.instagram.com/reel/Dumpling1/'}}); if (u.includes('inside.example')) return new Response(null, {status: 302, headers: {location: 'https://10.0.0.1/secret'}}); if (u.includes('pic.example')) return new Response('x', {headers: {'content-type': 'image/png'}});
+  if (u.includes('Dumpling1')) return html('<meta property="og:description" content="Pork dumplings with chilli sauce.\n\nIngredients:\u2028400g minced pork\u20281 tsp soy sauce\u202830 wrappers\n\nMethod\n1. Mix the pork and soy.\n2. Fill the wrappers and steam for 8 min.">');
+  if (/example/.test(u)) throw new Error('no such page'); return real(u, o); };

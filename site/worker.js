@@ -97,6 +97,26 @@ async function hear(req, env) {
   try { const a = await env.AI.run(EAR, {audio, vad_filter: true, condition_on_previous_text: false}); return reply({text: String(a?.text || '').slice(0, 4000)}); }
   catch (e) { console.error(EAR, e?.message); return /neuron|allocation|4006/i.test(e?.message) ? reply({error: 'spent'}, 429) : reply({error: 'no answer'}, 502); }
 }
+// Gets the public page behind a link someone pasted, as a browser may not read other sites by itself. Only for this website's own pages, only
+// ordinary web pages, and only so many a day. The page is passed on as plain text and nothing is kept.
+const LINKS = 60, ALLLINKS = 3000, AGENT = 'Mozilla/5.0 (compatible; WhatsCookingApp/1.0)';
+const webPage = t => { try { const u = new URL(t); return u.protocol === 'https:' && !u.port && !u.username && !u.password && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]+$/.test(u.hostname) && !/\.(local|internal|localhost|home|lan|workers\.dev)$/.test(u.hostname); } catch { return false; } };
+async function page(req, env, here) {
+  if (req.headers.get('origin') !== here) return reply({error: 'not yours'}, 403);
+  const d = await body(req); let url = typeof d?.url === 'string' && d.url.length < 1000 ? d.url.replace(/^http:/i, 'https:') : ''; if (!webPage(url)) return reply({error: 'bad'}, 400);
+  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'page ' + await hash(day + (req.headers.get('cf-connecting-ip') || ''));
+  const count = w => db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, 1) ON CONFLICT (who, day) DO UPDATE SET n = n + 1 RETURNING n').bind(w, day).first('n');
+  if (await count(who) > LINKS || await count('page') > ALLLINKS) return reply({error: 'slow'}, 429);
+  try {
+    for (let hop = 0; hop < 6; hop++) {
+      const r = await fetch(url, {redirect: 'manual', signal: AbortSignal.timeout(12000), headers: {'user-agent': AGENT, accept: 'text/html,application/json;q=0.9,*/*;q=0.5', 'accept-language': 'en-NZ,en;q=0.9'}}), next = r.status >= 300 && r.status < 400 && r.headers.get('location');
+      if (next) { await r.body?.cancel(); url = new URL(next, url).href.replace(/^http:/i, 'https:'); if (!webPage(url)) break; continue; }
+      if (!/^(text\/|application\/(json|xhtml|ld\+json))/i.test(r.headers.get('content-type') || 'text/html')) { await r.body?.cancel(); break; }
+      return new Response(r.body, {headers: {'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'", 'x-page-status': String(r.status), 'x-page-url': url.slice(0, 2000)}});
+    }
+  } catch (e) { console.error('page', e?.message); }
+  return reply({error: 'no page'}, 502);
+}
 async function change(req, env) {
   const d = await body(req), t = d?.text; if (typeof t !== 'string' || t.length < 20 || t.length > 16000) return reply({error: 'bad'}, 400);
   if (!env.AI) return reply({error: 'off'}, 503);
@@ -125,6 +145,7 @@ async function api(req, env) {
   if (u.pathname === '/api/recipes' && req.method === 'POST') return add(req, db);
   if (/^\/api\/photos(\/|$)/.test(u.pathname)) return photos(req, u, db);
   if (u.pathname === '/api/change' && req.method === 'POST') return change(req, env);
+  if (u.pathname === '/api/page' && req.method === 'POST') return page(req, env, u.origin);
   if (u.pathname === '/api/hear' && req.method === 'POST') return hear(req, env);
   if (u.pathname === '/api/claim' && req.method === 'POST') {
     const d = await body(req); if (!d || !KEY.test(d.key)) return reply({error: 'bad'}, 400); const me = await hash(d.key);

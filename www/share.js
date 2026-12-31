@@ -113,6 +113,14 @@ window.Sharing = a => {
       extra.length ? [h('h3', {}, 'Not shared yet'), h('p', {}, `${count(extra.length, 'recipe')} can only be seen by you.`), h('button', {id: 'shareall', onclick: async () => { await add(extra); draw(); }}, extra.length === 1 ? 'Share it' : `Share all ${extra.length}`)] : null,
       s.hid.length ? [h('h3', {}, 'Recipes you deleted'), h('button', {onclick: async () => { s.hid = []; s.rev = 0; await keep(); say('Getting them back\u2026'); await sync(true); draw(); }}, `Bring back ${count(s.hid.length, 'shared recipe')}`)] : null];
   }
-  return {KEY, link, look, photos, hear: async sound => str((await ask('/api/hear', {method: 'POST', headers: {'content-type': 'text/plain'}, body: sound}, 60000)).text), work: async text => str((await post('/api/change', {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
+  // The page behind a link, fetched by the shared website because a browser may not read other sites. Three million letters is plenty.
+  async function page({url}) {
+    const r = await fetch('api/page', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({url}), signal: AbortSignal.timeout(20000)});
+    if (!r.ok) throw Object.assign(new Error('page ' + r.status), {code: r.status === 429 ? 'slow' : 'page'});
+    const read = r.body.getReader(), to = new TextDecoder(); let t = '';
+    for (;;) { const {done, value} = await read.read(); if (done) break; t += to.decode(value, {stream: true}); if (t.length > 3e6) { await read.cancel(); break; } }
+    return {status: Number(r.headers.get('x-page-status')) || 200, url: r.headers.get('x-page-url') || url, body: t};
+  }
+  return {KEY, link, look, photos, page, hear: async sound => str((await ask('/api/hear', {method: 'POST', headers: {'content-type': 'text/plain'}, body: sound}, 60000)).text), work: async text => str((await post('/api/change', {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
     shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
 };

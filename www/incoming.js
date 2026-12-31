@@ -71,10 +71,10 @@ window.Incoming = a => {
   const more = u => code(u) ? [`https://www.instagram.com/reel/${code(u)}/embed/captioned/`, `https://www.instagram.com/p/${code(u)}/`] : on(u, 'tiktok.com') && /\/video\/\d+/.test(u) ? ['https://www.tiktok.com/oembed?url=' + encodeURIComponent(u.split('?')[0])] : [];
   // The best words found: a written recipe first, then the longest caption. "real" is where the link ended up.
   async function look(url) {
-    const seen = new Set(), queue = [...more(url), url]; let best = '', real = url, reached = false;
+    const seen = new Set(), queue = [...more(url), url]; let best = '', real = url, reached = false, slow = false;
     for (let n = 0; queue.length && n < 5; n++) {
       const u = queue.shift(); if (seen.has(u)) { n--; continue; } seen.add(u);
-      let p; try { p = await plug().ShareIn.page({url: u}); } catch (e) { console.warn(e?.message); continue; }
+      let p; try { p = await (a.page() || (o => plug().ShareIn.page(o)))({url: u}); } catch (e) { console.warn(e?.message); if (e?.code === 'slow') slow = true; continue; }
       reached = true;
       if (u === url && !/\/(accounts\/)?login/.test(p.url) && p.status < 400) { real = p.url; queue.unshift(...more(p.url)); }
       if (p.status >= 400) continue;
@@ -82,7 +82,7 @@ window.Incoming = a => {
       for (const t of texts) if (!best || good(t) > good(best) || t.length > best.length && start20(t) === start20(best)) best = t;
       if (good(best) === 2) break;
     }
-    return {text: best, real, reached};
+    return {text: best, real, reached, slow};
   }
 
   async function open(url, words, title) {
@@ -91,7 +91,7 @@ window.Incoming = a => {
     if (me !== run) return;
     const here = location.hash === '#incoming';
     if (good(got.text)) { const link = tidyLink(got.real); now = null; if (here) a.put(got.text, link, true); else { now = {url, ready: got.text, link}; } return; }
-    now = {url, words, title, busy: false, reached: got.reached, text: got.text}; if (here) draw(true);
+    now = {url, words, title, busy: false, reached: got.reached, slow: got.slow, text: got.text}; if (here) draw(true);
   }
   const show = () => { if (location.hash === '#incoming') draw(true); else location.hash = 'incoming'; };
   async function files(x) {
@@ -115,10 +115,17 @@ window.Incoming = a => {
   }
   function view() {
     const name = now && (on(now.url, 'instagram.com') ? 'Instagram' : on(now.url, 'facebook.com', 'fb.watch', 'fb.com') ? 'Facebook' : on(now.url, 'tiktok.com') ? 'TikTok' : ''), done = () => { run++; now = null; location.replace('#recipes'); };
+    if (!now && !plug()) return [h('h2', {}, 'Add a recipe from a link'), h('p', {}, 'Copy the link of a post or a recipe page, then paste it into Add a recipe.'), h('button', {class: 'main', onclick: () => { location.hash = 'add'; }}, 'Add a recipe')];
     if (!now) return [h('h2', {}, 'Share a recipe to the app'), h('p', {}, 'In Facebook, Instagram or your browser, tap Share and choose What\u2019s Cooking. If it is not there, tap More or Share to first.'), h('p', {}, 'You can also share screenshots or a video from your gallery.'), h('button', {onclick: () => { location.hash = 'add'; }}, 'Add a recipe')];
     if (now.ready) return [h('h2', {}, 'Found a recipe'), h('button', {class: 'main', onclick: () => { const x = now; now = null; a.put(x.ready, x.link, true); }}, 'Check it')];
     if (now.busy) return [h('h2', {}, 'Looking for the recipe'), h('p', {role: 'status', id: 'reading'}, `Reading ${host(now.url) || 'the page'}\u2026`), h('button', {class: 'link', onclick: done}, 'Stop')];
-    const start = str(now.text || now.words);
+    const start = str(now.text || now.words), web = !plug();
+    if (web) return [h('h2', {}, now.reached ? 'The recipe was not in that link' : 'That page would not open'),
+      h('p', {}, now.slow ? 'That is a lot of links for one day. Try again tomorrow, or paste the words in below.' : now.reached ? (name ? `${name} only lets the website see part of a post, and sometimes nothing. The recipe may also only be in the video.` : 'The page did not have a recipe this could read.') : 'Check your internet, then try again. Some sites do not let others read them.'),
+      h('div', {class: 'panel', id: 'otherway'}, h('h3', {}, 'What works instead'), h('p', {}, 'Open the post, copy the words of the recipe, and paste them in below. Or type them in.')),
+      h('label', {class: 'field'}, h('span', {}, 'The words of the recipe'), h('textarea', {id: 'inwords', rows: 6, value: now.draft ?? start, oninput: e => { now.draft = e.target.value; }})),
+      h('button', {class: 'main', id: 'inuse', style: 'width:100%', onclick: () => { const t = str(now.draft ?? start); if (!t) { say('Paste the words in the box first.', true); return; } const link = tidyLink(now.url); now = null; a.put(t, link, true); }}, 'Sort it out for me'),
+      h('div', {class: 'row', style: 'margin-top:14px'}, h('button', {onclick: () => open(now.url, now.words, now.title)}, 'Try the link again'), h('button', {class: 'link', onclick: done}, 'Leave it'))];
     return [h('h2', {}, now.reached ? 'The recipe was not in that link' : 'That page would not open'),
       h('p', {}, now.reached ? (name ? `${name} only lets the app see part of a post, and sometimes nothing. The recipe may also only be in the video.` : 'The page did not have a recipe the app could read.') : 'Check your internet, then try again. Some sites do not let apps read them.'),
       h('div', {class: 'panel', id: 'findit'}, h('h3', {}, 'Track it down'), h('p', {}, 'Claude searches the web for the same recipe written down, using the words under the post. Send it, then paste the answer back.'),
@@ -131,6 +138,9 @@ window.Incoming = a => {
       h('button', {id: 'inuse', style: 'width:100%', onclick: () => { const t = str(now.draft ?? start); if (!t) { say('Paste the words in the box first.', true); return; } const link = tidyLink(now.url); now = null; if (isTalk(t)) said(t); else a.put(t, link, true); }}, 'Sort it out for me'),
       h('div', {class: 'row', style: 'margin-top:14px'}, h('button', {onclick: () => open(now.url, now.words, now.title)}, 'Try the link again'), h('button', {onclick: () => { location.hash = 'photos'; }}, 'Pick screenshots or a video')), h('button', {class: 'link', onclick: done}, 'Leave it')];
   }
+  // Just a link in the box, or a link with a few words around it: the page behind it is read.
+  const linkOnly = t => { const u = urlIn(t); return !!u && (!!a.page() || !!plug()?.ShareIn?.page) && t.replace(u, '').trim().length < 200 && !good(t.replace(u, '')) ? u : ''; };
+  const openLink = t => { const u = linkOnly(t); return open(u, t.replace(u, ' ').trim(), ''); };
   function start() { const p = plug()?.ShareIn; if (!p) return; p.addListener?.('shared', () => { take(); }); take(); }
-  return {start, isTalk, said, view, host, nameFrom, tidyLink, look, good};
+  return {start, linkOnly, openLink, isTalk, said, view, host, nameFrom, tidyLink, look, good};
 };
