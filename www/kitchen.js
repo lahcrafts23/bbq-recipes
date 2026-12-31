@@ -67,7 +67,7 @@
     return out;
   }
   // 3 onion -> 3 onions, only for things that are counted
-  const many = x => x.n > 1 && !x.unit && !x.g && !x.ml && x.aisle === 'Fruit and veg' && /[a-rt-z]$/i.test(x.name) ? x.name.replace(/(tomat|potat)o$/i, '$1oe').replace(/chilli$/i, 'chillie') + 's' : x.name;
+  const many = x => x.n > 1 && !x.unit && !x.g && !x.ml && (x.aisle === 'Fruit and veg' || x.name === 'foil tray') && /[a-rt-z]$/i.test(x.name) ? x.name.replace(/(tomat|potat)o$/i, '$1oe').replace(/chilli$/i, 'chillie') + 's' : x.name;
   function line(x) {
     if (x.text) return x.text;
     const n = x.n && (x.unit ? Calc.fraction(x.n) + ' ' + (x.n > 1 ? plural(x.unit) : x.unit) : String(Math.ceil(x.n - .01)));
@@ -166,8 +166,50 @@
     ['Fish and seafood', [['Fish', '63 °C', 'Or when it flakes easily'], ['Prawns', '63 °C', 'Pink and firm'], ['Mussels and clams', 'When the shells open', 'Throw out any that stay shut']]],
     ['Leftovers', [['Anything reheated', '75 °C', 'Steaming hot all the way through']]],
   ];
+  /* ---------- what the cook needs that is not food ---------- */
+  // Charcoal, smoking wood, foil and the like are mostly only named in the steps. Anything already in the ingredients is left to those.
+  const HEAT = /\b(?:bbq|barbecue|smoker|pit|kettle (?:bbq|barbecue|grill)|(?<!(?:slow|pressure|rice) )cooker|weber|charcoal|coals|chimney|hibachi|rotisserie)\b/i, COUNT = {a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6};
+  const BITS = [      // [name, what it looks like in the steps, what it looks like in the ingredients, how many, BBQ gear or not]
+    ['foil tray', /\b(?:foil|aluminium) trays?\b/i, /\btrays?\b/i, 1, true],
+    ['foil', /\bfoil\b(?! (?:or aluminium )?trays?\b)/i, /\bfoil\b(?! trays?\b)/i, 0, true],
+    ['butcher or peach paper', /\b(?:butcher|peach)(?:'s)? paper\b|\(peach\) paper/i, /\b(?:butcher|peach)\b[^.]*\bpaper\b/i, 0, true],
+    ['skewers', /^(?!.*\b(?:rotisserie|leftover)\b).*\bskewers\b/i, /\bskewers?\b/i, 0, true],
+    ['toothpicks', /\btoothpicks\b|\bits own toothpick\b/i, /\btoothpicks?\b/i, 0, true],
+    ['kitchen string', /\b(?:string|twine)\b/i, /\b(?:string|twine)\b/i, 0, false],
+    ['baking paper', /\bbaking paper\b/i, /\bbaking paper\b/i, 0, false],
+    ['plastic wrap', /^(?!.*\bfoil or plastic wrap\b).*\b(?:plastic wrap|cling ?(?:film|wrap))\b/i, /\b(?:plastic wrap|cling)\b/i, 0, false],
+    ['zip-lock bags', /\bzip-?lock\b/i, /\bzip-?lock\b/i, 0, false],
+    ['muslin cloth', /\bmuslin\b/i, /\bmuslin\b/i, 0, false],
+  ];
+  // About how much charcoal to buy, in grams, to the next half kilo. A briquette is about 30 g. Null when the time is not known.
+  function fuel(tempC, minutes) {
+    if (!minutes) return null; const h = Math.min(minutes / 60, 14); let n;
+    if (tempC && tempC <= 145 && h > 2) n = 15 + h * 10;      // a snake: about ten an hour, and some to light it
+    else if (h <= .75) n = tempC && tempC < 200 ? 40 : 50;
+    else n = charcoal(!tempC || tempC >= 200 ? 'high' : tempC >= 175 ? 'mid' : tempC >= 150 ? 'midlow' : 'low', h).total[1];
+    return Math.ceil(n * 30 / 500) * 500;
+  }
+  // steps: for the way it is being cooked. how: photo, kettle, gas or oven.
+  function gear(r, steps, how, tempC, minutes) {
+    const lines = steps.flatMap(s => String(s || '').split(/(?<=[.;])\s+/)), all = lines.join(' '), mine = r.ingredients.filter(i => { const n = plainName(i.item); return !i.main && !NOTHING_TO_BUY.test(n) && /\b(?:wood|charcoal|briquettes?|chunks?|foil|trays?|skewers?|toothpicks?|string|twine|paper|wrap|cling|zip-?lock|muslin|fire ?(?:lighters?|starters?))\b/i.test(n); }), has = p => mine.some(i => p.test(i.item)), out = [];
+    const add = (name, x = {}, bbq = true) => out.push({name, key: keyOf(name), aisle: bbq ? 'BBQ gear' : 'Other things', ...x});
+    const bbq = !/^(?:Rubs|Sauces and marinades)$/.test(r.type || ''), fire = bbq && (how === 'kettle' || how === 'photo' && HEAT.test(all.replace(/\bbbq sauce\b/gi, '')) && !/\bgas (?:bbq|barbecue|grill)\b/i.test(all));
+    if (fire) {
+      if (!has(/\b(?:charcoal|briquettes?)\b/i)) { const g = fuel(tempC, minutes); add('charcoal', g ? {g} : {}); }
+      if (!has(/\bfire ?(?:lighters?|starters?)\b/i)) add('firelighters');
+    }
+    const smoke = lines.find(s => /\bchunks?\b/i.test(s) && /\b(?:wood|smok\w*|cherry|apple|oak|manuka|hickory|coals?|smoker box)\b/i.test(s) ), plain = lines.some(s => /\b(?:wood|smoke)\b[^.]*\bnot (?:needed|necessary|required)\b|\b(?:no|skip|without|do not (?:use|add)) (?:the |any )?(?:smoking )?(?:wood|smoke)\b/i.test(s));
+    if (bbq && how !== 'oven' && !plain && !has(/\bwood\b|\bchunks? of (?:cherry|oak|apple|manuka)/i)) {
+      if (smoke && how !== 'gas') { const m = /\b(\d+|an?|one|two|three|four|five|six)(?:\s*(?:to|-|–|or)\s*(\d+|two|three|four))?\s+(?:[a-z-]+ ){0,5}?chunks?\b/i.exec(smoke), v = x => COUNT[String(x).toLowerCase()] || Number(x) || 0; add('smoking wood', {unit: 'chunk', n: Math.min(m ? Math.max(v(m[1]), v(m[2] || 0)) : 3, 12) * (/\b(?:each|both) sides?\b/i.test(smoke) ? 2 : 1) || 3}); }
+      else if (smoke || /\bwood chips\b|\b(?:cherry|oak|apple|manuka|smoking) chips\b|\bsmoker box\b/i.test(all)) add(how === 'gas' ? 'smoking wood chips' : 'smoking wood');
+      else if (fire && /\b(?:smoking wood|(?:cherry|oak|apple|manuka|hickory) wood|wood (?:chunks?|splits)|chosen wood)\b/i.test(all)) add('smoking wood', {unit: 'chunk', n: 3});
+    }
+    for (const [name, step, item, n, bbq] of BITS) if (!has(item) && lines.some(s => step.test(s))) add(name, n ? {n} : {}, bbq);
+    return out;
+  }
+
   // Which recipes a thing on the list is for, and how much each one needs. Things added before this was kept only have the names.
   const shares = x => (x.from || []).map(name => { const p = (x.parts || []).find(p => p.name === name); return {name, much: p && !x.text && (x.parts || []).length === x.from.length ? line({...p, name: '', key: '', text: ''}).trim() : ''}; });
-  const api = {shares, plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, uses, sameName, FIRES, TOP_UP, charcoal, TEMPS};
+  const api = {gear, shares, plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, uses, sameName, FIRES, TOP_UP, charcoal, TEMPS};
   if (typeof module !== 'undefined') module.exports = api; else root.Kitchen = api;
 })(typeof window === 'undefined' ? globalThis : window);

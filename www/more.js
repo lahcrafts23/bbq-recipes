@@ -114,9 +114,10 @@ window.More = a => {
   /* ---------- 2. shopping list ---------- */
   let shopText = '', editing = '', editText = '', clearing = false;
   const shop = () => arr(app().shop), setShop = list => a.setApp({shop: list});
-  const things = r => { const {k, rk} = a.scaleOf(r); return r.ingredients.map(i => K.toBuy(i, Calc.inRub(r, i) ? rk : k)); };
-  async function addRecipes(list) {
-    let out = shop(); for (const r of list) out = K.addTo(out, things(r), r.name, id);
+  // The food at the size being made, then the charcoal, wood, foil and so on for the way it is being cooked.
+  const things = (r, c) => { const {k, rk} = a.scaleOf(r), v = r.versions[c]; return [...r.ingredients.map(i => K.toBuy(i, Calc.inRub(r, i) ? rk : k)), ...K.gear(r, v ? [v.setup, ...a.stepsOf(r, c)] : r.steps, c, v?.tempC || r.cookTempC, v?.minutes || r.cookMin)]; };
+  async function addRecipes(list, how = a.chosen) {
+    let out = shop(); for (const r of list) out = K.addTo(out, things(r, how(r)), r.name, id);
     if (await setShop(out)) say(`Added to your shopping list. Open it from the menu to change anything.`);
   }
   const shopButton = r => h('button', {id: 'toshop', style: 'width:100%;margin-top:14px', onclick: () => addRecipes([r])}, shop().some(x => !x.done && arr(x.from).includes(r.name)) ? 'On your shopping list. Add again?' : 'Add to shopping list');
@@ -137,6 +138,7 @@ window.More = a => {
         h('button', {class: 'link', 'aria-label': `Edit ${K.line(x)}`, onclick: () => { editing = x.id; editText = K.line(x); draw(); $('shop-edit')?.focus(); }}, 'Edit'));
     };
     return [h('h2', {}, 'Shopping list'), h('div', {class: 'adder'}, box, h('button', {class: 'main', onclick: add}, 'Add')),
+      list.some(x => !x.done && x.key === 'charcoal' && x.g) ? h('p', {class: 'sub'}, 'The charcoal is a rough guide. Get a bit extra for a cold or windy day.') : null,
       list.length ? null : h('p', {class: 'late'}, 'Your list is empty. Type things in above, or open a recipe and tap Add to shopping list.'),
       K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, items]) => [h('h3', {}, n), h('ul', {class: 'list'}, items.map(rowOf))]),
       done.length ? [h('h3', {}, 'Got it'), h('ul', {class: 'list got'}, done.map(rowOf))] : null,
@@ -362,7 +364,7 @@ window.More = a => {
             h('button', {class: 'main', id: 'meal-save', style: 'width:100%;margin-top:10px', onclick: () => saveMeal($('meal-name').value)}, 'Save this meal')),
         askSend(), h('button', {id: 'sendmeal', style: 'width:100%;margin-top:14px', onclick: () => sendMeal({m, name: mine ? mine.name : str(mealName) || nameFor(m)})}, WEB ? 'Copy this meal to send' : 'Send this meal to someone'), d.some(x => a.share()?.changed(x.id)) ? h('p', {class: 'sub', id: 'theirs'}, `You have changed your copy of ${d.filter(x => a.share().changed(x.id)).map(x => x.r.name).join(', ')}. Other people see the original recipe.`) : null,
         savedMeals(m),
-        h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => { d.forEach(sizeUp); addRecipes(d.map(x => x.r)); }}, 'Add it all to the shopping list'), h('button', {class: 'link', onclick: () => { mealName = null; setMeal({items: [], done: [], remind: false, saved: null, people: 0}); }}, mine ? 'Put it away and start a new meal' : 'Clear this meal'))] : null,
+        h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => { d.forEach(sizeUp); addRecipes(d.map(x => x.r), r => d.find(x => x.r === r).c); }}, 'Add it all to the shopping list'), h('button', {class: 'link', onclick: () => { mealName = null; setMeal({items: [], done: [], remind: false, saved: null, people: 0}); }}, mine ? 'Put it away and start a new meal' : 'Clear this meal'))] : null,
       d.length ? null : savedMeals(m)];
   }
   /* ---------- every plan in one place: whole meals and single recipes ---------- */

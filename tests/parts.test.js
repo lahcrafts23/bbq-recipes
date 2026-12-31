@@ -19,7 +19,7 @@ a.deepEqual(pt, ['Prepare: Grease a dish.', 'Make the batter: In a bowl, combine
 a.deepEqual(X.parts(pt).map(x => x.t), pt); a.deepEqual(X.show(pt[1]), {title: 'Make the batter', lead: 'In a bowl, combine', text: '', list: ['225g plain flour', '165g brown sugar']});
 a.equal(X.parts(['Slice onions', 'Make the sauce', 'Fry onions', 'Serve', 'Eat']).length, 5);      // no full stops anywhere, so nothing says which are titles
 // methods with no titles of their own get them, and say when something needs a bowl to itself
-const lamb = {id: 'tlamb0001', name: 'Lamb Shoulder with Couscous', type: 'Lamb', serves: 6, typed: false, versions: {kettle: null, oven: null, gas: null}, swaps: [], gaps: {}, unanswered: [], warning: '', about: '', meatGrams: 2000,
+const lamb = {id: 'tlamb0001', name: 'Lamb Shoulder with Couscous', type: 'Lamb', serves: 6, typed: false, versions: {kettle: null, oven: null, gas: null}, swaps: [], gaps: {}, unanswered: [], warning: '', about: '', meatGrams: 2000, cookMin: 300, cookTempC: 135,
   ingredients: [{...i(2, 'kg', 'lamb shoulder'), main: true, grams: 2000}, ...[[20, 'g', 'salt'], [5, 'g', 'cumin']].map(x => ({...i(...x), group: 'Rub'})), ...[[300, 'g', 'couscous'], [400, 'ml', 'stock']].map(x => ({...i(...x), group: 'Couscous'}))],
   steps: ['Mix the salt and cumin in a small bowl.', 'Trim the fat off the lamb.', 'Rub the lamb all over.', 'Preheat your smoker to 135 °C.', 'Put the lamb in the smoker and cook for 5 hours.', 'Wrap the lamb tightly in foil.', 'Rest the lamb for 1 hour.', 'While it rests, make the couscous. Put the couscous in a large bowl and pour over the stock.', 'Slice and serve.']};
 a.deepEqual(X.titles(lamb, lamb.steps), ['Make the rub', 'Prepare the lamb', 'Prepare the lamb', 'Get the BBQ ready', 'Cook', 'Wrap', 'Rest and serve', 'Make the couscous', 'Rest and serve']);
@@ -31,6 +31,13 @@ let sl = K.addTo([], [K.toBuy(C.ingredient('250 g plain flour'), 1)], 'Pudding',
 a.equal(sl.length, 1); a.equal(K.line(sl[0]), '500 g plain flour'); a.deepEqual(K.shares(sl[0]), [{name: 'Pudding', much: '250 g'}, {name: 'Brownie', much: '250 g'}]);
 sl = K.addTo(sl, [K.toBuy(C.ingredient('100 g plain flour'), 1)], 'Pudding', () => 'c'); a.equal(K.shares(sl[0])[0].much, '350 g');
 const before = K.addTo([{id: 'z', key: sl[0].key, name: 'plain flour', g: 100, from: ['Old'], done: false}], [K.toBuy(C.ingredient('50 g plain flour'), 1)], 'New', () => 'd'); a.deepEqual(K.shares(before[0]).map(x => x.much), ['', '']);
+// and what the cook needs that is not food
+const G = (r, st, how, t, m) => K.gear({ingredients: [], type: 'Lamb', ...r}, st, how, t, m).map(x => K.line(x)), low = ['Light the charcoal in a chimney.', 'Add 3 to 4 chunks of cherry wood.', 'Move it to a foil tray, then cover with foil.', 'Tie it with string.'];
+a.deepEqual(G({}, low, 'kettle', 135, 480), ['3 kg charcoal', 'firelighters', '4 chunks smoking wood', '1 foil tray', 'foil', 'kitchen string']);
+a.deepEqual(G({ingredients: [i(4, '', 'cherry wood chunks'), i(1, '', 'foil tray'), i(null, '', 'water, to top up the tray')]}, low, 'kettle', 135, 480), ['3 kg charcoal', 'firelighters', 'foil', 'kitchen string']);      // not twice
+a.deepEqual(G({}, ['Heat the oven.', 'Wrap it in foil. Add wood chunks if you have a smoker box.'], 'oven', 135, 480), ['foil']); a.deepEqual(G({}, ['Put wood chips in a smoker box.'], 'gas', 135, 480), ['smoking wood chips']);
+a.deepEqual(G({}, ['Light the BBQ.', 'Do not use smoking wood.'], 'kettle', 230, 20), ['1.5 kg charcoal', 'firelighters']); a.deepEqual(G({type: 'Rubs'}, ['Good on anything cooked over charcoal.'], 'photo'), []); a.deepEqual(G({}, ['Pour a kettle of boiling water over it.', 'Bake for an hour.'], 'photo', 180, 60), []);
+a.equal(K.line(K.addTo(K.addTo([], K.gear({ingredients: []}, low, 'kettle', 135, 480), 'A', () => 'a'), K.gear({ingredients: []}, low, 'kettle', 135, 480), 'B', () => 'b').find(x => x.key === 'foil tray')), '2 foil trays');
 (async () => {
   const b = await chromium.launch(), errs = [], p = await (await b.newContext({viewport: {width: 390, height: 844}})).newPage(); p.setDefaultTimeout(6000); p.on('pageerror', e => errs.push(e.message));
   await p.route('**/*', q => { const u = new URL(q.request().url()), f = path.join(www, u.pathname === '/' ? 'index.html' : u.pathname); return u.host === 'phone.test' && fs.existsSync(f) ? q.fulfill({path: f}) : q.abort(); }); await p.goto('http://phone.test/');
@@ -50,6 +57,7 @@ const before = K.addTo([{id: 'z', key: sl[0].key, name: 'plain flour', g: 100, f
   await put(lamb); await p.goto('http://phone.test/#tlamb0001'); await p.reload(); await p.waitForSelector('h2 >> text=Lamb Shoulder'); await unfold(p);
   a.deepEqual(await p.locator('ol h4').allInnerTexts(), ['Make the rub', 'Prepare the lamb', 'Get the BBQ ready', 'Cook', 'Wrap', 'Rest and serve', 'Make the couscous', 'Rest and serve']); a.deepEqual(await p.locator('ol .apart').allInnerTexts(), ['Use a separate bowl']);
   a.equal(await p.locator('ol.steps > li:not(.parthead)').count(), 9); await p.locator('#method').scrollIntoViewIfNeeded(); await p.screenshot({path: path.join(__dirname, 'shots/92-titles.png'), fullPage: true});
+  await p.click('#toshop'); await p.waitForTimeout(300); await p.evaluate(() => { location.hash = 'shop'; }); await p.waitForSelector('h3 >> text=BBQ gear'); const list = await p.innerText('#view'); for (const x of [/kg charcoal/, /firelighters/, /foil/, /rough guide/, /300 g couscous/]) a.match(list, x); await p.screenshot({path: path.join(__dirname, 'shots/94-gear.png'), fullPage: true}); await p.goBack(); await p.waitForSelector('text=Start cooking');
   await p.click('text=Start cooking'); a.equal(await p.innerText('.partname'), 'Make the rub'); for (let n = 0; n < 7; n++) await p.click('button:text-is("Next")'); a.equal(await p.innerText('.partname'), 'Make the couscous'); a.equal(await p.innerText('.cook .apart'), 'Use a separate bowl'); await p.screenshot({path: path.join(__dirname, 'shots/93-bowl.png')});
   a.deepEqual(errs, []); await b.close(); console.log('parts ok');
 })().catch(e => { console.error(String(e.stack || e).slice(0, 900)); process.exit(1); });
