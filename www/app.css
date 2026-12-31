@@ -145,3 +145,4 @@ ol li.parthead{counter-increment:none;display:block;padding:26px 0 6px;border-bo
 .apart{display:table;font-weight:700;border:2px solid var(--ink);padding:3px 9px;margin:2px 0 8px}.cook .apart{font-size:20px;margin:14px 0 0}
 .notice h4{font-size:20px;margin:18px 0 4px}.verdict{font:700 20px/1.3 "Zilla Slab",Georgia,serif;margin:0 0 10px}.wouldbe ul{list-style:none;margin:0 0 14px;padding:0}.wouldbe li{padding:10px 0;border-top:1px solid currentColor}.wouldbe li>span{display:block}.wouldbe .opt{margin-top:6px}.wouldbe .opt b{display:block;font-size:15px}.wouldbe .now{border-left:4px solid var(--redink);padding-left:10px}.wouldbe .opt.was{border-left:4px solid transparent;padding-left:10px;text-decoration:none}
 .care{margin:0 0 14px}.care h4{margin-top:0}
+.cmp{list-style:none;margin:0;padding:0}.cmp li{padding:10px 0;border-bottom:1px solid var(--line)}.cmp li>span{display:block}.cmp .now{font-weight:600}
