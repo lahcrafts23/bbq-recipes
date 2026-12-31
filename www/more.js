@@ -90,11 +90,13 @@ window.More = a => {
     const guess = Calc.stepTime(steps[n]) || (job ? job.mins : j?.full && at >= 0 && j.gaps[at]) || 10, running = timers.find(t => t.recipe === r.id && t.key === key), others = timers.filter(t => t !== running);
     // Only the ones with an amount worth showing.
     const uses = K.uses(r.ingredients, steps[n], steps.slice(0, n)).filter(i => Calc.amount(i, 1));
+    // When the step is only a list, and all of it is found, one list is enough: the one at your size.
+    const look = Sorter.show(steps[n]), twice = !!look.list && look.list.length === uses.length && uses.every(i => { const w = K.plainName(i.item).toLowerCase().split(' ').pop(); return look.list.some(b => b.toLowerCase().includes(w)); });
     const box = h('input', {id: 'mins', 'aria-label': 'Timer length', autocomplete: 'off', value: timerText[r.id + key] ?? mins(guess), onfocus: e => e.target.select(), oninput: e => { timerText[r.id + key] = e.target.value; }});
     return h('div', {class: 'cook'}, a.temps(r), h('p', {class: 'sub'}, r.name + (s.c === 'photo' ? '' : `, ${COOKERS[s.c]}`)),
       h('div', {class: 'found'}, h('h2', {}, pre && !n ? 'Set up' : `Step ${at + 1} of ${steps.length - pre}`), job ? h('span', {class: 'time'}, when(job.at, Date.now())) : null),
       h('progress', {max: steps.length, value: n + 1, 'aria-label': 'How far through'}),
-      h('p', {class: 'huge'}, steps[n]), uses.length ? h('div', {class: 'need', id: 'need'}, h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {only: uses})), partOf(steps[n], steps, uses, r) ? h('p', {class: 'sub', id: 'partof'}, 'This is the full amount for the recipe. Check the step for how much goes in now.') : null) : null, job ? [a.jobNotes(job), a.jobHow(job)] : null,
+      Sorter.show(steps[n]).title ? h('p', {class: 'partname'}, Sorter.show(steps[n]).title) : null, twice ? h('p', {class: 'huge'}, look.lead) : a.stepText(steps[n], true), uses.length ? h('div', {class: 'need', id: 'need'}, h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {only: uses})), !twice && partOf(steps[n], steps, uses, r) ? h('p', {class: 'sub', id: 'partof'}, 'This is the full amount for the recipe. Check the step for how much goes in now.') : null) : null, job ? [a.jobNotes(job), a.jobHow(job)] : null,
       running ? timerBox(running) : h('div', {class: 'timer'}, box, h('button', {onclick: () => { const m = Calc.duration(box.value); if (!m || m > 7 * 1440) { say('Type a time such as 45 min or 2 h 30.'); box.focus(); return; } startTimer(r, key, label, m); }}, 'Start timer')),
       photoRow(r, pre && !n ? 'Set up' : `Step ${at + 1}`),
       last ? null : h('p', {class: 'sub upnext'}, `Next: ${steps[n + 1]}`),
@@ -122,20 +124,22 @@ window.More = a => {
     const box = h('input', {id: 'shop-add', placeholder: 'Such as: paper towels', 'aria-label': 'Add something else', autocomplete: 'off', enterkeyhint: 'done', value: shopText, oninput: e => { shopText = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') add(); }});
     const add = () => { const t = box.value.trim(); if (!t) { box.focus(); return; } shopText = ''; setShop([...list, {id: id(), text: t.slice(0, 200), aisle: K.aisle(t) || 'Other things', from: [], done: false}]); };
     const change = (x, patch) => setShop(list.map(y => y.id === x.id ? {...y, ...patch} : y));
+    // "Pudding, 250 g" under anything more than one recipe needs
+    const forWhat = x => { const p = K.shares(x); return p.length ? h('span', {class: 'sub for'}, p.length > 1 ? p.map(y => h('span', {}, y.much ? `${y.name}: ${y.much}` : y.name)) : `For ${p[0].name}`) : null; };
     const rowOf = x => {
       if (editing === x.id) {
         const inp = h('input', {id: 'shop-edit', 'aria-label': 'Change this item', autocomplete: 'off', value: editText, oninput: e => { editText = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') keep(); }});
         const keep = () => { const t = inp.value.trim(); editing = ''; if (t && t !== K.line(x)) change(x, {text: t.slice(0, 200)}); else draw(); };
         return h('li', {class: 'secrow'}, inp, h('div', {class: 'row'}, h('button', {class: 'link', onclick: keep}, 'Save'), h('button', {class: 'link', onclick: () => { editing = ''; setShop(list.filter(y => y.id !== x.id)); }}, 'Remove'), h('button', {class: 'link', onclick: () => { editing = ''; draw(); }}, 'Cancel')));
       }
-      return h('li', {class: 'buy'}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(!!x.done), onclick: () => change(x, {done: !x.done})}, h('span', {class: 'box', 'aria-hidden': 'true'}, x.done ? '\u2713' : ''), h('span', {}, K.line(x), arr(x.from).length ? h('span', {class: 'sub'}, x.from.join(', ')) : null)),
+      return h('li', {class: 'buy'}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(!!x.done), onclick: () => change(x, {done: !x.done})}, h('span', {class: 'box', 'aria-hidden': 'true'}, x.done ? '\u2713' : ''), h('span', {}, K.line(x), forWhat(x))),
         h('button', {class: 'link', 'aria-label': `Edit ${K.line(x)}`, onclick: () => { editing = x.id; editText = K.line(x); draw(); $('shop-edit')?.focus(); }}, 'Edit'));
     };
     return [h('h2', {}, 'Shopping list'), h('div', {class: 'adder'}, box, h('button', {class: 'main', onclick: add}, 'Add')),
       list.length ? null : h('p', {class: 'late'}, 'Your list is empty. Type things in above, or open a recipe and tap Add to shopping list.'),
       K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, items]) => [h('h3', {}, n), h('ul', {class: 'list'}, items.map(rowOf))]),
       done.length ? [h('h3', {}, 'Got it'), h('ul', {class: 'list got'}, done.map(rowOf))] : null,
-      list.length ? h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => a.shareText('Shopping list', K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, l]) => n + '\n' + l.map(x => '- ' + K.line(x)).join('\n')).join('\n\n') || 'Everything is ticked off.', 'Send list')}, WEB ? 'Copy list' : 'Send list'),
+      list.length ? h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => a.shareText('Shopping list', K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, l]) => n + '\n' + l.map(x => '- ' + K.line(x) + (arr(x.from).length ? ` (${K.shares(x).map(y => y.much && x.from.length > 1 ? `${y.name} ${y.much}` : y.name).join(', ')})` : '')).join('\n')).join('\n\n') || 'Everything is ticked off.', 'Send list')}, WEB ? 'Copy list' : 'Send list'),
         done.length ? h('button', {onclick: () => setShop(list.filter(x => !x.done))}, 'Remove ticked') : null,
         clearing ? h('button', {class: 'main', onclick: () => { clearing = false; setShop([]); }}, 'Yes, clear it all') : h('button', {onclick: () => { clearing = true; draw(); }}, 'Clear list')) : null];
   }

@@ -130,6 +130,37 @@
     return out;
   }
 
+  // ---- the parts of a method. "Make the batter" on a line of its own is a title, and "40g cocoa powder" alone belongs to the step above.
+  const TITLE = /^(?:prepare|prep|make|bak(?:e|ing)|cook(?:ing)?|rest(?:ing)?|serv(?:e|ing)|cool(?:ing)?|assembl(?:e|y|ing)|divide|decorat(?:e|ing)|finish(?:ing)?|final tips|tips|notes|to serve|to finish|for the|add the)\b/i, DOES = /^(?:mix|fold|whisk|stir|sift|pour|put|place|melt|beat|combine|spread|heat|preheat|brush|bring)\b/i;
+  const isTitle = t => t.length > 2 && t.length < 46 && !/[\d.!?:;,]/.test(t) && !DOES.test(t) && (TITLE.test(t) || Calc.isPart(t) || /\b(?:batter|sauce|frosting|icing|ganache|glaze|topping|filling|marinade|dressing|dough|brine|rub)$/i.test(t));
+  const bit = t => t.length < 60 && !/[.!:]$/.test(t) && (isAmount(t) || /^(?:pinch|dash|splash|handful|squeeze) of\b/i.test(t) || /^\d{2,3}\s*°/.test(t));
+  function parts(steps) {
+    const out = [];
+    const head = steps.map((s, n) => isTitle(s) && !!steps[n + 1] && !isTitle(steps[n + 1]));
+    // Only when the ordinary steps end in full stops, as otherwise a short step looks just like a title.
+    const plain = steps.filter((s, n) => !head[n] && !bit(s) && !bit(s.split(': ').pop())), titled = head.filter(Boolean).length > 1 && plain.filter(s => /[.!?:)]$/.test(s)).length > plain.length * .6;
+    let title = null;
+    steps.forEach((s, n) => {
+      if (titled && head[n]) { title = {t: s, n}; return; }
+      const prev = out[out.length - 1], tail = prev && !title && /:\s([^:]*)$/.exec(prev.t);
+      if (tail && bit(s) && bit(tail[1].split(', ').pop())) { prev.t += ', ' + s; prev.at.push(n); return; }
+      out.push(title ? {t: `${title.t}: ${s}`, at: [title.n, n]} : {t: s, at: [n]}); title = null;
+    });
+    return out;
+  }
+  // How to show a step: its title, the words that lead in, and a list if it is one.
+  function show(step) {
+    let t = String(step), title = '', lead = '', list = null; const m = /^([^:]{3,45}): (?=\S)/.exec(t);
+    if (m && isTitle(m[1])) { title = m[1]; t = t.slice(m[0].length); }
+    const l = /^([^:.]{3,60}): (\S[^]*)$/.exec(t);
+    if (l) {
+      const bits = l[2].split(new RegExp(`,\\s+(?=${Q}|pinch)|(?<=[a-z)])\\s+(?=${Q}\\s?(?:${UNITS})\\b)`, 'i')).map(x => x.trim());
+      if (bits.length > 1 && bits.every(bit)) return {title, lead: l[1], text: '', list: bits};
+      return {title, lead: l[1], text: l[2], list: null};
+    }
+    return {title, lead, text: cap(t), list};
+  }
+
   function sort(text) {
     const out = {name: '', ing: '', steps: '', serves: null, prep: null, cook: null, total: null, heat: null, core: null, type: 'Other', left: []};
     const rows = []; let gap = false;
@@ -246,6 +277,6 @@
     return big(s.replace(/\s+([,.;:])/g, '$1').replace(/ {2,}/g, ' ').trim()) || t;
   }
   const acceptItem = t => { const s = has(t) ? accept(t.replace(/\s*[-–]\s*suggest(?:ion|ed)$/i, '')) : t; return /^[a-z]/.test(t) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
-  const api = {sort, group, suggestions, accept, acceptItem};
+  const api = {parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -138,3 +138,7 @@ dd,.big,.time,.huge,.temps b,#temps b,.step input,ol li::before{font-variant-num
 .cover{display:block;width:calc(100% + 32px);margin:0 -16px 16px;padding:0;border:0;border-radius:0;background:var(--panel);aspect-ratio:4/3;overflow:hidden}.cover .pic{width:100%;height:100%;max-height:none;margin:0}
 .haspic{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:14px;align-items:center}.thumb{display:block;width:72px;height:72px;object-fit:cover;background:var(--panel)}
 .strip{display:flex;gap:8px;overflow-x:auto;margin:12px 0 4px}.strip button{flex:none;padding:0;border:0;border-radius:0;min-height:0;background:none}.photorow{margin:0 0 16px}.photorow .row{gap:6px 20px}
+.ing .g{font:700 23px/1.2 "Zilla Slab",Georgia,serif;padding:24px 0 6px;border-bottom:2px solid var(--ink)}
+ol li.parthead{counter-increment:none;display:block;padding:26px 0 6px;border-bottom:2px solid var(--ink)}ol li.parthead::before{content:none}h4{font:700 23px/1.2 "Zilla Slab",Georgia,serif;color:var(--redink);margin:0}.plan h4{margin:2px 0 4px}
+.steptext{line-height:1.45}.bits{list-style:none;margin:6px 0 0;padding:0}ol .bits li,.bits li{display:block;padding:3px 0 3px 14px;border:0;border-left:3px solid var(--line);counter-increment:none;font-size:inherit}ol .bits li::before{content:none}
+.partname{font:700 24px/1.2 "Zilla Slab",Georgia,serif;color:var(--redink);margin:14px 0 -6px}.for>span{display:block}

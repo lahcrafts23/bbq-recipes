@@ -57,7 +57,9 @@
     const out = list.map(x => ({...x}));
     for (const t of things.filter(Boolean)) {
       const same = out.find(x => !x.done && !x.text && x.key === t.key && (!t.n || !x.n || x.unit === t.unit));
-      if (!same) { out.push({id: newId(), ...t, from: from ? [from] : [], done: false}); continue; }
+      const own = from ? {name: from, g: t.g || 0, ml: t.ml || 0, n: t.n || 0, unit: t.unit || ''} : null;
+      if (!same) { out.push({id: newId(), ...t, from: from ? [from] : [], parts: own ? [own] : [], done: false}); continue; }
+      if (own) { const l = (same.parts || []).map(p => ({...p})), was = l.find(p => p.name === from); if (was) { for (const f of ['g', 'ml', 'n']) was[f] += own[f]; was.unit ||= own.unit; } else if (l.length || !same.from.length) l.push(own); same.parts = l; }
       for (const f of ['g', 'ml', 'n']) if (t[f]) same[f] = (same[f] || 0) + t[f];
       if (t.n) same.unit = t.unit;
       if (from && !same.from.includes(from)) same.from = [...same.from, from];
@@ -164,6 +166,8 @@
     ['Fish and seafood', [['Fish', '63 °C', 'Or when it flakes easily'], ['Prawns', '63 °C', 'Pink and firm'], ['Mussels and clams', 'When the shells open', 'Throw out any that stay shut']]],
     ['Leftovers', [['Anything reheated', '75 °C', 'Steaming hot all the way through']]],
   ];
-  const api = {plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, uses, sameName, FIRES, TOP_UP, charcoal, TEMPS};
+  // Which recipes a thing on the list is for, and how much each one needs. Things added before this was kept only have the names.
+  const shares = x => (x.from || []).map(name => { const p = (x.parts || []).find(p => p.name === name); return {name, much: p && !x.text && (x.parts || []).length === x.from.length ? line({...p, name: '', key: '', text: ''}).trim() : ''}; });
+  const api = {shares, plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, uses, sameName, FIRES, TOP_UP, charcoal, TEMPS};
   if (typeof module !== 'undefined') module.exports = api; else root.Kitchen = api;
 })(typeof window === 'undefined' ? globalThis : window);
