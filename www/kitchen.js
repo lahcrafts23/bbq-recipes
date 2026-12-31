@@ -87,7 +87,7 @@
     const seen = new Set(), missing = []; let got = 0, meat = true;
     for (const i of r.ingredients) {
       const name = plainName(i.item), key = keyOf(i.item);
-      if (!name || seen.has(key) || NOTHING_TO_BUY.test(name) || GEAR.test(name) || /\boptional\b/i.test(i.item) || /^MSG \(added/.test(i.item)) continue;
+      if (!name || seen.has(key) || NOTHING_TO_BUY.test(name) || GEAR.test(name) || /\boptional\b/i.test(i.item)) continue;
       seen.add(key);
       if (have.some(x => covers(x, i))) got++;
       else if (!(basics && BASIC.test(name.toLowerCase()))) { missing.push(i); if (i.main) meat = false; }
