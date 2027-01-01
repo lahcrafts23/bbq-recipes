@@ -290,6 +290,12 @@ function recipePart(t) {
   let at = -1, best = 2; for (const m of [...t.matchAll(/ingredients/gi)].slice(0, 30)) { const n = (t.slice(m.index, m.index + 700).match(/\d|[¼½¾⅓⅔]/g) || []).length; if (n > best) { best = n; at = m.index; } }
   return at < 0 ? '' : t.slice(Math.max(0, at - 250), at + 5000);
 }
+// "The same recipe" has to be earned: most of what the post says is on that page, and it says more than the name of a dish.
+const CHAT = /^(?:recipe|recipes|best|ever|will|make|made|making|easy|this|that|with|your|from|have|full|video|coming|soon|posted|super|just|most|very|love|when|them|they|what|more)$/;
+function sameOne(said, p) {
+  const l = [...new Set(said.toLowerCase().match(/\p{L}{4,}/gu) || [])].filter(w => !CHAT.test(w)), on = `${p.url} ${p.title} ${p.text}`.toLowerCase(), n = l.filter(w => on.includes(w)).length, by = /Posted by (.{3,60})$/m.exec(said)?.[1].toLowerCase().replace(/[^a-z0-9]/g, '') || '';
+  return n >= 5 && n >= l.length * .7 || by.length > 4 && p.url.toLowerCase().replace(/[^a-z0-9]/g, '').includes(by) && n >= 2;
+}
 async function find(req, env) {
   const d = await body(req), said = typeof d?.words === 'string' ? d.words.replace(/https?:\/\/\S+/g, ' ').trim().slice(0, 4000) : ''; if ((said.match(/\p{L}/gu) || []).length < 4) return reply({error: 'bad'}, 400);
   if (!env.AI) return reply({error: 'off'}, 503);
@@ -309,8 +315,8 @@ async function find(req, env) {
     const [model, inn, out, more] = READERS[0];
     if (pages.length) {
       const w = await ask(model, {messages: [{role: 'system', content: PICK + COPY}, {role: 'user', content: `WORDS:\n${said}\n\n` + pages.map((p, i) => `PAGE ${i + 1}: ${p.title}\n${p.text}`).join('\n\n')}], max_tokens: 3000, temperature: 0, ...more}, inn, out);
-      const m = /^\W*(?:(WORDS)|PAGE (\d)\W+(SAME|CLOSE))[^\n]*\n([^]+)$/.exec(w), p = m && pages[m[2] - 1];
-      if (m && (m[1] || p) && !/^\W*NO RECIPE/i.test(m[4])) return reply({text: plainly(m[4]).slice(0, 20000), searched, how: m[1] ? 'words' : m[3].toLowerCase(), ...(p ? {url: p.url, title: p.title} : {})});
+      const m = /^\W*(?:(WORDS)|PAGE (\d)\W+(SAME|CLOSE))[^\n]*\n([^]+)$/.exec(w), p = m && pages[m[2] - 1], full = m && ((p ? p.text : said).match(/\d|[\u00bc\u00bd\u00be\u2153\u2154]/g) || []).length > 2;
+      if (full && (m[1] || p) && !/^\W*NO RECIPE/i.test(m[4])) return reply({text: plainly(m[4]).slice(0, 20000), searched, how: m[1] ? 'words' : m[3] === 'SAME' && sameOne(said, p) ? 'same' : 'close', ...(p ? {url: p.url, title: p.title} : {})});
     }
     const w = spent ? '' : await ask(MODELS[0][0], {instructions: WRITE, input: 'Write the recipe for the dish in this post:\n\n' + said, reasoning: {effort: 'low'}, max_output_tokens: 5000}, MODELS[0][1], MODELS[0][2]);
     if (/^\W*NO RECIPE/i.test(w)) return reply({error: 'none'}, 404);
