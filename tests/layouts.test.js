@@ -59,4 +59,5 @@ const bare = ['top sirloin steak', 'high-protein pasta', 'cottage cheese', 'roas
 for (const h of ['Ingredients\n', 'Creamy steak pasta\n\nIngredients\n']) { const x = S.sort(h + bare.join('\n')); a.equal(x.ing, bare.join('\n')); a.equal(x.steps, ''); }
 for (const b of bare) { const l = [b, ...bare.filter(x => x !== b)]; a.equal(S.sort('Ingredients\n' + l.join('\n')).ing.split('\n').length, 8, b); }
 { const x = S.sort('Steak\nIngredients\n500 g steak\n1 onion\nChop the onion\nCook the steak in a hot pan'); a.equal(x.ing.split('\n').length, 2); a.match(x.steps, /Chop the onion/); }
+{ const x = S.sort('TOP SIRLOIN STEAK\nIngredients\nTOP SIRLOIN STEAK\nCOTTAGE CHEESE\nBBQ SAUCE\nMSG\nGARLIC'); a.equal(x.name, ''); a.equal(x.ing, 'top sirloin steak\ncottage cheese\nBBQ sauce\nMSG\ngarlic'); }
 console.log('layouts ok');

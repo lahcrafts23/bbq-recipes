@@ -313,6 +313,10 @@
     const list = ing.map(i => i.wait ? i.t : i.group ? cap(i.group) + ':' : i).filter((x, i, all) => !(/:$/.test(x) && (i === all.length - 1 || /:$/.test(all[i + 1]))));
     let done = steps.map(s => s.t);
     if (done.length < 3 && !style) done = done.flatMap(s => s.length > 120 ? split(s) : [s]);      // one long paragraph
+    // Printed in capitals, as on a picture: EVAPORATED MILK. Short ones such as MSG and BBQ stay as they are.
+    const quiet = t => t === t.toUpperCase() && /[A-Z]{3}/.test(t) ? t.replace(/[A-Z]{2,}/g, w => /^(?:MSG|BBQ|EVOO|AP|NZ|ACV)$/.test(w) ? w : w.toLowerCase()) : t, low = list.map(quiet); list.splice(0, list.length, ...low.map((x, i) => x !== list[i] && /:$/.test(x) ? cap(x) : x));
+    // A dish is not called after one of the things in its own list. It gets a proper name later.
+    if (list.length > 3 && list.some(x => x.toLowerCase() === out.name.toLowerCase())) out.name = '';
     out.ing = list.join('\n'); out.steps = done.map(cap).join('\n');
     if (out.cook == null && out.total != null) { if (out.prep != null && out.total > out.prep) out.cook = out.total - out.prep; else out.left.push(`Total time: ${out.total} min`); }
     readHeat(done, out); out.type = type(out.name, out.ing);
