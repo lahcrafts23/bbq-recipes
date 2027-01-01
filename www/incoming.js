@@ -102,7 +102,7 @@ window.Incoming = a => {
   async function track(words, x) {
     const me = ++run; now = {...x, busy: true, hunt: true}; say(''); show();
     let got; try { got = await a.find()(words); } catch (e) { console.warn(e?.code || e?.message); if (me !== run) return; now = {...x, text: x.draft ?? x.text, draft: x.draft ?? x.text, busy: false, fail: WHY[e?.code] ? e.code : 'other'}; if (location.hash === '#incoming') draw(true); return; }
-    if (me !== run) return; const link = got.url && tidyLink(got.url) || tidyLink(x.url), f = {how: got.how, host: got.url ? host(got.url) : ''}, text = str(got.text) + (got.how === 'made' ? `\n${(str(got.text).match(/^\s*\d+[.)] /gm) || []).length + 1}. Note: An AI wrote this recipe from the words under a post, so its amounts and times are a guess.` : '');
+    if (me !== run) return; const link = got.url && tidyLink(got.url) || tidyLink(x.url), f = {how: got.how, busy: got.searched === false, host: got.url ? host(got.url) : ''}, text = str(got.text) + (got.how === 'made' ? `\n${(str(got.text).match(/^\s*\d+[.)] /gm) || []).length + 1}. Note: An AI wrote this recipe from the words under a post, so its amounts and times are a guess.` : '');
     now = null; if (location.hash === '#incoming') a.put(text, link, true, f); else now = {url: x.url, ready: text, link, found: f};
   }
   const show = () => { if (location.hash === '#incoming') draw(true); else location.hash = 'incoming'; };

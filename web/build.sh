@@ -13,5 +13,5 @@ if [ "$2" = site ]; then
   cp -r web/icons web/manifest.webmanifest "$1"/
   files=$(cd "$1" && find . -type f ! -name _headers ! -name sw.js ! -name index.html ! -name recipes.json | sort | sed "s|^\.\(.*\)|'\1'|" | paste -sd, -)
   sed "s|/\*files\*/|'/',$files|" web/sw.js > "$1"/sw.js
-  printf '/*\n  X-Robots-Tag: noindex\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n  Content-Security-Policy: default-src '\''self'\''; img-src '\''self'\'' blob: data:; media-src blob:; style-src '\''self'\'' '\''unsafe-inline'\''; connect-src '\''self'\'' blob: data:; object-src '\''none'\''; base-uri '\''none'\''; form-action '\''none'\''; frame-ancestors '\''none'\''\n' > "$1"/_headers
+  printf '/*\n  X-Robots-Tag: noindex\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n  Content-Security-Policy: default-src '\''self'\''; img-src '\''self'\'' blob: data:; media-src blob:; style-src '\''self'\'' '\''unsafe-inline'\''; connect-src '\''self'\'' https://api.tavily.com blob: data:; object-src '\''none'\''; base-uri '\''none'\''; form-action '\''none'\''; frame-ancestors '\''none'\''\n' > "$1"/_headers
 fi

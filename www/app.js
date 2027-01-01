@@ -1428,7 +1428,7 @@ function photoBox() {
   const b = h('input', {type: 'file', accept: 'image/*', id: 'readfiles', style: 'display:none', onchange: e => readFiles([...e.target.files])}); b.multiple = true;
   return [h('button', {class: 'opt1', id: 'readpick', onclick: () => { b.value = ''; b.click(); }}, 'Photo', h('span', {class: 'sub'}, 'A page, a screenshot or handwriting. Up to 4 of one recipe.')), b];
 }
-const foundNote = d => h('div', {id: 'foundit'}, h('p', {}, h('strong', {}, d.found.how === 'same' ? `Found it on ${d.found.host}. ` : d.found.how === 'close' ? `This is a close match from ${d.found.host}. ` : 'The app could not find this one written down, so an AI wrote it. '),
+const foundNote = d => h('div', {id: 'foundit'}, h('p', {}, h('strong', {}, d.found.how === 'same' ? `Found it on ${d.found.host}. ` : d.found.how === 'close' ? `This is a close match from ${d.found.host}. ` : d.found.busy ? 'The search was busy, so an AI wrote this one. ' : 'The app could not find this one written down, so an AI wrote it. '),
   d.found.how === 'same' ? 'An AI matched it to the post and copied it out, so check the amounts.' : d.found.how === 'close' ? 'It is the same dish, but it may not be the same cook\u2019s recipe.' : 'It went by the words under the post. The amounts and times are its best guess, so check them.'), d.link ? h('p', {}, h('a', {href: d.link, target: '_blank', rel: 'noopener noreferrer'}, d.found.how === 'made' ? 'Open the post' : 'Open the page')) : null);
 function pasteBox(d) {
   const s = d.sorted, left = arr(d.left), move = (i, k) => { d[k] = [str(d[k]), left[i]].filter(Boolean).join('\n'); d.left = left.filter((_, j) => j !== i); keepDraft(); draw(true); };

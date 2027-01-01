@@ -1,5 +1,5 @@
 // Playwright, with the shared recipe website answered here (empty), so that no test talks to the real one.
-const {chromium} = require('playwright'), calm = c => c.route('https://whats-cooking.*/**', r => r.fulfill({json: {recipes: [], rev: 0, more: false, claimed: true}}));
+const {chromium} = require('playwright'), calm = async c => { await c.route('https://api.tavily.com/**', r => r.abort()); await c.route('https://whats-cooking.*/**', r => r.fulfill({json: {recipes: [], rev: 0, more: false, claimed: true}})); };
 // Most tests are about what is inside a folded row, so those are opened as they appear. ease.test.js sets folded, and checks that they start closed.
 const tapOpen = exports.tapOpen = () => new MutationObserver(() => document.querySelectorAll('.opts>details:not([data-seen]), .slip:not([data-seen]), #menumore:not([data-seen]), #filterbox:not([data-seen]), #otherway:not([data-seen])').forEach(d => { d.dataset.seen = 1; d.open = true; })).observe(document, {childList: true, subtree: true});
 exports.chromium = {async launch(o) {
