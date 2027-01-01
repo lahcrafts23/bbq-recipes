@@ -558,7 +558,7 @@ window.More = a => {
   const LIMITS = [[30, 'Up to 30 minutes'], [60, 'Up to 1 hour'], [120, 'Up to 2 hours'], [180, 'Up to 3 hours'], [360, 'Up to 6 hours'], [0, 'Any length']], limits = () => { const w = app().week || {}, ok = (x, d) => LIMITS.some(l => l[0] === x) ? x : d; return {day: ok(w.day, 60), end: ok(w.end, 180)}; };
   // The time allowed on one day. Each day can have its own, kept by day of the week; -1 leaves that day empty.
   const limitOf = k => { const w = week(), m = limits(), own = w.each[new Date(timeOf(k)).getDay()]; return w.byDay && (own === -1 || LIMITS.some(l => l[0] === own)) ? own : weekend(k) ? m.end : m.day; };
-  const weekend = k => [0, 6].includes(new Date(timeOf(k)).getDay()), meals = max => [...recipes.values()].filter(r => { const t = (r.prepMin || 0) + (r.cookMin || 0); return Calc.kindOf(r).dish === 'Main meals' && r.steps.length && (!max || t && t <= max); });
+  const weekend = k => [0, 6].includes(new Date(timeOf(k)).getDay()), meals = max => [...recipes.values()].filter(r => { const t = Calc.totalMin(r); return !Calc.needsFirst(r) && Calc.kindOf(r).dish === 'Main meals' && r.steps.length && (!max || t && t <= max); });
   async function fillWeek(keys) {
     const before = week().days, days = {...before}, used = new Set(keys.flatMap(weekDay)); let last = '', n = 0, short = 0;
     for (const k of keys) {
@@ -593,7 +593,7 @@ window.More = a => {
   function dayBlock(k, full) {
     const l = weekDay(k).map(x => recipes.get(x)), today = k === keyOf(dayAt(0)), open = full || openDay === k, add = () => go('week-' + k), off = r => setDay(k, weekDay(k).filter(y => y !== r.id)).then(() => say(`${r.name} is off ${dayName(k)}.`, false, () => setDay(k, l.map(r => r.id))));
     return h('section', {class: full ? 'weekday full' : 'weekday', 'aria-label': dayName(k)}, h('h3', {'aria-label': dayName(k)}, full ? dayName(k) : [h('span', {}, today ? 'Today' : dayMonth(k, {weekday: 'short'})), ' ', h('b', {}, String(new Date(timeOf(k)).getDate()))]),
-      l.length ? h('ul', {class: 'plain'}, l.map(r => { const t = (r.prepMin || 0) + (r.cookMin || 0); return h('li', {}, h('button', {class: 'pickname link', onclick: () => { if (r.type !== 'Rubs' && r.serves) a.sizeK(r, sizeIn(r)); go(r.id); }}, h('b', {}, r.name), t ? h('span', {class: 'sub'}, `${r.timesGuess ? 'About ' : ''}${mins(t)}`) : null),
+      l.length ? h('ul', {class: 'plain'}, l.map(r => { const t = Calc.totalMin(r), first = Calc.needsFirst(r); return h('li', {}, h('button', {class: 'pickname link', onclick: () => { if (r.type !== 'Rubs' && r.serves) a.sizeK(r, sizeIn(r)); go(r.id); }}, h('b', {}, r.name), t ? h('span', {class: 'sub'}, `${r.timesGuess ? 'About ' : ''}${mins(t)}${first ? `. Needs ${first} first` : ''}`) : null),
         open ? h('div', {class: 'row'}, h('button', {class: 'link', 'aria-label': `Change the days for ${r.name}`, onclick: () => put(r, full ? 'calendar' : 'week')}, 'Change days'), h('button', {class: 'link', 'aria-label': `Take ${r.name} off ${dayName(k)}`, onclick: () => off(r)}, 'Take out')) : null); }))
         : h('button', {class: 'addmeal', 'aria-label': `Add a meal on ${dayName(k)}`, onclick: add}, 'Add a meal'),
       l.length && !full ? h('button', {class: 'link', id: 'change-' + k, 'aria-expanded': String(open), 'aria-label': `${open ? 'Close' : 'Change'} ${dayName(k)}`, onclick: () => { const at = scrollY; openDay = open ? '' : k; draw(true); scrollTo(0, at); $('change-' + k)?.focus({preventScroll: true}); }}, open ? 'Close' : 'Change') : null,

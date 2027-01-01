@@ -325,12 +325,34 @@
   const LEVELS = ['Quick meals', 'Easy meals', 'More time or steps'];
   function levelOf(r) {
     const d = kindOf(r).dish; if (!['Main meals', 'Sides and salads', 'Other'].includes(d) || !r.ingredients.length || !r.steps.length || /\btallow\b/i.test(r.name)) return '';
-    const t = (r.prepMin || 0) + (r.cookMin || 0); return t > 180 || r.steps.length >= 18 || r.ingredients.length >= 18 ? LEVELS[2] : t && t <= 60 ? LEVELS[0] : LEVELS[1];
+    const t = totalMin(r); return t > 180 || needsFirst(r) || r.steps.length >= 18 || r.ingredients.length >= 18 ? LEVELS[2] : t && t <= 60 ? LEVELS[0] : LEVELS[1];
   }
+  // Food that has to be cooked before this recipe can start, such as "pulled pork" or "brisket". '' when there is none.
+  const READY = /\b(left.?over|pre.?cooked|already cooked|cooked|smoked|roasted|roast|shredded|pulled)((?: (?!and\b|or\b)[a-z]+){0,2}?) (pork|beef|brisket|lamb|mutton|chicken|turkey|duck|venison|hogget|meat|burnt ends)\b(?! (?:stock|broth|rub|spice|seasoning|gravy|flavour|salt|powder|sausages?|ham|bacon))/i;
+  function needsFirst(r) {
+    if (['Rubs', 'Sauces and marinades'].includes(r.type)) return '';
+    for (const i of r.ingredients || []) {
+      const m = READY.exec(String(i.item || '').replace(/\([^)]*\)/g, ' ').replace(/,.*\b(?:to be|for)\b.*/, '').replace(/\b(chicken|beef|pork|lamb|turkey|brisket|venison),? (?:already )?(cooked|shredded)\b/i, '$2 $1').replace(/\s+/g, ' ')); if (!m || /\b(?:un|to be )cooked\b|\boptional\b/i.test(i.item)) continue;
+      const how = m[1].toLowerCase(), food = (m[2] + ' ' + m[3]).trim().toLowerCase(); return /^(left|pre|already)/.test(how) ? food.includes('pulled') || food === 'brisket' || food === 'burnt ends' ? food : 'cooked ' + food : food === 'brisket' ? food : how + ' ' + food;
+    }
+    return '';
+  }
+  // Marinating and chilling the steps insist on, in minutes, when the recipe's own times leave it out.
+  function waitOf(r) {
+    let t = 0, all = 0; if (['Rubs', 'Sauces and marinades'].includes(r.type)) return 0;
+    for (const s of (r.steps || []).filter(s => !/^\W*optional\b/i.test(s))) for (const q of String(s).replace(/\([^)]*\)/g, ' ').replace(/,? or (?:for )?up to [^.,;]*/gi, '').split(/(?<=[.;])\s+/)) {
+      if (!/\b(?:marinat|refrigerat|fridge|chill\b|brine|cure\b|dry out)/i.test(q) || /\b(?:optional|if (?:possible|you have|you like|preferred)|up to|keeps?|stor(?:e|age)|leftovers?|before serving|best results?|decorat|freez|can be|you can|suggestion|within|use by|after \d)/i.test(q)) continue;
+      const m = /(\d+(?:\.\d+)?)(?: ?(?:-|\u2013|to) ?\d+(?:\.\d+)?)?\+? ?(hours?|hrs?|days?)\b/i.exec(q); if (m && /\bin total\b/i.test(q)) all = m[1] * 60; else if (m) t += m[1] * (/^d/i.test(m[2]) ? 1440 : 60); else if (/\bovernight\b/i.test(q)) t += 480;
+    }
+    t = Math.max(t, all); return t > (r.prepMin || 0) ? t : 0;
+  }
+  // From starting to eating. 0 when the recipe has no times at all.
+  // A prep time of half the wait or more is taken to have most of it in already.
+  const totalMin = r => { const p = r.prepMin || 0, t = p + (r.cookMin || 0), w = waitOf(r); return t && t + (p >= w / 2 ? Math.max(0, w - p) : w); };
   // The two things people choose by: how long it takes from start to finish, and what sort of food it is.
   const SPANS = ['Under 15 min', '15\u201330 min', '30\u201360 min', '1\u20133 hours', 'Slow, over 3 hours'];
   function spanOf(r) {
-    const t = (r.prepMin || 0) + (r.cookMin || 0); if (!t || ['Rubs', 'Sauces and marinades'].includes(r.type) || kindOf(r).dish === 'Drinks and preserves') return '';
+    const t = totalMin(r); if (!t || ['Rubs', 'Sauces and marinades'].includes(r.type) || kindOf(r).dish === 'Drinks and preserves') return '';
     return SPANS[t < 15 ? 0 : t <= 30 ? 1 : t <= 60 ? 2 : t <= 180 ? 3 : 4];
   }
   const FOODS = ['Beef', 'Pork', 'Chicken', 'Lamb', 'Seafood', 'Mince', 'Wild game', 'Vegetarian', 'Sides', 'Baking', 'Rubs'];
@@ -357,6 +379,6 @@
       return `${lo}${b && hi !== lo ? to + hi : ''}${gap}${hours ? 'hour' : 'minute'}${plural ? 's' : ''}`;
     })).join('');
   }
-  const api = {SPANS, spanOf, FOODS, foodsOf, cookIn, withTimes, LEVELS, levelOf, onStove, retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {needsFirst, waitOf, totalMin, SPANS, spanOf, FOODS, foodsOf, cookIn, withTimes, LEVELS, levelOf, onStove, retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);
