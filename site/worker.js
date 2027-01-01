@@ -334,20 +334,22 @@ async function setSearch(req, db) {
 async function change(req, env) {
   const d = await body(req), t = d?.text; if (typeof t !== 'string' || t.length < 20 || t.length > 16000) return reply({error: 'bad'}, 400);
   if (!env.AI) return reply({error: 'off'}, 503);
-  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'ai ' + await visitor(req, db, day);
+  // A note is only nice to have: it costs little, has its own count, and stops early in the day's allowance, so it never takes the place of a change or a missing method.
+  const light = d.light === true, hold = light ? 150 : HOLD, most = light ? DAY - 3000 : DAY;
+  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = (light ? 'note ' : 'ai ') + await visitor(req, db, day);
   const count = (w, n) => db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, ?3) ON CONFLICT (who, day) DO UPDATE SET n = n + ?3 RETURNING n').bind(w, day, n).first('n');
   if (await count(who, 1) > ASKS) return reply({error: 'slow'}, 429);
-  if (await count('ai', HOLD) > DAY) { await count('ai', -HOLD); return reply({error: 'spent'}, 429); }
+  if (await count('ai', hold) > most) { await count('ai', -hold); return reply({error: 'spent'}, 429); }
   let used = 0;
   try {
     for (const [model, inn, out, ask] of MODELS) {
       try {
-        const a = await env.AI.run(model, ask(t)), w = words(a), u = a?.usage || {}; used += Math.ceil((u.input_tokens ?? u.prompt_tokens ?? t.length / 3) * inn + (u.output_tokens ?? u.completion_tokens ?? 3000) * out);
+        const a = await env.AI.run(model, light ? {...ask(t), reasoning: {effort: 'low'}, max_output_tokens: 1200} : ask(t)), w = words(a), u = a?.usage || {}; used += Math.ceil((u.input_tokens ?? u.prompt_tokens ?? t.length / 3) * inn + (u.output_tokens ?? u.completion_tokens ?? 3000) * out);
         if (/"bbq"/.test(w)) return reply({text: w}); console.error(model, 'gave no answer', JSON.stringify(a).slice(0, 300));
       } catch (e) { console.error(model, e); if (/neuron|allocation|4006/i.test(e?.message)) return reply({error: 'spent'}, 429); }
     }
     return reply({error: 'no answer'}, 502);
-  } finally { await count('ai', Math.min(used, HOLD) - HOLD); }
+  } finally { await count('ai', Math.min(used, hold) - hold); }
 }
 async function api(req, env) {
   const db = env.DB;
