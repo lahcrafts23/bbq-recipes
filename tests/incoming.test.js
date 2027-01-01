@@ -84,9 +84,9 @@ const pages = {
 
   // fewer tools in front, and which ones is up to them. The rest stay in the menu.
   const menu = async () => { await p.click('#menu'); const l = await p.locator('#drawer > .menuitem > span:first-child').allInnerTexts(); await p.screenshot({path: path.join(shots, 'in5-menu.png')}); await p.goBack(); return l; };
-  await go('recipes'); await p.waitForSelector('.chips'); a.deepEqual(await p.locator('.hometool').allInnerTexts(), ['Thermometer', 'Shopping list', 'Plan a meal', 'Timers']); a.deepEqual(await menu(), ['Home', 'All recipes', 'Favourites', 'Add a recipe', 'Thermometer', 'Shopping list', 'Plan a meal', 'Timers']);
-  await p.click('#menu'); await p.waitForSelector('#menumore >> text=Rubs for your container'); await p.click('#drawer >> text=Settings'); await p.click('.item >> text=Choose your tools'); await p.click('#fronts >> text=BBQ guides'); await p.click('#fronts >> text=Timers'); await p.click('text=Done'); await p.waitForSelector('.chips');
+  await go('recipes'); await p.waitForSelector('#tofilter'); a.deepEqual(await p.locator('.hometool b').evaluateAll(l => l.map(x => x.textContent)), ['Plan your week', 'Shopping list', 'Thermometer', 'Plan a meal', 'Timers']); a.deepEqual(await menu(), ['Home', 'Find a recipe', 'Favourites', 'Add a recipe', 'Thermometer', 'Shopping list', 'Plan a meal', 'Plan your week', 'Timers']);
+  await p.click('#menu'); await p.waitForSelector('#menumore >> text=Rubs for your container'); await p.click('#drawer >> text=Settings'); await p.click('.item >> text=Choose your tools'); await p.click('#fronts >> text=BBQ guides'); await p.click('#fronts >> text=Timers'); await p.click('text=Done'); await p.waitForSelector('#tofilter');
   const now = await menu(); a.ok(now.includes('BBQ guides') && !now.includes('Timers')); await p.click('#menu'); await p.waitForSelector('#menumore >> text=Timers'); await p.goBack();
-  await p.reload(); await p.waitForSelector('text=Send 1 picture to Claude'); await go('recipes'); await p.waitForSelector('.chips'); a.ok((await menu()).includes('BBQ guides'));
+  await p.reload(); await p.waitForSelector('text=Send 1 picture to Claude'); await go('recipes'); await p.waitForSelector('#tofilter'); a.ok((await menu()).includes('BBQ guides'));
   a.deepEqual(errs, []); console.log('incoming ok'); await b.close(); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

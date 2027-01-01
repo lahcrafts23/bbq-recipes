@@ -281,13 +281,37 @@
     if (/^(?:cans?|tins?|jars?)$/.test(u)) return i.amount * 400; if (/^(?:cloves?|sprigs?|leaves|pinch(?:es)?)$/.test(u)) return i.amount * 4;
     return i.amount * (ONE.find(([re]) => re.test(t))?.[1] || 0);
   }
-  function withServes(r) {
+  function withServes(r) { return withTimes(feeds(r)); }
+  function feeds(r) {
     if (r.serves && !r.servesGuess || r.type === 'Rubs' || /\b(rub|seasoning|tallow|lard|dripping|stock|broth|brine)\b/i.test(r.name)) return r;
     const list = r.ingredients || [], main = list.filter(i => i.main).reduce((s, i) => s + (i.grams || 0), 0), known = list.reduce((s, i) => s + (i.grams || 0), 0), all = list.reduce((s, i) => s + weighs(i), 0), {dish} = kindOf(r);
     const n = dish === 'Main meals' && (r.meatGrams || main) ? Math.max((r.meatGrams || main) / rawEach(r), all / 400) : !all ? 0 : dish === 'Drinks and preserves' ? list.filter(i => unitOf(i.unit) === 'ml' || unitOf(i.unit) === 'l').reduce((s, i) => s + i.amount * (unitOf(i.unit) === 'l' ? 1000 : 1), 0) / (/wine/i.test(r.name) ? 150 : 250)
       : r.type === 'Sauces and marinades' ? (known || all) / 60 : r.type === 'Bread and sweets' ? (known || all) / 100 : r.type === 'Sides and salads' ? all / 200 : all / 350;
     if (list.length) { r.serves = Math.min(500, Math.max(1, Math.round(n > 0 && all >= 100 ? n : 4))); r.servesGuess = true; }      // nothing to go by: most recipes feed four
     return r;
+  }
+  /* ---------- prep and cook times that were left out ---------- */
+  const OVENS = /\b(?:bak(?:e|es|ing)|roast\w*|smok(?:e|ing)|check\w*|slow cook\w*|oven)\b/i, PANS = /\b(?:fry\w*|saut\w*|sear\w*|grill\w*|simmer\w*|steam\w*|boil\w*|cook(?!ie|book|ed|ing spray)\w*|brown(?! sugar)|melt(?! together)|skillet|frying pan)\b/i;
+  const IDLE = /\b(?:rest|cool|chill\w*|fridge|refrigerat\w*|marinat\w*|overnight|prove|proof|rise|soak|brine|room temperature|freez\w*|leave)\b/i;
+  const timesIn = step => { const t = String(step).replace(/(\d+)?\s*(?:(\d)\s*[\/\u2044]\s*(\d)(?!\d)|([\u00bd\u00bc\u00be]))/g, (_, n, a, b, u) => ' ' + (+(n || 0) + (u ? {'\u00bd': .5, '\u00bc': .25, '\u00be': .75}[u] : a / b)));
+    return [...t.matchAll(/(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|min)\b/gi)].map(m => m[1] * (/^h/i.test(m[2]) ? 60 : 1) * (/\b(?:each|per|both) sides?\b|\ba side\b/i.test(t) ? 2 : 1)); };
+  // The cooking time the steps add up to: the longest time in the oven or smoker, plus each time in a pan. 0 means it cooks but does not say how long, and null that nothing is cooked.
+  function cookIn(r) {
+    if (['Rubs', 'Sauces and marinades'].includes(r.type) || kindOf(r).dish === 'Drinks and preserves') return null;
+    let oven = 0, pan = 0, kind = '', quick = false; for (const s of r.steps) {
+      if (IDLE.test(s) && !/\b(?:bake|roast|fry|simmer|cook) (?:for|it|at|@|the|until)\b/i.test(s)) continue; const long = Math.max(0, ...timesIn(s)), hot = OVENS.test(s) && (long > 0 || !/^\W*(?:pre)?heat\b/i.test(s));
+      if (hot) { kind = 'oven'; oven = Math.max(oven, long); } else if (PANS.test(s)) { if (kind !== 'oven') kind = 'pan'; pan += long; quick = true; } else if (/\bat \d+(?:-\d+)? ?\u00b0/i.test(s)) oven = Math.max(oven, long);
+    }
+    const all = oven + pan; return all && !(r.meatGrams > 1500 && all < 45) ? Math.round(all) : r.meatGrams > 1500 && all ? 0 : kind === 'pan' && quick && !(r.meatGrams > 1500) ? 15 : kind ? 0 : null;
+  }
+  // Fills in a prep or cook time nobody gave, and notes which were worked out: p, c or both.
+  function withTimes(r) {
+    const g = String(r.timesGuess || ''), noP = !r.prepMin || g.includes('p'), noC = !r.cookMin || g.includes('c'); let out = '';
+    if (!r.steps?.length || !r.ingredients?.length || !noP && !noC) { r.timesGuess = ''; return r; }
+    const cook = noC ? cookIn(r) : null, first = r.steps.findIndex(s => (OVENS.test(s) || PANS.test(s)) && !IDLE.test(s)), wait = (cook == null ? [] : r.steps.slice(0, Math.max(0, first))).filter(s => IDLE.test(s)).reduce((n, s) => n + Math.max(/overnight/i.test(s) ? 480 : 0, ...timesIn(s)), 0);
+    if (noC) { if (cook) r.cookMin = cook; if (r.cookMin) out += 'c'; }
+    if (noP) { if (!(r.prepMin && cook === 0)) r.prepMin = Math.min(60, Math.max(5, Math.round((r.ingredients.length * 1.5 + 3) / 5) * 5)) + Math.round(wait / 5) * 5; out += 'p'; }
+    r.timesGuess = out; return r;
   }
   // What a recipe can be filtered by. A rub or sauce counts for the meat in its name.
   const MEATS = ['Beef', 'Pork', 'Lamb', 'Chicken', 'Wild game', 'Other meat', 'Seafood'];
@@ -303,6 +327,22 @@
     const d = kindOf(r).dish; if (!['Main meals', 'Sides and salads', 'Other'].includes(d) || !r.ingredients.length || !r.steps.length || /\btallow\b/i.test(r.name)) return '';
     const t = (r.prepMin || 0) + (r.cookMin || 0); return t > 180 || r.steps.length >= 18 || r.ingredients.length >= 18 ? LEVELS[2] : t && t <= 60 ? LEVELS[0] : LEVELS[1];
   }
+  // The two things people choose by: how long it takes from start to finish, and what sort of food it is.
+  const SPANS = ['Under 15 min', '15\u201330 min', '30\u201360 min', '1\u20133 hours', 'Slow, over 3 hours'];
+  function spanOf(r) {
+    const t = (r.prepMin || 0) + (r.cookMin || 0); if (!t || ['Rubs', 'Sauces and marinades'].includes(r.type) || kindOf(r).dish === 'Drinks and preserves') return '';
+    return SPANS[t < 15 ? 0 : t <= 30 ? 1 : t <= 60 ? 2 : t <= 180 ? 3 : 4];
+  }
+  const FOODS = ['Beef', 'Pork', 'Chicken', 'Lamb', 'Seafood', 'Mince', 'Wild game', 'Vegetarian', 'Sides', 'Baking', 'Rubs'];
+  const MINCE = /\b(?:beef|pork|lamb|chicken|venison|turkey|veal|wagyu|lean|premium) minced?\b|\bminced? (?:beef|pork|lamb|chicken|venison|turkey|veal|meat)\b|\bground (?:beef|pork|lamb|chicken|venison|turkey|veal|chuck|meat)\b|^\W*mince\b|^\W*(?:\d+\s*k?g )?mince\b(?! pie)/i;
+  const MEATY = /\b(?:beef|steaks?|scotch fillet|bavette|sirloin|rump|ribs|brisket|veal|pork|ham|bacon|lardons?|pancetta|prosciutto|salami|pepperoni|chorizo|sausages?|lamb|mutton|chicken|turkey|ducks?|goose|venison|rabbit|meat|mince|fish|salmon|tuna|snapper|prawns?|shrimps?|crabs?|mussels?|oysters?|squid|scallops?|crayfish|anchov\w*|seafood|worcester\w*|oyster sauce|gelatine?|lard|tallow|dripping|suet|bone broth|(?:beef|chicken|fish) (?:stock|broth))\b/i;
+  function foodsOf(r) {
+    const {meat, dish} = kindOf(r), items = (r.ingredients || []).map(i => i.item), out = [];
+    if (dish === 'Main meals' && FOODS.includes(meat)) out.push(meat);
+    if (!['Rubs', 'Sauces and marinades'].includes(r.type) && (items.some(i => MINCE.test(i)) || /\bmince\b/i.test(r.name))) out.push('Mince');
+    if (['Sides and salads', 'Other'].includes(dish) && items.length && !items.concat(r.name).some(i => MEATY.test(i.replace(/\b(?:vegetarian|vegan|plant.based|meat.free|mock|coconut|nut|jack)\W+\w+/gi, '')))) out.push('Vegetarian');
+    return [...out, ...({'Sides and salads': ['Sides'], 'Baking and sweets': ['Baking'], Rubs: ['Rubs']}[dish] || [])];
+  }
   // The cooking times written in a step, for a joint that takes `by` times as long. Resting, venting, marinating, searing and
   // sauces take as long as ever, and a time that is given for a certain weight is left as it is written.
   const STAYS = /\b(?:rest(?:s|ing|ed)?|bench|sweat|room temperature|vent\w*|steam|fridge|refrigerat\w*|marinat\w*|brin\w*|overnight|sear\w*|sides?|simmer\w*|fry|saucepan|sauce|soak|stand|kg|every|chilly|adds|prep|pieces|boil\w*|before|flavour|preferred|untouched|towels?)\b/i;
@@ -317,6 +357,6 @@
       return `${lo}${b && hi !== lo ? to + hi : ''}${gap}${hours ? 'hour' : 'minute'}${plural ? 's' : ''}`;
     })).join('');
   }
-  const api = {LEVELS, levelOf, onStove, retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {SPANS, spanOf, FOODS, foodsOf, cookIn, withTimes, LEVELS, levelOf, onStove, retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

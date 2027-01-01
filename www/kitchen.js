@@ -53,6 +53,18 @@
     return out;
   }
   // Adds things to a list, joining any that are already there. Ticked-off and hand-written lines are left alone.
+  // The other way round: takes what one recipe put on the list back off. Anything ticked off is left alone.
+  function takeOff(list, things, from) {
+    const out = list.map(x => ({...x}));
+    for (const t of things.filter(Boolean)) {
+      const x = out.find(x => !x.done && !x.text && x.key === t.key && (x.from || []).includes(from) && (!t.n || !x.n || x.unit === t.unit)); if (!x) continue;
+      const part = (x.parts || []).find(p => p.name === from); let gone = true;
+      if (part) { const p = {...part}; for (const f of ['g', 'ml', 'n']) p[f] = Math.max(0, (p[f] || 0) - (t[f] || 0)); gone = !(p.g > .5 || p.ml > .5 || p.n > .01); x.parts = gone ? x.parts.filter(q => q !== part) : x.parts.map(q => q === part ? p : q); }
+      for (const f of ['g', 'ml', 'n']) if (t[f] && x[f]) x[f] = Math.max(0, x[f] - t[f]);
+      if (gone) { x.from = x.from.filter(n => n !== from); if (!x.from.length) x.off = true; }
+    }
+    return out.filter(x => !x.off);
+  }
   function addTo(list, things, from, newId) {
     const out = list.map(x => ({...x}));
     for (const t of things.filter(Boolean)) {
@@ -210,6 +222,6 @@
 
   // Which recipes a thing on the list is for, and how much each one needs. Things added before this was kept only have the names.
   const shares = x => (x.from || []).map(name => { const p = (x.parts || []).find(p => p.name === name); return {name, much: p && !x.text && (x.parts || []).length === x.from.length ? line({...p, name: '', key: '', text: ''}).trim() : ''}; });
-  const api = {gear, shares, plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, uses, sameName, FIRES, TOP_UP, charcoal, TEMPS};
+  const api = {takeOff, gear, shares, plainName, keyOf, aisle, AISLES, toBuy, addTo, line, covers, match, uses, sameName, FIRES, TOP_UP, charcoal, TEMPS};
   if (typeof module !== 'undefined') module.exports = api; else root.Kitchen = api;
 })(typeof window === 'undefined' ? globalThis : window);

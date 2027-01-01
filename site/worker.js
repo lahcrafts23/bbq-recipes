@@ -1,7 +1,7 @@
 // Recipes that everyone sees. Anyone can add one. Nobody can change one that is here: an edit stays with the person who made it.
 // A recipe can be taken down by whoever added it, or by the owner (the first phone to say so, straight after setting this up).
 const ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, KEY = /^[\w-]{20,80}$/, BIG = 60000, PER_DAY = 40, MOST = 5000, PAGE = 100;
-const FIELDS = ['id', 'name', 'type', 'serves', 'servesGuess', 'meatGrams', 'prepMin', 'cookMin', 'cookTempC', 'coreTempC', 'timedGrams', 'ingredients', 'steps', 'versions', 'swaps', 'gaps', 'typed', 'raw', 'from', 'link', 'about', 'unanswered', 'warning', 'msg', 'by'];
+const FIELDS = ['id', 'name', 'type', 'serves', 'servesGuess', 'meatGrams', 'prepMin', 'cookMin', 'timesGuess', 'cookTempC', 'coreTempC', 'timedGrams', 'ingredients', 'steps', 'versions', 'swaps', 'gaps', 'typed', 'raw', 'from', 'link', 'about', 'unanswered', 'warning', 'msg', 'by'];
 const HEAD = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-key', 'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'};
 const reply = (d, status = 200) => Response.json(d, {status, headers: HEAD});
 const hash = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');

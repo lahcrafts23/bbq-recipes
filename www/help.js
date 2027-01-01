@@ -8,6 +8,7 @@ window.Help = a => {
       ['Have the steps read out loud', 'In cooking mode, tap Read the steps out loud. Each step is read when you get to it. Tap Say it again to repeat it.', 's-all', 'Choose a recipe', 'voice speak talk hands listen audio'],
       ['Work out when to start', 'Open the recipe, tap More options, then Work out when to start. Set when you want to eat, and every step gets a time.', 's-all', 'Choose a recipe', 'schedule time ready reminder reminders'],
       ['Cook several dishes for one meal', 'Add your dishes, set when you want to eat, and you get one list of jobs with times.', 'meal', 'Plan a meal', 'menu guests party people feed'],
+      ['Plan the whole week', 'Choose recipes for each day, or let the app fill it in. Then one tap puts the week on your shopping list.', 'week', 'Plan your week', 'weekly planner days dinners menu'],
       ['See what I have planned', 'Open Plan a meal from the menu, then tap My plans at the top. It lists every meal and recipe you have planned.', 'plans', 'My plans', 'saved schedule'],
       ['Send a planned meal to someone', 'Tap Share beside it in My plans. They get a link with the dishes, times and recipes, and can use the plan themselves.', 'plans', 'My plans', 'share invite friends family link'],
       ['Move through the steps faster', WEB ? 'Swipe left or right while cooking. On a keyboard, use the arrow keys, and press / to search.' : 'Swipe left or right while cooking. Hold your finger on the app\u2019s icon to go straight to Add a recipe, Shopping list, Timers or Favourites.', '', '', 'shortcut swipe keyboard quick icon'],
@@ -17,7 +18,7 @@ window.Help = a => {
       ['Know when meat is done', 'The best temperature for each kind of meat, and what is safe.', 'temps', 'Meat temperatures', 'temperature temp internal rare medium safe doneness'],
       ['Use my thermometer', 'See live temperatures, and get an alarm when the meat is ready.', 'thermo', 'Thermometer', 'inkbird probe alarm wifi temperature', 'app']]],
     ['Recipes', [
-      ['Find something to cook', 'Tap a button like Beef on the home screen, or Find a recipe to filter by cooker and time. Tap Pick one for me if you cannot decide.', 's-all', 'All recipes', 'filter search random choose ideas'],
+      ['Find something to cook', 'Tap Find a recipe on the home page, then choose how much time you have and what you feel like. Tap Pick one for me if you cannot decide.', 's-all', 'All recipes', 'filter search random choose ideas'],
       ['Use up what I have', 'Tap what is in your kitchen to see which recipes are closest.', 'have', 'What can I make?', 'ingredients pantry fridge leftovers cupboard'],
       ['Make more or less of a recipe', 'Open it and change the number above the ingredients. You can go by people or by the weight of your meat.', 's-all', 'Choose a recipe', 'scale double half size weight portions servings'],
       ['Fill my rub container', 'Open a rub and type how many ml your container holds. Every amount changes to fit.', 'rubs', 'Rubs', 'jar shaker ml grams spice'],
