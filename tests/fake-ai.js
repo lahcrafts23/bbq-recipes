@@ -4,6 +4,7 @@ const say = d => ({output: [{type: 'reasoning', content: [{text: 'hmm'}]}, {type
 const run = async (model, o) => {
   if (/whisper/.test(model)) { const n = atob(o.audio.slice(0, 60)); if (n.slice(0, 4) !== 'RIFF') throw new Error('5000: not sound'); return {text: ` two tablespoons of honey ${Math.round((o.audio.length * .75 - 44) / 32000)}. `}; }
   if (/gemma|scout/.test(model)) { const c = o.messages.at(-1).content, pics = Array.isArray(c) ? c.filter(x => x.type === 'image_url').length : 0, ok = (text, n) => ({choices: [{message: {content: text}}], usage: {prompt_tokens: 1000 * (n || 1), completion_tokens: 400}});
+    if (/supermarket receipts/.test(o.messages[0].content)) return ok(pics > 1 ? 'NO RECEIPT' : 'PAK\'nSAVE Albany\nplain flour | 2.49 | 1.5 kg | 1\nbutter | 17.98 | 500 g | 2\ncabbage | 3.50 | | 1\nbeef brisket | 92.00 | 5 kg | 1\nshampoo | 6.00 | 350 ml | 1', pics);
     if (/nothing here/.test(c)) return ok('NO RECIPE'); if (/reader broken/.test(c)) throw new Error('5000: no'); if (/reader spent/.test(c)) throw new Error('4006: you have used up your daily free allocation');
     if (/chorizo/.test(c)) return ok('Muddle (2 people\nServes: 2\nIngredients\n500 g peeled prawns\n[unclear] Paprika\n100 g butter\nMethod\nNote: Mussels can be added.'); return ok(`Seafood boil\nServes: 2\n\nIngredients\n1 mild chorizo\n500 g peeled prawns\n${pics || 'text'} eggs\n8 baby potatoes\n\nMethod\n1. Boil the potatoes for 10 min.\n2. Add the rest.${pics === 2 ? '\nMORE RECIPES' : ''}`, pics); }
   const t = o.input || o.messages.at(-1).content;

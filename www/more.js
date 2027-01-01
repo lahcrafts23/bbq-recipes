@@ -126,8 +126,9 @@ window.More = a => {
     if (await setShop(out)) say(`Added to your shopping list. Open it from the menu to change anything.`);
   }
   const shopButton = r => h('button', {id: 'toshop', style: 'width:100%;margin-top:14px', onclick: () => addRecipes([r])}, shop().some(x => !x.done && arr(x.from).includes(r.name)) ? 'On your shopping list. Add again?' : 'Add to shopping list');
+  const prices = window.Prices({h, say, draw, arr, app, setApp: a.setApp, share: a.share, shrink: a.shrink, why: a.why, WEB, copy: t => a.shareText('Shopping list', t, 'Send list')});
   function viewShop() {
-    const list = shop(), done = list.filter(x => x.done);
+    const whereTo = prices.whereFor(), list = shop(), done = list.filter(x => x.done);
     const box = h('input', {id: 'shop-add', placeholder: 'Such as: paper towels', 'aria-label': 'Add something else', autocomplete: 'off', enterkeyhint: 'done', value: shopText, oninput: e => { shopText = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') add(); }});
     const add = () => { const t = box.value.trim(); if (!t) { box.focus(); return; } shopText = ''; setShop([...list, {id: id(), text: t.slice(0, 200), aisle: K.aisle(t) || 'Other things', from: [], done: false}]); };
     const less = (next, t) => { const was = list; Promise.resolve(setShop(next)).then(() => say(t, false, () => setShop(was))); };
@@ -140,12 +141,13 @@ window.More = a => {
         const keep = () => { const t = inp.value.trim(); editing = ''; if (t && t !== K.line(x)) change(x, {text: t.slice(0, 200)}); else draw(); };
         return h('li', {class: 'secrow'}, inp, h('div', {class: 'row'}, h('button', {class: 'link', onclick: keep}, 'Save'), h('button', {class: 'link', onclick: () => { editing = ''; less(list.filter(y => y.id !== x.id), `Removed ${K.line(x)}.`); }}, 'Remove'), h('button', {class: 'link', onclick: () => { editing = ''; draw(); }}, 'Cancel')));
       }
-      return h('li', {class: 'buy'}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(!!x.done), onclick: () => change(x, {done: !x.done})}, h('span', {class: 'box', 'aria-hidden': 'true'}, x.done ? '\u2713' : ''), h('span', {}, K.line(x), forWhat(x))),
+      return h('li', {class: 'buy'}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(!!x.done), onclick: () => change(x, {done: !x.done})}, h('span', {class: 'box', 'aria-hidden': 'true'}, x.done ? '\u2713' : ''), h('span', {}, K.line(x), forWhat(x), !x.done && whereTo(x) ? h('span', {class: 'sub whereto'}, whereTo(x)) : null)),
         h('button', {class: 'link', 'aria-label': `Edit ${K.line(x)}`, onclick: () => { editing = x.id; editText = K.line(x); draw(); $('shop-edit')?.focus(); }}, 'Edit'));
     };
     return [h('h2', {}, 'Shopping list'), h('div', {class: 'adder'}, box, h('button', {class: 'main', onclick: add}, 'Add')),
       list.some(x => !x.done && x.key === 'charcoal' && x.g) ? h('p', {class: 'sub'}, 'The charcoal is a rough guide. Get a bit extra for a cold or windy day.') : null,
       list.length ? null : h('p', {class: 'late'}, 'Your list is empty. Type things in above, or open a recipe and tap Add to shopping list.'),
+      prices.card(),
       K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, items]) => [h('h3', {}, n), h('ul', {class: 'list'}, items.map(rowOf))]),
       done.length ? [h('h3', {}, 'Got it'), h('ul', {class: 'list got'}, done.map(rowOf))] : null,
       list.length ? h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => a.shareText('Shopping list', K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, l]) => n + '\n' + l.map(x => '- ' + K.line(x) + (arr(x.from).length ? ` (${K.shares(x).map(y => y.much && x.from.length > 1 ? `${y.name} ${y.much}` : y.name).join(', ')})` : '')).join('\n')).join('\n\n') || 'Everything is ticked off.', 'Send list')}, WEB ? 'Copy list' : 'Send list'),
@@ -572,7 +574,7 @@ window.More = a => {
   }
 
   let cameFrom = '', lastBeforeLog = '', beforeCook = '', was = '';
-  const VIEWS = {timers: viewTimers, shop: viewShop, cooks: viewCooks, meal: viewMeal, plans: viewPlans, 'meal-add': viewMealAdd, coals: viewCoals, temps: viewTemps, have: viewHave};
+  const VIEWS = {prices: prices.view, receipt: prices.viewReceipt, timers: viewTimers, shop: viewShop, cooks: viewCooks, meal: viewMeal, plans: viewPlans, 'meal-add': viewMealAdd, coals: viewCoals, temps: viewTemps, have: viewHave};
   const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a meal'], ['plans', 'My plans'], ['timers', 'Timers'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'Charcoal guide'], ['temps', 'Meat temperatures']];
   return {
     thumb: r => { const c = coverOf(r); return c ? pics.img(c, {small: true, alt: ''}) : theirs(r).length ? shot(theirs(r)[0], true, '') : null; }, picIds: everyPic, keepPages, newPics, pagesOf, tidyPics, tellBox, queue, sendPics,

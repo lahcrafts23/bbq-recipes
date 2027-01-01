@@ -190,3 +190,9 @@ dl{border:0;padding:0;margin:10px 0 18px;gap:8px 22px}dd{font:600 18px/1.3 "Sour
 .timer.rang .count{color:var(--warn)}
 progress{appearance:none;-webkit-appearance:none;height:8px;border:0;border-radius:4px;overflow:hidden;background:var(--line)}progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--red)}progress::-moz-progress-bar{background:var(--red)}
 .wouldbe li,.slip .notice+.notice{border-top-color:var(--rule)}.wouldbe .now{border-left-color:var(--red)}
+
+.shops li{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:11px 0}.shops .sub{display:block}.shops b{flex:none;font-weight:600;font-size:20px}.whereto{display:block}
+.pricerow{padding:12px 0}.pricerow .headrow{margin:0;align-items:flex-start}.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px}.three .best{color:var(--ink);font-weight:600}.when{display:block;font-size:14px;font-weight:400}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.priceedit{background:var(--panel);padding:4px 14px 14px;margin-top:10px}.shopseg button{min-width:0;padding-left:6px;padding-right:6px}
+#readprices .tick>span:not(.box){text-decoration:none;color:var(--ink)}#readprices .tick .sub{text-decoration:none;display:block}.list+.sub,.even+.sub{margin-top:12px}#compare{border-width:1px 0;margin-top:16px;padding-left:0;padding-right:0}#readprices .tick{width:100%;padding:0 0 8px}
+.priceedit label,.priceedit .link{display:block;margin-top:12px}.pricerow .headrow .link{min-height:0;padding:0}
