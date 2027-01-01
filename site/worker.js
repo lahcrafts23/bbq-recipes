@@ -1,8 +1,8 @@
 // Recipes that everyone sees. Anyone can add one. Nobody can change one that is here: an edit stays with the person who made it.
 // A recipe can be taken down by whoever added it, or by the owner (the first phone to say so, straight after setting this up).
 const ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, KEY = /^[\w-]{20,80}$/, BIG = 60000, PER_DAY = 40, MOST = 5000, PAGE = 100;
-const FIELDS = ['id', 'name', 'type', 'serves', 'servesGuess', 'meatGrams', 'prepMin', 'cookMin', 'timesGuess', 'cookTempC', 'coreTempC', 'timedGrams', 'ingredients', 'steps', 'versions', 'swaps', 'gaps', 'typed', 'raw', 'from', 'link', 'about', 'tips', 'unanswered', 'warning', 'msg', 'by'];
-const HEAD = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-key', 'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'};
+const FIELDS = ['id', 'name', 'type', 'serves', 'servesGuess', 'meatGrams', 'prepMin', 'cookMin', 'timesGuess', 'cookTempC', 'coreTempC', 'timedGrams', 'ingredients', 'steps', 'versions', 'swaps', 'gaps', 'typed', 'raw', 'from', 'link', 'about', 'tips', 'unanswered', 'warning', 'msg', 'by', 'checked'];
+const HEAD = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-key', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'};
 const reply = (d, status = 200) => Response.json(d, {status, headers: HEAD});
 const hash = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
 let made = null;
@@ -378,6 +378,13 @@ async function api(req, env) {
   if (u.pathname.startsWith('/api/recipes/') && ID.test(id)) {
     const r = await db.prepare('SELECT author, gone, body FROM recipes WHERE id = ?1').bind(id).first(); if (!r || r.gone) return reply({error: 'gone'}, 404);
     if (req.method === 'GET') return reply({id, recipe: JSON.parse(r.body)});
+    // The AI's second look at a recipe that was shared while it was used up. Only from whoever shared it, and only once, so an edit never reaches anyone else.
+    if (req.method === 'PUT') {
+      const key = req.headers.get('x-key') || '', d = await body(req); if (!KEY.test(key) || await hash(key) !== r.author) return reply({error: 'not yours'}, 403);
+      const old = JSON.parse(r.body); if (old.checked) return reply({error: 'done'}, 409); if (!d || d.id !== id || typeof d.name !== 'string' || !d.name.trim() || d.name.length > 200) return reply({error: 'bad'}, 400);
+      const text = JSON.stringify({...Object.fromEntries(FIELDS.filter(k => k in d).map(k => [k, d[k]])), by: old.by, link: old.link, checked: 1}); if (text.length > BIG) return reply({error: 'bad'}, 400);
+      await db.prepare(`UPDATE recipes SET body = ?2, rev = ${NEXT} WHERE id = ?1 AND gone = 0`).bind(id, text).run(); return reply({done: true});
+    }
     if (req.method === 'DELETE') {
       const key = req.headers.get('x-key') || '', me = KEY.test(key) ? await hash(key) : ''; if (!me || me !== r.author && me !== await owner(db)) return reply({error: 'not yours'}, 403);
       await db.prepare(`UPDATE recipes SET gone = 1, body = '{}', rev = ${NEXT} WHERE id = ?1`).bind(id).run();

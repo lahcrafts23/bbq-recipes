@@ -126,7 +126,7 @@ function mended(r) {
   const meat = read.find(i => i.main); return {...r, msg: false, ingredients: read, meatGrams: meat ? meat.grams : r.meatGrams};
 }
 // Once, the AI was asked for the whole dish when only a marinade or a sauce had been added. Those steps were never anyone's own, so the cooking is taken out.
-const AI_STEPS = 'The cooking steps were missing, so an AI wrote them from the ingredients. Check the times and temperatures as you go.', AI_SAUCE = 'How to make it was missing, so an AI wrote that from the ingredients.';
+const AI_STEPS = 'The cooking steps were missing, so an AI wrote them from the ingredients. Check the times and temperatures as you go.', AI_SAUCE = 'How to make it was missing, so an AI wrote that from the ingredients.', PLAIN_STEPS = 'The steps were missing, so the app put in a simple method. Go by the temperature of the meat, not only the time.';
 // EVOO is extra virgin olive oil, and so on.
 function spelled(r) {
   if (r.typed !== true) return r; const f = Calc.spell, was = [arr(r.ingredients).map(i => i?.item), r.steps, r.raw].map(x => JSON.stringify(x) || '').join(''); if (f(was) === was) return r;
@@ -156,7 +156,7 @@ function clean(r) {
     swaps: arr(r.swaps).filter(s => str(s?.from) && str(s?.to)).map(s => ({from: str(s.from), to: str(s.to), how: str(s.how)})),
     gaps: times(r.gaps, {photo: r.steps, kettle: r.versions?.kettle?.steps, oven: r.versions?.oven?.steps, gas: r.versions?.gas?.steps, stove: r.versions?.stove?.steps}),
     typed: r.typed === true, raw: r.typed === true ? {ing: str(r.raw?.ing), steps: str(r.raw?.steps)} : null,
-    from: /^[\w-]{1,80}$/.test(r.from) ? r.from : '', ...(/^https:\/\/[^\s"<>]{4,500}$/.test(r.link) ? {link: r.link} : {}), about: str(r.about), ...(str(r.tips) ? {tips: str(r.tips).slice(0, 1500)} : {}), ...(share?.nameOf(r.by) ? {by: share.nameOf(r.by)} : {}),
+    from: /^[\w-]{1,80}$/.test(r.from) ? r.from : '', ...(/^https:\/\/[^\s"<>]{4,500}$/.test(r.link) ? {link: r.link} : {}), about: str(r.about), ...(r.checked ? {checked: 1} : {}), ...(str(r.tips) ? {tips: str(r.tips).slice(0, 1500)} : {}), ...(share?.nameOf(r.by) ? {by: share.nameOf(r.by)} : {}),
     unanswered: arr(r.unanswered).map(str).filter(Boolean), warning: str(r.warning)}))));
 }
 const isPic = x => typeof x === 'string' && /^p[\w-]{1,60}$/.test(x);
@@ -1203,7 +1203,8 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['A recipe with no name always gets one now, even when the free AI is used up or there is no internet. Marinades, rubs and dressings with no steps get simple ones the same way.']],
+  ['This version', ['When the free AI is used up you can still add a recipe. The app writes a simple method itself, then the AI checks it again when it is back and everyone gets the better version. You can go back to your first one.']],
+  ['Build 117', ['A recipe with no name always gets one now, even when the free AI is used up or there is no internet. Marinades, rubs and dressings with no steps get simple ones the same way.']],
   ['Build 116', ['When you add a marinade, the check page shows how much meat it is for, and puts it in the note. If the recipe does not say, the app works it out from the amounts, and you can change it there. It works without the AI.']],
   ['Build 115', ['When you add a recipe, the app looks for anything worth a note, such as how much meat a marinade is for or how long it keeps, and adds it if there is. You see it before you publish, and can take it out. It only uses what the recipe says.']],
   ['Build 114', ['Short forms and American names are written out in words you will know: EVOO is extra virgin olive oil, cilantro is coriander, cornstarch is cornflour, and a stick of butter is 113 g.', 'Dried basil, marjoram and Italian seasoning weigh closer to what they really do in new recipes.']],
@@ -1341,7 +1342,7 @@ function viewRecipe(r) {
     h('div', {class: 'row quickrow'}, mark('fav'), h('button', {onclick: () => shareText(r.name, asText(r))}, WEB ? 'Copy recipe' : 'Send to someone')),
     planned && planned.ready > Date.now() ? h('p', {class: 'sub', id: 'plannedfor', style: 'margin:8px 0 0'}, planned.began ? `Cooking now, ready about ${when(planned.ready)}.` : `Planned to eat ${when(planned.eat)}. ${leadOf(planned.items).at > Date.now() ? 'Start' : 'Start time was'} ${when(leadOf(planned.items).at)}.`) : null, planned && planned.ready > Date.now() ? h('button', {class: 'link', id: 'seeplan', onclick: () => openUp('planbox')}, 'See the plan') : null,
     way ? h('div', {class: 'opts', id: 'waytop'}, fold('wayopt', 'Cook it another way', wayBusy, way)) : null,
-    changedBox(r), r.about ? h('div', {class: 'note'}, h('strong', {}, 'What you changed'), '\n' + r.about, recipes.has(r.from) ? h('div', {}, h('button', {class: 'link', onclick: () => { location.hash = r.from; }}, 'See the original')) : null) : null,
+    againBox(r), changedBox(r), r.about ? h('div', {class: 'note'}, [AI_STEPS, AI_SAUCE, PLAIN_STEPS].includes(r.about) ? r.about : [h('strong', {}, 'What you changed'), '\n' + r.about], recipes.has(r.from) ? h('div', {}, h('button', {class: 'link', onclick: () => { location.hash = r.from; }}, 'See the original')) : null) : null,
     jumpBar([r.ingredients.length && ['ingredients', 'Ingredients'], steps.length && ['method', 'Method'], ['morebox', 'More options']]),
     didBox(r), noticeLine(r), more.lastTime(r),
     v ? h('p', {class: 'note', id: 'showing'}, `This is ${WAYS[c]}, written by AI, so check the temperatures. `, h('button', {class: 'link', onclick: () => openUp('wayopt')}, 'Change')) : null,
@@ -1492,7 +1493,8 @@ const NO_STEPS = 'The cooking steps were missing, so the AI wrote some', ASK_STE
 const noMethod = r => r.ingredients.length > 1 && r.type !== 'Rubs' && !r.steps.some(s => !/^(notes?|tips?|optional)\b\s*[:\-]/i.test(s) && Sorter.acts(s));
 const writing = r => noMethod(r) && [working[r.id]?.want, my(r.id).ask?.want].includes(NO_STEPS);
 const methodPanel = r => !noMethod(r) ? null : writing(r) ? changePanel(r) : h('section', {class: 'panel', id: 'nomethod'}, h('h3', {}, 'This recipe has no cooking steps'), h('p', {}, 'They were not in what was added. The AI can write some from the ingredients, and you check them before they are saved. If you have the real steps, add those instead.'),
-  h('div', {class: 'row'}, h('button', {class: 'main', id: 'writesteps', onclick: () => workOut(r, NO_STEPS)}, 'Write the steps for me'), h('button', {onclick: () => { location.hash = 'edit-' + r.id; }}, 'Add them myself')));
+  h('div', {class: 'row'}, h('button', {class: 'main', id: 'writesteps', onclick: () => workOut(r, NO_STEPS)}, 'Write the steps for me'), h('button', {onclick: () => { location.hash = 'edit-' + r.id; }}, 'Add them myself')),
+  Method.methodFor(r.name, rawOf(r).ing) ? h('button', {class: 'link', id: 'plainsteps', onclick: () => { const d = draftOf(r), p = Method.methodFor(r.name, rawOf(r).ing); d.steps = [...p.steps, ...Calc.lines(d.steps)].join('\n'); if (!str(d.heat) && p.heat) d.heat = String(p.heat); if (!str(d.core) && p.core) d.core = String(p.core); keepDraft(); location.hash = 'edit-' + r.id; say('This is a simple method. Check it, then save.'); }}, 'Use a simple method without the AI') : null);
 const noIng = r => share?.work && (!r.ingredients.length && r.steps.length || r.typed && r.ingredients.length && Sorter.lost(rawOf(r).ing, rawOf(r).steps)) ? h('section', {class: 'panel', id: 'noing'}, h('h3', {}, r.ingredients.length ? 'Some ingredients may be missing' : 'No ingredients were found'), reading ? [h('p', {role: 'status'}, reading), h('button', {onclick: stopRead}, 'Cancel')] : [h('p', {}, 'They may have ended up in the steps. An AI can sort it out, and you check it before it is saved.'), h('button', {class: 'main', id: 'fixsaved', onclick: () => fixSaved(r)}, 'Sort this recipe out')]) : null;
 async function smaller(file) {
   const im = await createImageBitmap(file); let side = 1600, out = '';
@@ -1634,7 +1636,7 @@ async function fillAmounts(d) {
       const made = `${t} ${at.line.trim().replace(/^[-*\u2022]\s*/, '')} (suggested amount)`, [i] = Calc.ingredients(made); if (!(i?.amount > 0) || i.amount > 20000) continue; rows[at.n] = made; n++;
     }
     if (n) { d.ing = rows.join('\n'); if (!num(d.serves)) d.serves = String(num(a.serves) > 0 && num(a.serves) <= 50 ? num(a.serves) : 4); } return n || -1;
-  } catch (e) { console.warn(e.message); return -1; }
+  } catch (e) { console.warn(e.message); later(d, e); return -1; }
 }
 async function askTimes(d) {
   try {
@@ -1654,7 +1656,49 @@ Answer with only this JSON code block:
 {"bbq": 1, "works": "yes", "why": "the weight, the heat and how long that usually takes, in one sentence", "prepMin": "a number of minutes", "cookMin": "a number of minutes"}
 \`\`\``), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 45000))]), x => num(x.cookMin) > 0);
     return a && num(a.cookMin) <= 2880 ? {cook: Math.round(num(a.cookMin)), prep: num(a.prepMin) > 0 && num(a.prepMin) <= 600 ? Math.round(num(a.prepMin)) : null} : null;
-  } catch (e) { console.warn(e.message); return null; }
+  } catch (e) { console.warn(e.message); later(d, e); return null; }
+}
+// ---- Recipes saved while the AI was used up, or out of reach. Each one is checked once the AI is back, and everyone gets the better version.
+const aiBack = () => { const t = new Date(); return Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1, 0, 2 + Math.floor(Math.random() * 15)); };      // the free AI starts again at midnight UTC
+const later = (d, e) => { if (e && ['bad', 'off', 'not found'].includes(e.code)) return; if (d.later !== 'spent') d.later = e?.code === 'spent' ? 'spent' : 'net'; };
+const lookKey = r => JSON.stringify([r.name, r.raw?.ing, r.raw?.steps, r.tips || '']);
+let rechecking = false;
+// Whether someone has started changing a saved recipe and not saved it. Only looking at one also makes a draft.
+const editing = r => { const d = drafts[r.id], o = rawOf(r); return !!d && (str(d.name) !== r.name || str(d.ing) !== str(o.ing) || str(d.steps) !== str(o.steps) || str(d.tips) !== str(r.tips)); };
+async function checkAgain() {
+  const all = arr(jotted('again', [])), put = (id, o) => jot('again', arr(jotted('again', [])).flatMap(y => y.id !== id ? [y] : o ? [{...y, ...o}] : []));
+  if (rechecking || filling || saving || noting || !share?.work || !navigator.onLine || document.hidden) return; const e = all.find(y => y.at <= Date.now()); if (!e) return;
+  const r = recipes.get(e.id); if (!r || lookKey(r) !== e.key || r.checked) return put(e.id);      // deleted, or changed by hand since: left alone
+  if (editing(r) || my(r.id).plan || ['#' + r.id, '#cook-' + r.id, '#edit-' + r.id].includes(location.hash)) return put(e.id, {at: Date.now() + 5 * MIN});      // in use just now
+  rechecking = true;
+  const d = {name: r.name, nameRead: e.named ? r.name : '', type: r.type, ing: r.raw.ing, steps: r.raw.steps, tips: str(r.tips), whole: e.whole, serves: r.servesGuess || !r.serves ? '' : String(r.serves), heat: e.mixed ? '' : str(r.cookTempC), core: e.mixed ? '' : str(r.coreTempC), times: {}, again: true};
+  try {
+    if (e.mixed) d.steps = Calc.lines(d.steps).filter(s => !Calc.lines(e.mixed).includes(s)).join('\n');
+    if (Sorter.lost(d.ing, e.mixed ? '' : d.steps) && !(e.mixed && Calc.ingredients(d.ing).length)) { const x = await sortWords(e.whole || [d.name, d.ing, d.steps].join('\n')); if (x) { d.ing = x.ing; if (x.steps) d.steps = x.steps; } }
+    if (e.named || needsSteps(d)) await finishOff(d); if (d.later) throw Object.assign(new Error('later'), {code: d.later});
+    if (noAmount(d.ing).length) await fillAmounts(d); if (d.later) throw Object.assign(new Error('later'), {code: d.later});
+    if (!d.est && r.timesGuess && Calc.lines(d.steps).length && Calc.cookIn({name: d.name, type: d.type, steps: Calc.lines(d.steps)}) === 0) d.est = await askTimes(d);
+    const t = await askNote(d).catch(() => ''); if (t && !str(d.tips).includes(t)) d.tips = [str(d.tips), t].filter(Boolean).join('\n');
+    if (e.mixed && !byAI(d)) d.steps = r.raw.steps;      // no better method came back, so the simple one stays
+    const now = recipes.get(r.id); if (!now || lookKey(now) !== e.key || editing(now) || my(r.id).plan) { put(e.id, {at: Date.now() + 5 * MIN}); return; }
+    const main = r.meatGrams, x = clean({...r, name: d.name, type: d.type, tips: d.tips, raw: {ing: d.ing, steps: d.steps}, ingredients: d.ing === r.raw.ing ? r.ingredients : Calc.ingredients(d.ing), steps: Calc.lines(d.steps), gaps: d.steps === r.raw.steps ? r.gaps : null, versions: d.steps === r.raw.steps ? r.versions : {},
+      about: byAI(d) ? Sorter.makes(d.name) ? AI_SAUCE : AI_STEPS : r.about, ...(d.est ? {prepMin: d.est.prep || r.prepMin, cookMin: byAI(d) ? d.est.cook : d.est.cook || r.cookMin, timesGuess: 'cp'} : {}), cookTempC: num(d.heat), coreTempC: num(d.core), meatGrams: d.ing === r.raw.ing ? main : Calc.ingredients(d.ing).find(i => i.main)?.grams || null, checked: 1});
+    if (!x || !x.ingredients.length && r.ingredients.length || !x.steps.length && r.steps.length) return put(e.id);      // never swapped for something with less in it
+    const same = lookKey(x) === lookKey(r), what = [x.name !== r.name && 'name', d.steps !== r.raw.steps && 'method', d.ing !== r.raw.ing && 'ingredients', str(x.tips) !== str(r.tips) && 'note'].filter(Boolean); put(e.id); if (same) return;
+    const m = {...my(r.id), changed: Date.now(), own: {}, ask: null, first: r, better: what}; await save((s, t) => { s.put(x); t.put(m); });
+    recipes.set(x.id, x); mine.set(x.id, m); delete sizing[x.id]; delete cooker[x.id]; delete drafts[x.id]; keepDraft(); await share.redo(x.id);
+    if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { if (!location.hash || ['#recipes', '#all'].includes(location.hash)) draw(true); say(`The AI is back, and has checked ${x.name} again.`); }
+  } catch (err) { console.warn('again', err?.message); const n = e.tries + 1; if (err?.code === 'spent') put(e.id, {at: aiBack(), why: 'spent'}); else put(e.id, n > 5 ? null : {tries: n, at: Date.now() + 30 * MIN * n}); }
+  finally { rechecking = false; if (arr(jotted('again', [])).some(y => y.at <= Date.now())) setTimeout(checkAgain, 4000); }
+}
+const listOf = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0];
+// On the recipe: that it will be checked again, or what was changed when it was.
+function againBox(r) {
+  const e = arr(jotted('again', [])).find(y => y.id === r.id), m = my(r.id); if (e && lookKey(r) === e.key) return h('p', {class: 'sub', id: 'later', style: 'margin:14px 0'}, `The AI has not checked this yet. ${e.why === 'spent' && e.at > Date.now() ? `It will after ${new Date(e.at).toLocaleTimeString('en-NZ', {hour: 'numeric'}).replace(/\s/g, ' ')}, the next time the app is open.` : 'It will the next time the app is open and the AI is free.'}`);
+  if (!m.first?.ingredients || !arr(m.better).length) return null;
+  return h('div', {class: 'note', id: 'better'}, h('strong', {}, 'Checked again by the AI'), h('p', {style: 'margin:4px 0 0'}, `It changed the ${listOf(m.better)}. Have a look, and check any temperatures.`), h('div', {class: 'row'},
+    h('button', {onclick: async () => { if (await setMine(r.id, {first: null, better: null})) { draw(true); say('Kept.', false, () => setMine(r.id, {first: m.first, better: m.better})); } }}, 'Keep it'),
+    h('button', {class: 'link', onclick: async () => { const old = m.first; if (await replaceRecipe(r, {...old, checked: 1})) { await setMine(r.id, {first: null, better: null}); draw(true); say('Your first version is back. Only your copy changes.'); } }}, 'Use my first version')));
 }
 const noAmountBox = r => { const l = r.typed && share ? noAmount(draftOf(r).ing) : []; return l.length ? h('div', {class: 'panel', id: 'noamounts'}, h('p', {}, `${l.length === 1 ? 'One ingredient has' : `${l.length} ingredients have`} no amount. The app can work ${l.length === 1 ? 'it' : 'them'} out for you to check.`), h('button', {id: 'fillamounts', disabled: !!filling, onclick: async () => {
   if (filling) return; filling = true; draw(); const d = draftOf(r), n = await fillAmounts(d); filling = false; if (n > 0) { d.read = true; keepDraft(); if (location.hash === '#' + r.id) { location.hash = 'edit-' + r.id; return; } } else say('The amounts could not be worked out just now. Check your internet, or try again later.', true); draw(); }}, filling ? 'Working them out\u2026' : 'Work out the amounts')) : null; };
@@ -1674,7 +1718,7 @@ const thin = x => x.type !== 'Rubs' && x.ingredients.length > 3 && x.steps.lengt
 async function writeIt() {
   const d = draftOf(), was = {steps: d.steps, times: d.times, finished: d.finished, wrote: d.wrote, made: d.made}; if (!navigator.onLine) return say('The app needs internet to write the method.', true);
   $('writeit').disabled = true; $('writeit').textContent = 'Writing the method\u2026'; Object.assign(d, {steps: '', times: {}, finished: ''}); await saveTyped(null);
-  if (!byAI(d)) { Object.assign(d, was); keepDraft(); await saveTyped(null); return say('That did not work this time. Your own steps are still there.', true); }
+  if (!byAI(d) && !d.mixed) { Object.assign(d, was); keepDraft(); await saveTyped(null); return say('That did not work this time. Your own steps are still there.', true); }
   say('The app wrote a method. Check it before you publish.', false, () => { Object.assign(d, was); keepDraft(); saveTyped(null); });
 }
 // Reads a new recipe for anything worth a note, while it is being checked. Nothing waits for it, and nothing is added if nothing is needed.
@@ -1684,10 +1728,8 @@ const HINTS = /\b(?:(?:is |enough |makes enough )?for (?:about |up to )?\d|enoug
 // The words it came from, unless another recipe has been typed over it since.
 const wholeOf = d => { const w = str(d.whole).toLowerCase(), l = Calc.ingredients(str(d.ing)).map(i => i.item.toLowerCase().split(/[^a-z\u00c0-\u024f]+/).filter(x => x.length > 3).pop()).filter(Boolean); return l.filter(x => w.includes(x)).length * 2 >= l.length ? str(d.whole) : ''; };
 const noteKey = d => [d.name, d.ing, d.steps].map(str).join('\n');
-async function findNote(d) {
-  const key = noteKey(d), had = str(d.tips), auto = had && (had === d.meatLine || had === Sorter.enoughFor(str(d.name), d.ing)); if (!share?.work || !navigator.onLine || noting === d || d.noted === str(d.name) + str(d.whole).length || had && !auto || !HINTS.test(wholeOf(d)) && !HINTS.test(Calc.lines(d.ing).filter(l => /[:(]/.test(l)).join(' '))) return;
-  noting = d; let t = '';
-  try {
+async function askNote(d) {
+    if (!share?.work || !HINTS.test(wholeOf(d)) && !HINTS.test(Calc.lines(d.ing).filter(l => /[:(]/.test(l)).join(' '))) return '';
     const a = Calc.readAnswer(await Promise.race([share.work(`Does this recipe need a short note for whoever cooks it? Most do not.
 
 Name: ${str(d.name).slice(0, 120)}
@@ -1707,8 +1749,15 @@ Answer with only this JSON code block:
 \`\`\`json
 {"bbq": 1, "works": "yes", "note": ""}
 \`\`\``, true), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 60000))]), x => typeof x.note === 'string');
-    t = Calc.spell(tidyRead(str(a?.note).replace(/\u2011/g, '-').replace(/\s+/g, ' '))).slice(0, 300); if (/^(?:none|no note|n\/?a|null|not needed)\b/i.test(t) || !grounded(t, d)) t = '';
-  } catch (e) { console.warn(e?.message); } finally { noting = null; }
+    let t = Calc.spell(tidyRead(str(a?.note).replace(/\u2011/g, '-').replace(/\s+/g, ' '))).slice(0, 300); if (/^(?:none|no note|n\/?a|null|not needed)\b/i.test(t) || !grounded(t, d)) t = '';
+    return t;
+}
+async function findNote(d) {
+  const key = noteKey(d), had = str(d.tips), auto = had && (had === d.meatLine || had === Sorter.enoughFor(str(d.name), d.ing)); if (!share?.work || !navigator.onLine || noting === d || d.noted === str(d.name) + str(d.whole).length || had && !auto || !HINTS.test(wholeOf(d)) && !HINTS.test(Calc.lines(d.ing).filter(l => /[:(]/.test(l)).join(' '))) return;
+  noting = d; let t = '';
+  try {
+    t = await askNote(d);
+  } catch (e) { console.warn(e?.message); later(d, e); } finally { noting = null; }
   if (drafts.new !== d || noteKey(d) !== key || saving) return; d.noted = str(d.name) + str(d.whole).length;      // published, or changed, before it was done
   if (t && str(d.tips) === had) { d.tips = had && !(had.match(/\d+/g) || []).every(n => t.includes(n)) ? had + '\n' + t : t; d.noteAI = d.tips; d.noteWas = d.tips === t ? '' : had; }
   keepDraft(); if (location.hash === '#review' && toReview) { toReview = clean({...toReview, tips: str(d.tips)}); const y = scrollY, on = document.activeElement?.id; draw(true); scrollTo(0, y); if (on) $(on)?.focus({preventScroll: true}); }
@@ -1720,7 +1769,7 @@ function viewReview() {
   const d = draftOf(), x = toReview; if (!x || x.name !== str(d.name) || str(d.ing) !== x.raw.ing || str(d.steps) !== x.raw.steps) return [h('h2', {}, 'Check your recipe'), h('p', {class: 'late'}, str(d.name) ? 'Your recipe is still in the form.' : 'There is no recipe to check.'), h('button', {class: 'main', onclick: () => location.replace('#add')}, str(d.name) ? 'Back to the form' : 'Add a recipe')];
   const facts = [['Goes in', d.section === 'keep' ? '' : sections().find(s => s.id === (d.section === 'auto' ? guess(x) : d.section))?.name], ['Serves', servesText(x)], ['Prep', x.prepMin && aboutTime(x, 'p') + mins(x.prepMin)], ['Cook', x.cookMin && aboutTime(x, 'c') + mins(x.cookMin)], ['Heat', x.cookTempC && x.cookTempC + ' \u00b0C'], ['Meat temp', x.coreTempC && x.coreTempC + ' \u00b0C']].filter(f => f[1]), back = () => fromForm ? history.back() : location.replace('#add');
   const made = str(d.ing).split('(suggested amount)').length - 1, none = share ? noAmount(d.ing).length : 0;
-  const check = [d.nameMade && d.nameMade === x.name && 'There was no name, so the app made one from the ingredients. Tap Change it to use your own.', d.mixed && str(d.steps).includes(d.mixed) && 'There were no steps, so the app put in the usual ones. Check they are how you make it.', made && `The app worked out ${count(made, 'missing amount')}. ${made === 1 ? 'It is' : 'They are'} marked as suggested, so check ${made === 1 ? 'it' : 'them'}.`, none && `${count(none, 'ingredient')} still ${none === 1 ? 'has' : 'have'} no amount. You can add ${none === 1 ? 'it' : 'them'}, or publish it like this.`, !x.ingredients.length && 'There are no ingredients. Tap Change it to add them.', byAI(d) && 'There were no steps, so an AI wrote these from the ingredients. Check them, and change anything that is not how you make it.', !x.steps.length && 'There are no steps.', thin(x) && 'The method is very short.', (l => l.length && `Not everyone will know what ${l.slice(0, 3).join(' or ')} means. Tap Change it to write it out in full.`)(Calc.shorts(str(d.ing))), x.servesGuess && servesText(x) && 'You did not say how many it serves, so the app worked it out.', x.timesGuess && `The app worked out the ${x.timesGuess === 'c' ? 'cooking time' : x.timesGuess === 'p' ? 'prep time' : 'prep and cooking times'}. Change ${x.timesGuess.length > 1 ? 'them' : 'it'} if you know better.`].filter(Boolean);
+  const check = [d.later && share && (d.later === 'spent' ? 'The free AI has run out for today. You can publish this now, and the AI checks it again when it is back.' : 'The AI could not be reached. You can publish this now, and it gets checked again later.'), d.nameMade && d.nameMade === x.name && 'There was no name, so the app made one from the ingredients. Tap Change it to use your own.', d.mixed && str(d.steps).includes(d.mixed) && 'There were no steps, so the app wrote a simple method. Check it, and change anything that is not how you make it.', made && `The app worked out ${count(made, 'missing amount')}. ${made === 1 ? 'It is' : 'They are'} marked as suggested, so check ${made === 1 ? 'it' : 'them'}.`, none && `${count(none, 'ingredient')} still ${none === 1 ? 'has' : 'have'} no amount. You can add ${none === 1 ? 'it' : 'them'}, or publish it like this.`, !x.ingredients.length && 'There are no ingredients. Tap Change it to add them.', byAI(d) && 'There were no steps, so an AI wrote these from the ingredients. Check them, and change anything that is not how you make it.', !x.steps.length && 'There are no steps.', thin(x) && 'The method is very short.', (l => l.length && `Not everyone will know what ${l.slice(0, 3).join(' or ')} means. Tap Change it to write it out in full.`)(Calc.shorts(str(d.ing))), x.servesGuess && servesText(x) && 'You did not say how many it serves, so the app worked it out.', x.timesGuess && `The app worked out the ${x.timesGuess === 'c' ? 'cooking time' : x.timesGuess === 'p' ? 'prep time' : 'prep and cooking times'}. Change ${x.timesGuess.length > 1 ? 'them' : 'it'} if you know better.`].filter(Boolean);
   const twin = doubleOf(x), by = share && (d.by != null ? share.nameOf(d.by) : share.name());
   return [h('h2', {}, 'Check your recipe'), h('p', {id: 'notyet'}, share ? 'Nobody else can see it yet. This is how it will look.' : 'It is not saved yet. This is how it will look.'), twin ? h('div', {class: 'note', id: 'double'}, h('strong', {}, 'This may already be here'), h('p', {style: 'margin:4px 0 0'}, `It looks a lot like ${twin.name}. You can still publish yours if it is different.`), h('button', {class: 'link', onclick: () => { location.hash = twin.id; }}, 'See that one')) : null, check.length ? h('ul', {class: 'todo', id: 'tocheck'}, check.map(t => h('li', {}, t))) : null,
     noting === d ? h('p', {class: 'sub', id: 'notewait', role: 'status'}, 'Looking for anything worth a note\u2026') : d.noteAI && d.noteAI === str(d.tips) ? h('p', {id: 'noteadded', style: 'margin:0 0 20px'}, 'The app added a note, above the ingredients. ', h('button', {class: 'link', onclick: () => { const was = d.tips; d.tips = str(d.noteWas); toReview = clean({...x, tips: d.tips}); keepDraft(); draw(true); say('Note taken out.', false, () => { d.tips = was; toReview = clean({...x, tips: was}); keepDraft(); draw(true); }); }}, 'Take it out')) : null, thin(x) && !byAI(d) && share?.work ? h('p', {style: 'margin:0 0 20px'}, h('button', {id: 'writeit', onclick: writeIt}, 'Let the app write the method')) : null,
@@ -1754,13 +1803,14 @@ async function saveTyped(r, publish) {
   const asIs = [d.name, d.ing, d.steps].map(str).join('\n');
   if (!r && !publish && share?.work && navigator.onLine && read.length > 1 && d.finished !== asIs && (needsSteps(d) || fixName(d))) {
     if (filling) return; filling = true; const b = $('add-save'), no = needsSteps(d); if (b) { b.disabled = true; b.textContent = no ? 'Writing the steps\u2026' : 'Finding a name\u2026'; } say(no ? 'There are no cooking steps, so the app is writing some. This takes about 20 seconds.' : 'The app is finding a name for it. This takes about 10 seconds.', true);
-    try { await finishOff(d); } catch (e) { console.warn(e?.message); } filling = false; d.finished = [d.name, d.ing, d.steps].map(str).join('\n'); keepDraft();
+    try { await finishOff(d); } catch (e) { console.warn(e?.message); later(d, e); } filling = false; d.finished = [d.name, d.ing, d.steps].map(str).join('\n'); keepDraft();
     if (!/^#(add|review)$/.test(location.hash) || drafts.new !== d) return; if (location.hash !== '#review') draw(true); return saveTyped(r);
   }
   // The AI may be used up for the day, or there may be no internet. A plain name and, for something only mixed, a plain method are made without it.
   if (!r && !publish && read.length > 1) {
-    const called = fixName(d) ? Sorter.nameFor(d.ing, [wholeOf(d), name].join('\n')) : '', mix = needsSteps(d) ? Sorter.mixOnly(called || name) : [];
-    if (called || mix.length) { if (called) d.nameMade = d.name = called; if (d.type === 'Other' && !d.chose) d.type = Sorter.type(str(d.name), d.ing); if (mix.length) { d.steps = [...mix, ...Calc.lines(d.steps).filter(s => !Sorter.scrap(s))].join('\n'); d.times = {}; d.mixed = mix.join('\n'); } d.finished = [d.name, d.ing, d.steps].map(str).join('\n'); keepDraft(); if ($('add-steps')) draw(true); return saveTyped(r); }
+    const called = fixName(d) ? Sorter.nameFor(d.ing, [wholeOf(d), name].join('\n')) : '', plan = needsSteps(d) ? Method.methodFor(called || name, d.ing) : null, mix = plan?.steps || [];
+    if ((called || needsSteps(d)) && !navigator.onLine) later(d);
+    if (called || mix.length) { if (called) d.nameMade = d.name = called; if (d.type === 'Other' && !d.chose) d.type = Sorter.type(str(d.name), d.ing); if (mix.length) { d.steps = [...mix, ...Calc.lines(d.steps).filter(s => !Sorter.scrap(s))].join('\n'); d.times = {}; d.mixed = mix.join('\n'); d.est = {prep: plan.prep, cook: plan.cook}; d.timed = d.steps; if (!str(d.heat) && plan.heat) d.heat = String(plan.heat); if (!str(d.core) && plan.core) d.core = String(plan.core); } d.finished = [d.name, d.ing, d.steps].map(str).join('\n'); keepDraft(); if ($('add-steps')) draw(true); return saveTyped(r); }
   }
   if (!name) return stop(wrongIn(d, 'name'), 'name');
   if (!ing.length && !steps.length) return stop('Add some ingredients or steps first.', 'ing');
@@ -1773,7 +1823,7 @@ async function saveTyped(r, publish) {
   const whole = [name, d.ing, d.steps].map(str).join('\n');
   if (!r && !publish && share?.work && d.looked !== whole && Sorter.lost(d.ing, d.steps)) {
     if (filling) return; filling = true; const b = $('add-save'); if (b) { b.disabled = true; b.textContent = 'Sorting out the ingredients\u2026'; } say('Some ingredients are missing or in the steps, so the app is sorting them out. This takes about 20 seconds.', true);
-    let x = null; try { x = await sortWords(whole); } catch (e) { console.warn(e?.message); } filling = false;
+    let x = null; try { x = await sortWords(whole); } catch (e) { console.warn(e?.message); later(d, e); } filling = false;
     if (x) { d.ing = x.ing; if (x.steps) { d.steps = x.steps; d.times = {}; } d.read = true; } d.looked = [name, d.ing, d.steps].map(str).join('\n'); keepDraft();
     if (!/^#(add|review)$/.test(location.hash) || drafts.new !== d) return; if (location.hash !== '#review') draw(true); return saveTyped(r);
   }
@@ -1795,7 +1845,7 @@ async function saveTyped(r, publish) {
     if (m) { d.meat = m; d.meatSays = m.text; d.meatLine = Sorter.forLine(name, m, m.text); d.tips = [d.meatLine, str(d.tips)].filter(Boolean).join('\n'); if (!str(d.serves) || d.servesAI === str(d.serves)) d.serves = String(Math.max(1, Math.round(m.grams / 180))); }
     else if (!str(d.tips)) d.tips = Sorter.enoughFor(name, d.ing);
   }
-  const x = clean({...(r || {}), id, name, tips: str(d.tips), typed: true, raw: {ing: d.ing, steps: d.steps}, ...(r ? {} : {link: d.link, ...(byAI(d) ? {about: Sorter.makes(name) ? AI_SAUCE : AI_STEPS} : {})}), type: !r && !d.chose && (d.type === 'Other' || Sorter.makes(name)) ? Sorter.type(name, d.ing) : d.type, serves: d.serves, servesGuess: !!r?.servesGuess && num(d.serves) === r.serves, prepMin: Calc.duration(d.prep) || d.est?.prep, cookMin: Calc.duration(d.cook) || d.est?.cook, timesGuess: (Calc.duration(d.cook) ? '' : 'c') + (Calc.duration(d.prep) ? '' : 'p'), cookTempC: d.heat, coreTempC: d.core,
+  const x = clean({...(r || {}), id, name, tips: str(d.tips), typed: true, raw: {ing: d.ing, steps: d.steps}, ...(r ? {} : {link: d.link, ...(byAI(d) ? {about: Sorter.makes(name) ? AI_SAUCE : AI_STEPS} : d.mixed && str(d.steps).includes(d.mixed) ? {about: PLAIN_STEPS} : {})}), type: !r && !d.chose && (d.type === 'Other' || Sorter.makes(name)) ? Sorter.type(name, d.ing) : d.type, serves: d.serves, servesGuess: !!r?.servesGuess && num(d.serves) === r.serves, prepMin: Calc.duration(d.prep) || d.est?.prep, cookMin: Calc.duration(d.cook) || d.est?.cook, timesGuess: (Calc.duration(d.cook) ? '' : 'c') + (Calc.duration(d.prep) ? '' : 'p'), cookTempC: d.heat, coreTempC: d.core,
     meatGrams: meat ? meat.grams : null, ingredients: ing, steps, gaps: {...(r?.gaps), photo: full ? gaps : null}});
   if (!r && !publish) { toReview = x; keepDraft(); findNote(d); say(''); if (location.hash === '#review') return draw(true); fromForm = true; location.hash = 'review'; return; }
   if (r) { const v = versionsAfter(r, x); if (Object.keys(v).length < Object.values(r.versions).filter(Boolean).length) Object.assign(x, clean({...x, versions: v})); }
@@ -1811,6 +1861,7 @@ async function saveTyped(r, publish) {
     await save((s, t) => { s.put(x); t.put(m); });
     recipes.set(id, x); mine.set(id, m); delete sizing[id]; delete cooker[id]; delete drafts[key]; keepDraft();
     say([`Saved ${name}${r ? '' : ' in ' + (sections().find(s => inOf(x).includes(s.id))?.name || 'All recipes')}.`, !r && share && (navigator.onLine ? 'Publishing it now.' : 'It will be published when you have internet.'), some && !full && 'Some steps had no time, so Work out when to start will use the prep and cook times.', planned && 'Your cooking plan was cleared, so plan it again.'].filter(Boolean).join(' '));
+    if (!r && share && d.later) jot('again', [...arr(jotted('again', [])).filter(y => y.id !== id), {id, why: d.later, at: d.later === 'spent' ? aiBack() : Date.now() + 10 * MIN, tries: 0, whole: wholeOf(d).slice(0, 9000), named: d.nameMade === name, mixed: d.mixed && str(d.steps).includes(d.mixed) ? d.mixed : '', key: lookKey(x)}].slice(-60));
     if (r) await share?.edited(id); else { if (share) more.queue(id, [...food, ...(d.tell ? from : [])]); share?.add([id]); }
     if (r) history.back(); else { toReview = null; if (fromForm) { fromForm = false; await new Promise(ok => { addEventListener('hashchange', ok, {once: true}); history.back(); }); } location.replace('#' + id); }      // so Back does not return to an empty form
   } catch (e) { console.error(e); say('That did not save. ' + SPACE, true); } finally { saving = false; }
@@ -1949,6 +2000,6 @@ opened.then(async () => {
   more.tidyPics();
   try { ml = localStorage.ml || ''; } catch {}
   if (!WEB || own().length) navigator.storage?.persist?.()?.catch?.(() => {});
-  draw(); if (broken.length) say(`${count(broken.length, 'recipe')} could not be opened. All the others are fine.`, true); incoming.start(); long?.start(); setTimeout(() => autoBackup().catch(e => console.error(e)), 15000); share?.start(); setTimeout(() => settings.send(), 8000); addEventListener('online', () => settings.send()); putBackMsg().catch(e => console.error(e)); if (SITE) navigator.serviceWorker?.register('sw.js').catch(e => console.warn(e.message));
+  draw(); if (broken.length) say(`${count(broken.length, 'recipe')} could not be opened. All the others are fine.`, true); incoming.start(); long?.start(); setTimeout(() => autoBackup().catch(e => console.error(e)), 15000); share?.start(); setTimeout(() => settings.send(), 8000); setTimeout(checkAgain, 10000); setInterval(checkAgain, 5 * MIN); addEventListener('online', () => setTimeout(checkAgain, 4000)); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(checkAgain, 4000); }); addEventListener('online', () => settings.send()); putBackMsg().catch(e => console.error(e)); if (SITE) navigator.serviceWorker?.register('sw.js').catch(e => console.warn(e.message));
 }).catch(e => { console.error(e); say('Your recipes could not be opened. Close the app and open it again.', true); });
 })();
