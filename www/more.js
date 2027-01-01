@@ -306,7 +306,7 @@ window.More = a => {
   const cooksOf = r => [photosOf(r), h('h3', {}, 'My cooks'), logs(r).map(x => logCard(r, x)), h('button', {id: 'tolog', onclick: () => go('log-' + r.id)}, 'Log a cook')];
   /* ---------- pages that belong together: one line in the menu, and a switch at the top ---------- */
   const TWINS = {plans: 'meal', 'meal-add': 'meal', temps: 'coals', 's-cooked': 'cooks', prices: 'shop', receipt: 'shop'};
-  const PAIRS = [[['meal', 'Plan a meal'], ['plans', 'My plans']], [['coals', 'Charcoal'], ['temps', 'Meat temperatures']], [['cooks', 'Logged'], ['s-cooked', 'Marked cooked']]];
+  const PAIRS = [[['meal', 'Plan a meal'], ['plans', 'My plans']], [['coals', 'Charcoal'], ['temps', 'Meat temps']], [['cooks', 'Logged'], ['s-cooked', 'Marked cooked']]];
   const tabs = at => { const l = PAIRS.find(l => l.some(x => x[0] === at)); return h('nav', {class: 'even tabs', 'aria-label': 'Pages that go together'}, l.map(([to, name]) => h('button', {'aria-current': to === at ? 'page' : null, onclick: () => { if (to !== at) location.replace('#' + to); }}, name))); };
   function viewCooks() {
     const list = [...recipes.values()].flatMap(r => logs(r).map(x => [r, x])).sort((x, y) => y[1].at - x[1].at);
