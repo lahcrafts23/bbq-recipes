@@ -129,7 +129,7 @@ function clean(r) {
   if (!r || typeof r !== 'object' || !str(r.id) || !/^[\w-]{1,80}$/.test(r.id) || !str(r.name)) return null;
   r = mended(r);
   const ver = v => v && (str(v.setup) || arr(v.steps).length) ? {setup: str(v.setup), steps: arr(v.steps).map(str).filter(Boolean), tempC: num(v.tempC), minutes: num(v.minutes), note: str(v.note)} : null;
-  return Calc.withServes(Calc.withMsg(Calc.justRub(reword({id: r.id, msg: r.msg === true, name: str(r.name), nameSuggested: !!r.nameSuggested, type: TYPES.includes(r.type) ? r.type : 'Other',
+  return Calc.withServes(Calc.withMsg(Calc.justRub(reword({id: r.id, msg: r.msg === true, name: str(r.name), nameSuggested: !!r.nameSuggested, type: !TYPES.includes(r.type) ? 'Other' : r.typed === true && r.type === 'Sauces and marinades' && /\b(?:marinade|glaze)$/i.test(str(r.name)) ? Sorter.type(str(r.name), str(r.raw?.ing)) : r.type,
     serves: num(r.serves), servesGuess: r.servesGuess === true && !!num(r.serves), meatGrams: num(r.meatGrams), timesGuess: /^(?:c|p|cp)$/.test(r.timesGuess) ? r.timesGuess : '', prepMin: num(r.prepMin), cookMin: num(r.cookMin), cookTempC: num(r.cookTempC), coreTempC: num(r.coreTempC), timedGrams: num(r.timedGrams),
     ingredients: Calc.regroup(arr(r.ingredients).filter(i => str(i?.item)).map(i => ({item: str(i.item), amount: num(i.amount), unit: str(i.unit), original: str(i.original), grams: num(i.grams), gPerMl: num(i.gPerMl), group: str(i.group), main: !!i.main}))),
     steps: arr(r.steps).map(str).filter(Boolean),
@@ -980,8 +980,9 @@ ${r.ingredients.map(i => `- ${i.group ? `[${i.group}] ` : ''}${[Calc.amount(i, 1
 Method:
 ${st.map((s, x) => `${x + 1}. ${w.minutes ? `[${Math.round(w.minutes[x])} min] ` : ''}${s}`).join('\n')}
 
-I have a meat thermometer${to === 'stove' ? ' and a kitchen scale' : ', a kitchen scale and smoking wood'}. I cook in New Zealand: use °C, grams and ml.
-${to === 'stove' ? 'In "setup", say which pan or pot to use and how big, how high the heat is (low, medium or high), and lid on or off. If the recipe relies on smoke or char, say how to get close to it, such as a hot pan or smoked paprika. This is indoors, so never burn or smoulder wood, wood chips or charcoal. For a tough or thick piece of meat, say to cut it up or braise it slowly if that is what it takes. Use null for "tempC".' : to === 'kettle' ? 'Call it the charcoal BBQ, not a kettle. In "setup", say how much charcoal, where it goes, the vents, the lid, and any smoking wood.' : to === 'gas' ? 'In "setup", say which burners to light, how hot, lid up or down, and how to add smoke if it suits.' : 'In "setup", say the oven setting (fan or not), the rack height and the tray. If the recipe relies on smoke or char, say how to get close to it.'}
+I have a meat thermometer${to === 'stove' || to === 'oven' ? ' and a kitchen scale' : ', a kitchen scale and smoking wood'}. I cook in New Zealand: use °C, grams and ml.
+${to === 'stove' ? 'In "setup", say which pan or pot to use and how big, how high the heat is (low, medium or high), and lid on or off. If the recipe relies on smoke or char, say how to get close to it, such as a hot pan or smoked paprika. This is indoors, so never burn or smoulder wood, wood chips or charcoal. For a tough or thick piece of meat, say to cut it up or braise it slowly if that is what it takes. Use null for "tempC".' : to === 'kettle' ? 'Call it the charcoal BBQ, not a kettle. In "setup", say how much charcoal, where it goes, the vents, the lid, and any smoking wood.' : to === 'gas' ? 'In "setup", say which burners to light, how hot, lid up or down, and how to add smoke if it suits.' : 'In "setup", say the oven setting (fan or not), the rack height and the tray. If the recipe relies on smoke or char, get close to it with smoked paprika, smoked salt or a hot finish under the grill. This is indoors, so never burn or smoulder wood chips, wood or charcoal in the oven.'}
+${to === 'kettle' || to === 'gas' ? 'Never heat a pot or pan of frying oil on the BBQ: if it spills it catches fire. If the recipe is deep fried, brush or spray the coated food with oil and cook it on a rack over indirect heat with the lid down instead, and say it will be less crisp. Soak no wood.' : ''}${to === 'stove' ? 'If it is a cake, bread, biscuits, pastry or anything else that needs dry heat all round it, answer "no" and say it needs the oven, unless it is a flat bread or a pancake that cooks well in a pan. Never pour batter into a pan of water.' : ''}
 Say honestly if it will not work well this way, and keep the food safe: never put marinade that touched raw meat on near the end of cooking.
 
 Start with a short, plain answer. Then finish with one JSON code block in exactly this shape, which my recipe app reads:
@@ -1019,15 +1020,17 @@ function showWay(r, k) {
   if (my(r.id).plan) setPlan(r, {cooker: k, began: null}); else draw(true);
 }
 // Drinks, rubs and cold things have nothing to swap, unless they came with other versions.
-const cookable = r => ways(r).length > 1 || !!r.steps.length && !['Rubs', 'Sauces and marinades'].includes(r.type) && guess(r) !== 'drinks';
+// Anything that gets heated can be tried another way. The AI says so if it would not work.
+const HEATED = /\b(?:cook\w*|bak(?:e|ed|ing)|roast\w*|grill\w*|fry|fried|frying|saut\S+|simmer\w*|boil\w*|smok(?:e|ed|ing|er)|oven|bbq|barbecue|sear\w*|steam\w*|poach\w*|brais\w*|coals|charcoal|air ?fry\w*)\b/i;
+const cookable = r => ways(r).length > 1 || r.type !== 'Rubs' && guess(r) !== 'drinks' && (r.type !== 'Sauces and marinades' || r.cookMin > 0) && r.steps.some(s => HEATED.test(s.replace(/\b(?:fried|smoked|cooked) \w+|until (?:cooked|smoking)|cooker\b/gi, ' ')));
 const ways = r => Object.keys(COOKERS).filter(k => k === 'photo' || r.versions[k]);
 function wayPanel(r) {
   const c = chosen(r), v = r.versions[c], conv = my(r.id).conv, job = working['way-' + r.id], want = conv?.to || job?.to || asking[r.id], have = ways(r), stop = t => h('button', {class: 'link', onclick: () => { delete asking[r.id]; pasteOpen = ''; setMine(r.id, {conv: null}); }}, t);
   if (!cookable(r) || locked(r.id) && have.length < 2) return null;
-  const name = {kettle: 'a charcoal BBQ', oven: 'an oven', gas: 'a normal BBQ', stove: 'a stovetop'}[want];
+  const own = Calc.cookedOn(r), name = {kettle: 'a charcoal BBQ', oven: 'an oven', gas: 'a normal BBQ', stove: 'a stovetop'}[want];
   return h('section', {class: 'panel', id: 'way', 'aria-label': 'Cook it another way'},
-    h('div', {class: 'ways', role: 'group', 'aria-label': 'Cook it on'}, Object.keys(COOKERS).filter(k => have.includes(k) || !locked(r.id) && !(k === 'stove' && Calc.onStove(r))).map(k => h('button', {'aria-pressed': String(want ? k === want : k === c), onclick: () => {
-      if (have.includes(k)) { if (conv || job) { say('Finish or cancel the version you are asking for first.'); return; } showWay(r, k); } else if (!conv && !job) { asking[r.id] = k; draw(); } }}, COOKERS[k], k === 'photo' && Calc.onStove(r) ? h('span', {class: 'small'}, 'On the stove') : have.includes(k) ? null : h('span', {class: 'small'}, ONLY_CLAUDE ? 'Ask Claude' : 'Make it')))),
+    h('div', {class: 'ways', role: 'group', 'aria-label': 'Cook it on'}, Object.keys(COOKERS).filter(k => have.includes(k) || !locked(r.id) && k !== own).map(k => h('button', {'aria-pressed': String(want ? k === want : k === c), onclick: () => {
+      if (have.includes(k)) { if (conv || job) { say('Finish or cancel the version you are asking for first.'); return; } showWay(r, k); } else if (!conv && !job) { asking[r.id] = k; draw(); } }}, COOKERS[k], k === 'photo' && own ? h('span', {class: 'small'}, own === 'stove' ? 'On the stove' : own === 'oven' ? 'In the oven' : COOKERS[own]) : have.includes(k) ? null : h('span', {class: 'small'}, ONLY_CLAUDE ? 'Ask Claude' : 'Make it')))),
     !want ? (v ? [h('p', {class: 'late'}, `Showing ${WAYS[c]}, written by AI${v.tempC || v.minutes ? ': ' + [v.tempC && v.tempC + ' °C', v.minutes && mins(v.minutes)].filter(Boolean).join(', ') : ''}.`), v.note ? h('p', {}, v.note) : null,
         h('button', {class: 'link', onclick: () => $('method')?.scrollIntoView({behavior: 'smooth'})}, 'Go to the method')] : null)
       : !conv && job ? h('div', {class: 'late', id: 'wayworking'}, h('p', {role: 'status'}, job.trouble || `Writing ${name} version. This can take up to a minute, so keep the app open.`), h('div', {class: 'row'}, job.trouble ? h('button', {class: 'main', onclick: () => workWay(r, job.to)}, 'Try again') : null, job.trouble ? h('button', {onclick: () => { delete working['way-' + r.id]; convert(r, job.to); }}, 'Use the Claude app instead') : null, h('button', {class: 'link', onclick: () => { delete working['way-' + r.id]; delete asking[r.id]; draw(true); }}, 'Cancel')))
@@ -1176,7 +1179,8 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['A line such as Serves: unclear is no longer taken as a cooking step, so the app now notices that the steps are missing and writes them.']],
+  ['This version', ['Cook it another way is now near the top of every recipe that can be cooked on something else, such as the charcoal BBQ, normal BBQ, oven or stovetop.', 'Recipes go in the right section more often. A dish called a marinade is no longer filed as a sauce, and toasting buns in the oven does not make it an oven recipe. You can see the section before you publish.']],
+  ['Build 109', ['A line such as Serves: unclear is no longer taken as a cooking step, so the app now notices that the steps are missing and writes them.']],
   ['Build 108', ['If a photo only shows the ingredients, the app now writes the cooking steps for you and finds a proper name. You check both before you publish, and the recipe says an AI wrote the steps.', 'Some answers from the AI were being thrown away for food that is not BBQ. Changing recipes, sorting them out and working out amounts should all work more often now.']],
   ['Build 107', ['A new logo. The app is for all kinds of cooking now, so an oven mitt takes over from the BBQ.']],
   ['Build 106', ['Every recipe is now checked for missing ingredients, however it is added. If any are missing or ended up in the steps, the app sorts them out before you see it, and checks again before you publish.', 'When you add a recipe, the app asks who is adding it on the page where you check it, just before you publish.', 'Photo or video always opens ready to pick, even if something sent to Claude was left unfinished.']],
@@ -1305,6 +1309,7 @@ function viewRecipe(r) {
     r.servesGuess && servesText(r) ? h('p', {class: 'sub', id: 'servesguess', style: 'margin:8px 0 0'}, 'The app worked out how many it serves. ', h('button', {class: 'link', onclick: () => { location.hash = 'edit-' + r.id; }}, 'Change it')) : null,
     h('div', {class: 'row quickrow'}, mark('fav'), h('button', {onclick: () => shareText(r.name, asText(r))}, WEB ? 'Copy recipe' : 'Send to someone')),
     planned && planned.ready > Date.now() ? h('p', {class: 'sub', id: 'plannedfor', style: 'margin:8px 0 0'}, planned.began ? `Cooking now, ready about ${when(planned.ready)}.` : `Planned to eat ${when(planned.eat)}. ${leadOf(planned.items).at > Date.now() ? 'Start' : 'Start time was'} ${when(leadOf(planned.items).at)}.`) : null, planned && planned.ready > Date.now() ? h('button', {class: 'link', id: 'seeplan', onclick: () => openUp('planbox')}, 'See the plan') : null,
+    way ? h('div', {class: 'opts', id: 'waytop'}, fold('wayopt', 'Cook it another way', wayBusy, way)) : null,
     changedBox(r), r.about ? h('div', {class: 'note'}, h('strong', {}, 'What you changed'), '\n' + r.about, recipes.has(r.from) ? h('div', {}, h('button', {class: 'link', onclick: () => { location.hash = r.from; }}, 'See the original')) : null) : null,
     jumpBar([r.ingredients.length && ['ingredients', 'Ingredients'], steps.length && ['method', 'Method'], ['morebox', 'More options']]),
     didBox(r), noticeLine(r), more.lastTime(r),
@@ -1315,7 +1320,6 @@ function viewRecipe(r) {
     steps.length ? [h('h3', {id: 'method', 'data-jump': ''}, 'Method'), h('p', {class: 'note stepnote', hidden: true}, ''), h('div', {id: 'steplist'}, stepList(r, c))] : null, v ? null : methodPanel(r),
     h('h3', {id: 'morebox', 'data-jump': ''}, 'More options'),
     h('div', {class: 'opts'}, h('div', {class: 'even'}, mark('cooked'), mark('want')),
-      way ? fold('wayopt', 'Cook it another way', wayBusy, way) : null,
       hasPlan ? fold('planbox', 'Work out when to start', planned, planPanel(r), more.mealLink(r)) : steps.length ? more.mealLink(r) : null, more.weekLink(r),
       r.ingredients.length && !writing(r) ? fold('changeit', 'Ask for a change', changing, changePanel(r)) : null,
       r.swaps.length ? h('details', {}, h('summary', {}, 'Ingredient swaps'), h('div', {}, r.swaps.map(s => h('p', {}, h('strong', {}, `${s.from}: `), `use ${s.to}. ${s.how}`)))) : null,
@@ -1626,7 +1630,7 @@ function doubleOf(x) {
 }
 function viewReview() {
   const d = draftOf(), x = toReview; if (!x || x.name !== str(d.name) || str(d.ing) !== x.raw.ing || str(d.steps) !== x.raw.steps) return [h('h2', {}, 'Check your recipe'), h('p', {class: 'late'}, str(d.name) ? 'Your recipe is still in the form.' : 'There is no recipe to check.'), h('button', {class: 'main', onclick: () => location.replace('#add')}, str(d.name) ? 'Back to the form' : 'Add a recipe')];
-  const facts = [['Serves', servesText(x)], ['Prep', x.prepMin && aboutTime(x, 'p') + mins(x.prepMin)], ['Cook', x.cookMin && aboutTime(x, 'c') + mins(x.cookMin)], ['Heat', x.cookTempC && x.cookTempC + ' \u00b0C'], ['Meat temp', x.coreTempC && x.coreTempC + ' \u00b0C']].filter(f => f[1]), back = () => fromForm ? history.back() : location.replace('#add');
+  const facts = [['Goes in', d.section === 'keep' ? '' : sections().find(s => s.id === (d.section === 'auto' ? guess(x) : d.section))?.name], ['Serves', servesText(x)], ['Prep', x.prepMin && aboutTime(x, 'p') + mins(x.prepMin)], ['Cook', x.cookMin && aboutTime(x, 'c') + mins(x.cookMin)], ['Heat', x.cookTempC && x.cookTempC + ' \u00b0C'], ['Meat temp', x.coreTempC && x.coreTempC + ' \u00b0C']].filter(f => f[1]), back = () => fromForm ? history.back() : location.replace('#add');
   const made = str(d.ing).split('(suggested amount)').length - 1, none = share ? noAmount(d.ing).length : 0;
   const check = [made && `The app worked out ${count(made, 'missing amount')}. ${made === 1 ? 'It is' : 'They are'} marked as suggested, so check ${made === 1 ? 'it' : 'them'}.`, none && `${count(none, 'ingredient')} still ${none === 1 ? 'has' : 'have'} no amount. You can add ${none === 1 ? 'it' : 'them'}, or publish it like this.`, !x.ingredients.length && 'There are no ingredients. Tap Change it to add them.', d.wrote && 'There were no cooking steps, so an AI wrote these from the ingredients. Check them, and change anything that is not how you make it.', !x.steps.length && 'There are no steps.', x.servesGuess && servesText(x) && 'You did not say how many it serves, so the app worked it out.', x.timesGuess && `The app worked out the ${x.timesGuess === 'c' ? 'cooking time' : x.timesGuess === 'p' ? 'prep time' : 'prep and cooking times'}. Change ${x.timesGuess.length > 1 ? 'them' : 'it'} if you know better.`].filter(Boolean);
   const twin = doubleOf(x), by = share && (d.by != null ? share.nameOf(d.by) : share.name());

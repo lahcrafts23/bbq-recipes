@@ -86,11 +86,13 @@
   // What sort of recipe it is, from its name first and its main ingredient second.
   function type(name, ing) {
     const n = name.toLowerCase().replace(/\s+(?:with|in|–|-)\s.*$|\s*\(.*$/, ''), first = (Calc.ingredients(ing).find(i => i.main)?.item || '').toLowerCase();
+    const MEAT = [['Wild game', Calc.GAME], ['Chicken', /\b(?:chicken|chook|drumsticks?|wings)\b/], ['Lamb', /\b(?:lamb|mutton|hogget)\b/], ['Pork', /\b(?:pork|bacon|ham|spare ?ribs|baby back)\b/], ['Seafood', /\b(?:fish|salmon|prawns?|shrimp|snapper|mussels?|scallops?|crayfish|paua|squid|tuna|seafood|kahawai)\b/], ['Beef', /\b(?:beef|brisket|steaks?|short ribs?|chuck|burgers?|scotch fillet|sirloin|rump|mince)\b/], ['Other meat', /\b(?:turkey|sausages?)\b/]];
     if (/\b(?:rub|seasoning|spice mix)$/.test(n)) return 'Rubs';
-    if (/\b(?:sauce|marinade|glaze|gravy|dressing|mayo|aioli|salsa|brine|chimichurri|mop|spritz)$/.test(n)) return 'Sauces and marinades';
+    // "Korean Chicken Marinade" with the chicken in the list is a chicken dish, not a sauce.
+    const dish = /\b(?:marinade|glaze)$/.test(n) && MEAT.some(([, re]) => re.test(first));
+    if (!dish && /\b(?:sauce|marinade|glaze|gravy|dressing|mayo|aioli|salsa|brine|chimichurri|mop|spritz)$/.test(n)) return 'Sauces and marinades';
     if (/\b(?:cakes?|brownies?|cookies?|biscuits?|muffins?|buns?|(?:flat|garlic )?bread|focaccia|naan|loaf|scones?|slice|pudding|pavlova|crumble|cheesecake|pancakes?|doughnuts?|tarts?|fudge|cupcakes?|sourdough|bagels?|shortbread|meringues?|lamingtons?|waffles?|cr[e\u00ea]pes?|trifle|ice cream|sponge|(?:bread|dinner|cinnamon) rolls?|scrolls?|pizza (?:dough|bases?)|pastry|(?:apple|cherry|berry|blueberry|lemon|pecan|pumpkin|custard|peach) (?:meringue )?pies?)\b/.test(n) && !/\b(?:meat|fish|crab|burger|steak|chicken|pork|beef|lamb|potato)\b/.test(n)) return 'Bread and sweets';
     if (/\b(?:salad|slaw|coleslaw|fries|wedges|mash|carrots?|vegetables|veges|kumara|potato(?:es)?|asparagus|corn|beans|mac and cheese|mac & cheese)\b/.test(n) && !/\b(?:chicken|beef|pork|lamb|steak|prawn)\b/.test(n)) return 'Sides and salads';
-    const MEAT = [['Wild game', Calc.GAME], ['Chicken', /\b(?:chicken|chook|drumsticks?|wings)\b/], ['Lamb', /\b(?:lamb|mutton|hogget)\b/], ['Pork', /\b(?:pork|bacon|ham|spare ?ribs|baby back)\b/], ['Seafood', /\b(?:fish|salmon|prawns?|shrimp|snapper|mussels?|scallops?|crayfish|paua|squid|tuna|seafood|kahawai)\b/], ['Beef', /\b(?:beef|brisket|steaks?|short ribs?|chuck|burgers?|scotch fillet|sirloin|rump|mince)\b/], ['Other meat', /\b(?:turkey|sausages?)\b/]];
     for (const t of [n, first]) { const f = t && MEAT.map(([k, re]) => [k, re.exec(t)?.index ?? -1]).filter(x => x[1] >= 0); if (f?.length) return f[0][0]; }
     return 'Other';
   }

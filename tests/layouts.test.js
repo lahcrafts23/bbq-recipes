@@ -23,4 +23,5 @@ a.ok(!S.lost('500 g mince\n1 onion', 'Brown the mince.\nServe with guacamole, sa
 a.equal(C.ingredients(S.listed(T.sentence[0]).ing).length, 12);
 for (const t of ['Serves: [unclear]', 'Serves 4', 'Prep time: 10 min', 'Method', '[unclear]', 'Cook time: unknown', 'Steps: [not shown]']) a.ok(S.scrap(t), t);
 for (const t of ['Serve.', 'Serve hot', 'Bake 20 min', 'Simmer', 'Mix the sauce', 'Steam for 8 min', 'Note: rest it well', 'Cook the dumplings', 'Add [unclear] soy sauce']) a.ok(!S.scrap(t), t);
+a.equal(S.type('Korean Spicy Sweet Chicken Marinade', '500 g chicken breast\n2 tbsp gochujang'), 'Chicken'); a.equal(S.type('Chicken Marinade', '100 ml soy sauce\n2 tbsp honey'), 'Sauces and marinades'); a.equal(S.type('BBQ rib glaze', '1 cup ketchup'), 'Sauces and marinades');
 console.log('layouts ok');

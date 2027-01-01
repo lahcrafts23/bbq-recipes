@@ -140,12 +140,19 @@
     if (/\b(wine|beer|cider|punch|cordial|lemonade|drinks?|smoothie|cocktail|liqueur|kombucha|jam|jelly|chutney|pickles?|pickled|relish|preserves?|marmalade)\b/.test(name) && r.type === 'Other') return 'drinks';
     if (r.type === 'Bread and sweets') return 'baking';
     if (/\b(slow cooker|crock ?pot|pressure cooker|instant pot)\b/.test(t)) return 'slow';
-    if (r.type === 'Rubs' || r.type === 'Sauces and marinades' || /\b(charcoal|coals|smok(er|e|ed|ing)|kamado|rotisserie|briquettes?|indirect|low and slow|(in|to) the cooker)\b/.test(t)) return 'charcoal';
-    if (/\b(oven|bak(e|ed|ing))\b/.test(t)) return 'oven';
-    if (/\b(barbecue|bbq|grill(ed|ing)?|hot ?plate)\b/.test(t)) return 'gas';
-    return 'dinner';
+    if (r.type === 'Rubs' || r.type === 'Sauces and marinades' && !r.typed || /\b(charcoal|coals|smok(er|e|ed|ing)|kamado|rotisserie|briquettes?|indirect|low and slow|(in|to) the cooker)\b/.test(t)) return 'charcoal';
+    const grill = /\b(barbecue|bbq|grill(ed|ing)?|hot ?plate)\b/.test(t);
+    if (/\b(oven|bak(e|ed|ing))\b/.test(t)) {
+      // Buns toasted in the oven do not make fried chicken an oven recipe: what counts is where most of the cooking is done.
+      const OVEN = /\b(oven|bak(?:e|ed|ing)|roast(?:ed|ing)?)\b/i, HOB = /\b(stove\w*|hob|wok|saucepan|skillet|(?:frying|fry) ?pan|fry|fries|fried|frying|simmer\w*|(?:hot|heat|preheat|to|into) (?:the )?oil|boil\w*)\b/i, SMALL = /\b(buns?|rolls|toast\w*|tortillas?|nuts|seeds|plates?|keep\w* (?:\w+ )?warm)\b/i;
+      let oven = 0, hob = 0; for (const s of r.steps || []) { const l = s.replace(/bak(ing|ed) (powder|soda|tray|paper|sheet|dish|beans)/gi, ' '), m = stepTime(s) || 3; if (OVEN.test(l)) { if (!SMALL.test(l)) oven += m; } else if (HOB.test(l)) hob += m; }
+      if (oven || !hob) return 'oven'; if (!grill) return 'dinner';
+    }
+    return grill ? 'gas' : 'dinner';
   }
   // Written for a pan or pot already, with no oven or BBQ in it
+  // What a recipe is cooked on as it was written, in the words used for the other versions. Empty if it is not clear.
+  const cookedOn = r => onStove(r) ? 'stove' : {charcoal: 'kettle', gas: 'gas', oven: 'oven', baking: 'oven'}[section(r)] || '';
   const onStove = r => section(r) === 'dinner' && /\b(?:stove\w*|hob|wok|saucepan|skillet|(?:frying|fry|cast.iron) ?pan|stock ?pot|pot|pan|simmer\w*|fry|fried|boil\w*)\b/i.test((r.steps || []).join(' ')) && !/\bair ?fryer\b/i.test((r.steps || []).join(' '));
   // Typical weights in grams per ml, for typed recipes. The first match wins, so the exact ones come first.
   const WEIGHTS = [[/\b(celery|garlic|onion) salt\b|\bmsg\b|monosodium/, 1.1], [/\bsalt flakes|flaky|flaked salt/, .6], [/\bsalt\b/, 1.2], [/\bbrown sugar\b/, .8], [/\bicing sugar\b/, .5], [/\bsugar\b(?! snap)|\bstevia\b/, .85],
@@ -380,6 +387,6 @@
       return `${lo}${b && hi !== lo ? to + hi : ''}${gap}${hours ? 'hour' : 'minute'}${plural ? 's' : ''}`;
     })).join('');
   }
-  const api = {needsFirst, waitOf, totalMin, SPANS, spanOf, FOODS, foodsOf, cookIn, withTimes, LEVELS, levelOf, onStove, retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {cookedOn, needsFirst, waitOf, totalMin, SPANS, spanOf, FOODS, foodsOf, cookIn, withTimes, LEVELS, levelOf, onStove, retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

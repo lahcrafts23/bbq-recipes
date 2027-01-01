@@ -77,4 +77,8 @@ for (const [steps, on] of [[['Heat a frying pan.', 'Fry the dumplings.'], true],
   a.deepEqual(w(['Put it in a bag and marinate overnight or for at least 8 hours.']), [480, 585]); a.deepEqual(w(['The meat needs about 9 hours of marinating in total.', 'Refrigerate for 3 hours.', 'After 3 hours, turn it and refrigerate for 3 hours.']), [540, 645]); a.deepEqual(w(['Marinate for 2 hours.'], {prepMin: 150}), [0, 225]); a.deepEqual(w(['Refrigerate for at least 4 hours.'], {prepMin: 180, cookMin: 60}), [240, 300]);
   for (const s of ['Optional note: marinate overnight.', 'It keeps in the fridge for up to 5 days.', 'Marinate for 30 minutes, or up to overnight in the fridge.', 'Smoke for 4 hours.', 'Store in the fridge within 2 hours.']) a.equal(w([s])[0], 0, s); }
 a.equal(c.readAnswer('```json\n{"bbq": 0, "works": "yes", "name": "Burger"}\n```')?.name, 'Burger'); a.equal(c.readAnswer('```json\n{"works": "yes"}\n```'), null);
+// where most of the cooking is done decides the section
+a.equal(c.section({name: 'Fried chicken sliders', type: 'Chicken', steps: ['Preheat oil to 175 °C.', 'Fry in batches for 5-7 min.', 'Brush butter on the buns and toast in the oven for 10 mins.']}), 'dinner'); a.equal(c.section({name: 'Stew', type: 'Beef', steps: ['Fry the beef for 10 min.', 'Cook in the oven for 2 hours.']}), 'oven');
+a.equal(c.section({name: 'Satay sauce', type: 'Sauces and marinades', typed: true, steps: ['Simmer for 5 min.']}), 'dinner'); a.equal(c.section({name: 'Rib Glaze', type: 'Sauces and marinades', steps: ['Mix.']}), 'charcoal');
+a.equal(c.cookedOn({name: 'Roast', type: 'Beef', steps: ['Roast in the oven for 1 hour.']}), 'oven'); a.equal(c.cookedOn({name: 'Dumplings', type: 'Pork', steps: ['Fry in a pan.']}), 'stove');
 console.log('calc ok');
