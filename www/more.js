@@ -58,11 +58,12 @@ window.More = a => {
   }
 
   /* ---------- what is going on today, for the front screen ---------- */
+  // The step someone is up to, for the row of a recipe they are part way through
+  const upTo = id => { const s = cooking[id]; return s?.n > 0 && Date.now() - Math.max(s.at, ...Object.values(s.seen || {})) < DAY ? s.n + 1 : 0; };
   function today() {
     const now = Date.now(), card = (name, sub, to, label) => h('div', {class: 'card'}, h('div', {}, h('b', {}, name), h('span', {class: 'sub'}, sub)), h('button', {'aria-label': `${label}: ${name}`, onclick: to}, label));
-    const on = Object.entries(cooking).filter(([rid, s]) => recipes.has(rid) && s.n > 0 && now - Math.max(s.at, ...Object.values(s.seen || {})) < DAY).slice(0, 2).map(([rid, s]) => card(recipes.get(rid).name, `You are up to step ${s.n + 1}`, () => go('cook-' + rid), 'Carry on'));
     const next = plans().filter(x => x.end > now && (x.start || x.eat) - now < 2 * DAY && !cooking[x.id]?.n).sort((x, y) => x.eat - y.eat).slice(0, 2).map(x => card(x.name, x.began ? `Cooking now, ready about ${when(x.ready, now)}` : `${x.start > now ? 'Start' : 'Start time was'} ${when(x.start || x.eat, now)}, eat ${when(x.eat, now)}`, x.open, 'Open'));
-    return on.length || next.length ? h('section', {id: 'today', 'aria-label': 'Coming up'}, on, next) : null;
+    return next.length ? h('section', {id: 'today', 'aria-label': 'Coming up'}, next) : null;
   }
 
   /* ---------- 1. cooking mode ---------- */
@@ -527,7 +528,7 @@ window.More = a => {
   return {
     thumb: r => { const c = coverOf(r); return c ? pics.img(c, {small: true, alt: ''}) : theirs(r).length ? shot(theirs(r)[0], true, '') : null; }, picIds: allPics,
     cover: r => { const c = coverOf(r); return c ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Your photo. Tap to change it.', onclick: () => go('pic-' + c)}, pics.img(c, {alt: `Your ${r.name}`})) : theirs(r).length ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Photo from someone who made it', onclick: () => go('shot-' + theirs(r)[0])}, shot(theirs(r)[0], false, r.name)) : null; },
-    left: id => { if (cooking[id]) cooking[id].told = false; }, TOOLS, nudge, today, running, shopButton, lastTime, cooksOf, mealLink,
+    left: id => { if (cooking[id]) cooking[id].told = false; }, TOOLS, nudge, today, upTo, running, shopButton, lastTime, cooksOf, mealLink,
     toBuyCount: () => shop().filter(x => !x.done).length,
     cookButton: r => a.stepsOf(r, a.chosen(r)).length ? h('button', {class: 'main', id: 'startcook', onclick: () => startCook(r)}, cooking[r.id]?.c === a.chosen(r) && cooking[r.id].n ? 'Carry on cooking' : r.type === 'Rubs' ? 'Make it step by step' : 'Start cooking') : null,
     view(hash) {
