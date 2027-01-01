@@ -133,10 +133,13 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
     if (!list.length) { open2 = true; say(text ? 'There is no finished recipe in that. If Claude asked you something, answer it first, then tap Copy under its last reply.' : 'Nothing has been copied yet. In Claude, tap Copy under the reply first.', true); draw(); return; }
     open2 = false; pasted = ''; found = list; stage = 'found'; keep(); say(''); draw(true); scrollTo(0, 0);
   }
-  const clear = () => { stopped++; shots = []; busy = notes = stage = ''; talk = false; found = null; open2 = false; keep(); };
+  const clear = () => { stopped++; shots = []; busy = notes = stage = ''; talk = tell = false; found = null; open2 = false; keep(); };
+  // The photos a single recipe came from stay with it. With several recipes there is no telling which photo is whose.
+  let tell = false; const own = () => found?.length === 1 && shots.length && shots.every(s => !s.video) ? shots.flatMap(s => s.urls) : [];
   async function save() {
     const names = new Set([...a.recipes.values()].map(r => r.name)), list = found.map(r => { let name = r.name; for (let n = 2; names.has(name); n++) name = `${r.name} (${n})`; names.add(name); return {...r, name}; });
     if (!await a.saveAll(list)) return;
+    const from = own(); if (from.length) await a.keepFrom(list[0], from, tell);
     clear(); location.replace(list.length === 1 ? '#' + list[0].id : '#recipes'); say(`Saved ${list.length === 1 ? list[0].name : count(list.length, 'recipe')}.`);
   }
   function view() {
@@ -145,6 +148,7 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
         h('p', {class: 'sub'}, [r.type, r.serves && `feeds ${r.serves}`, r.cookMin && `cook ${a.mins(r.cookMin)}`].filter(Boolean).join(', ')),
         h('details', {}, h('summary', {}, `Check the ${count(r.ingredients.length, 'ingredient')} and ${count(r.steps.length, 'step')}`), h('ul', {class: 'ing'}, a.ingredientRows(r, 1)), h('ol', {}, r.steps.map(s => h('li', {}, h('span', {}, s))))),
         found.length > 1 ? h('button', {class: 'link', onclick: () => { found = found.filter((_, j) => j !== i); keep(); draw(); }}, 'Leave this one out') : null)),
+      own().length ? h('div', {class: 'field', id: 'frombox', style: 'margin-bottom:14px'}, h('span', {}, 'The photo it was read from is kept with it'), a.tellBox(tell, v => { tell = v; })) : null,
       h('p', {class: 'sub'}, 'Check it against your pictures. You can change anything after saving.'), h('div', {class: 'row'}, h('button', {class: 'main', id: 'photosave', onclick: save}, found.length === 1 ? 'Save recipe' : 'Save them all'), again('Throw away'))];
     if (stage === 'sent') { const box = h('textarea', {id: 'photoreply', placeholder: 'Press and hold here, then tap Paste', 'aria-label': 'Claude\u2019s answer', value: pasted, oninput: e => { pasted = e.target.value; }});
       return [top, h('ul', {class: 'todo'}, h('li', {}, `Choose Claude and send the message${talk ? '' : ' with the pictures'}. If the words are missing, press and hold in the message box and tap Paste.`), h('li', {}, 'If Claude asks you anything, answer it.'), h('li', {}, 'When it has finished, tap Copy under its last reply.'), h('li', {}, 'Come back here and tap the button below.')),

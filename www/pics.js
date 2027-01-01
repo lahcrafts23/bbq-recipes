@@ -47,9 +47,9 @@
   }
 
   // A smaller copy to share: only the picture, with nothing about where or when it was taken.
-  async function toShare(src) {
+  async function toShare(src, page) {
     const from = await open(src), cut = d => d.slice(d.indexOf(',') + 1); let data = '';
-    for (const [side, q] of [[1100, .8], [1000, .7], [800, .65], [640, .55]]) { const s = Math.min(1, side / Math.max(from.width, from.height)), c = board(from.width * s, from.height * s), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(from, 0, 0, c.width, c.height); data = cut(c.toDataURL('image/jpeg', q)); if (data.length < 370000) break; }
+    for (const [side, q] of [...(page ? [[1600, .72], [1400, .65]] : []), [1100, .8], [1000, .7], [800, .65], [640, .55]]) { const s = Math.min(1, side / Math.max(from.width, from.height)), c = board(from.width * s, from.height * s), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(from, 0, 0, c.width, c.height); data = cut(c.toDataURL('image/jpeg', q)); if (data.length < 370000) break; }
     const t = board(192, 192), side = Math.min(from.width, from.height); t.getContext('2d').drawImage(from, (from.width - side) / 2, (from.height - side) / 2, side, side, 0, 0, 192, 192);
     let thumb; for (const q of [.7, .5, .3]) { thumb = cut(t.toDataURL('image/jpeg', q)); if (thumb.length < 22000) break; }
     return {data, thumb};
@@ -72,7 +72,8 @@
       if (ready) e.src = ready; else load(id).then(p => { if (p) e.src = o.small ? p.thumb : p.best || p.data; else e.remove(); }).catch(x => { console.error(x); e.remove(); });
       return e;
     };
-    return {LOOKS, img, read, keep, async pack(id) { const p = await load(id); return p && toShare(p.best || p.data); }, look: async id => (await load(id), (await pic(id))?.look) || 'plain', forget: id => { small.delete(id); large.delete(id); },
+    return {LOOKS, img, read, keep, async pack(id, page) { const p = await load(id); return p && toShare(p.best || p.data, page); },
+      async page(src) { return {data: src, look: 'plain', ...finish(await open(src), 'plain')}; }, look: async id => (await load(id), (await pic(id))?.look) || 'plain', forget: id => { small.delete(id); large.delete(id); },
       async change(id, look) { const p = await pic(id); if (!p?.data) return; const q = {...p, look, ...finish(await open(p.data), look)}; await save((_, m, s) => s.put(q)); keep(q); }};
   };
   window.Pics.improve = improve; window.Pics.finish = finish; window.Pics.open = open;

@@ -3,7 +3,7 @@
 window.Sharing = a => {
   'use strict';
   const {h, say, draw, str, arr, count, recipes, my, save, clean, forget, HOME, SITE} = a, KEY = '_share';
-  const PIC = /^h[0-9a-f]{24}$/, ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, fresh = () => ({id: KEY, key: '', rev: 0, on: [], mine: [], wait: [], hid: [], edited: [], owner: false, pics: [], picRev: 0, sent: {}, shy: []});
+  const PIC = /^[hs][0-9a-f]{24}$/, ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, fresh = () => ({id: KEY, key: '', rev: 0, on: [], mine: [], wait: [], hid: [], edited: [], owner: false, pics: [], picRev: 0, sent: {}, shy: []});
   let s = fresh(), claimed = true, busy = false, last = 0, trouble = '';
   const has = (k, id) => s[k].includes(id), put = (k, id) => { if (!has(k, id)) s[k] = [...s[k], id]; }, drop = (k, id) => { s[k] = s[k].filter(x => x !== id); };
   const keep = fn => save((r, m, p) => { fn?.(r, m, p); m.put(s); });
@@ -54,12 +54,12 @@ window.Sharing = a => {
     }
     if (got) await keep(); return got || s.pics.length !== was;
   }
-  const picsFor = id => s.pics.filter(x => x.recipe === id && !s.shy.includes(x.id)).sort((x, y) => x.at - y.at).map(x => x.id), picUrl = (id, small) => `${HOME}/api/photos/${id}${small ? '/s' : ''}`;
+  const picsFor = (id, kind = 'h') => s.pics.filter(x => x.recipe === id && x.id[0] === kind && !s.shy.includes(x.id)).sort((x, y) => x.at - y.at).map(x => x.id), picUrl = (id, small) => `${HOME}/api/photos/${id}${small ? '/s' : ''}`;
   const PICWHY = {slow: 'You have shared a lot of photos today. Try again tomorrow.', full: 'There is no room for more photos on this recipe.', gone: 'This recipe is not shared any more, so its photos cannot be.'};
   // pid is this phone's own name for the photo. It is made smaller first, and nothing but the picture goes with it.
   // Gives back true, or a word for why not.
-  async function sendPic(recipe, pid, pack) {
-    const sid = 'h' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
+  async function sendPic(recipe, pid, pack, kind = 'h') {
+    const sid = kind + [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
     try { const d = await post('/api/photos', {key: s.key, id: sid, recipe, ...pack}, 60000); s.sent = {...s.sent, [pid]: sid}; s.pics = [...s.pics.filter(x => x.id !== sid), {id: sid, recipe, at: Number(d.at) || Date.now()}]; await keep(); return true; }
     catch (e) { console.error(e); say(PICWHY[e.code] || 'The photo is saved on your phone. It will be shared when you have internet.', true); return PICWHY[e.code] ? e.code : 'later'; }
   }
@@ -73,7 +73,7 @@ window.Sharing = a => {
     if (busy || document.hidden || !force && Date.now() - last < 60000) return; busy = true; last = Date.now(); const before = recipes.size;
     try { await pull(); await push(); trouble = ''; } catch (e) { console.warn(e.message); trouble = WHY[e.code] || 'Could not reach the shared recipes. The app will try again.'; }
     let shots = false; try { shots = await pullPics(); } catch (e) { console.warn(e.message); }
-    busy = false; const at = location.hash.slice(1), still = !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+    busy = false; a.synced?.(); const at = location.hash.slice(1), still = !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
     if (still && (at === 'sharing' || shots && (recipes.has(at) || at.startsWith('s-')) || recipes.size !== before && (!at || at === 'recipes' || at.startsWith('meal-') && at !== 'meal-add' || at.startsWith('s-')))) draw();
   }
   // For a new recipe. Sent now, or the next time there is internet.
@@ -125,5 +125,5 @@ window.Sharing = a => {
     return {status: Number(r.headers.get('x-page-status')) || 200, url: r.headers.get('x-page-url') || url, body: t};
   }
   return {KEY, guest, link, look, photos, page, read: async parts => str((await ask('/api/read', {method: 'POST', headers: {'content-type': 'text/plain'}, body: parts}, 90000)).text), hear: async sound => str((await ask('/api/hear', {method: 'POST', headers: {'content-type': 'text/plain'}, body: sound}, 60000)).text), work: async text => str((await post('/api/change', {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
-    isOwner: () => s.owner, shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
+    isOwner: () => s.owner, waiting: id => has('wait', id), shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
 };

@@ -44,7 +44,8 @@ async function add(req, db) {
   return reply({done, refused});
 }
 // Photos people chose to share. Small JPEGs only, and few enough to stay inside the free database: 1,100 of at most 400 KB.
-const PIC = /^h[0-9a-f]{24}$/, B64 = /^\/9j\/[\w+/]+={0,2}$/, NEXTPIC = '(SELECT COALESCE(MAX(rev), 0) + 1 FROM photos)', PICS = 1100, PICDAY = 20, PICEACH = 30;
+// h: the food. s: the page or note a recipe was read from.
+const PIC = /^[hs][0-9a-f]{24}$/, B64 = /^\/9j\/[\w+/]+={0,2}$/, NEXTPIC = '(SELECT COALESCE(MAX(rev), 0) + 1 FROM photos)', PICS = 1100, PICDAY = 20, PICEACH = 30;
 async function addPhoto(req, db) {
   const d = await body(req); if (!d || !KEY.test(d.key) || typeof d.id !== 'string' || !PIC.test(d.id) || typeof d.recipe !== 'string' || typeof d.data !== 'string' || typeof d.thumb !== 'string' || d.data.length > 380000 || d.thumb.length > 24000 || !B64.test(d.data) || !B64.test(d.thumb)) return reply({error: 'bad'}, 400);
   const me = await hash(d.key), r = await db.prepare('SELECT gone FROM recipes WHERE id = ?1').bind(d.recipe).first(); if (!r || r.gone) return reply({error: 'gone'}, 404);
