@@ -439,10 +439,25 @@
     const soak = /^(?:marinade|brine|rub)$/.test(what) && steps.find(s => FLESH.test(s) && /\b(?:refrigerat\w*|fridge|chill|marinat\w*|soak)\b/i.test(s) && Calc.stepTime(s)), m = soak && Calc.stepTime(soak);
     return m ? [...keep, `Coat the meat in it, cover, and leave in the fridge for at least ${m % 60 || m < 60 ? m + ' minutes' : m / 60 + (m === 60 ? ' hour' : ' hours')}.`] : keep;
   }
+  // How much meat a marinade is for: what the words say, or worked out from how much of it there is. Gives {grams, text, guess}, or null.
+  function meatFor(name, ing, words = '') {
+    const what = makes(name); if (!/^(?:marinade|rub|brine)$/.test(what)) return null;
+    const kind = (/\b(?:chicken|beef|pork|lamb|steak|ribs|brisket|wings|fish|salmon|prawns?|venison|turkey|kebabs?)\b/i.exec(String(name)) || ['meat'])[0].toLowerCase(), found = new Map();
+    const re = /(\d+(?:[.,]\d+)?)\s?(kgs?|kilos?|g|gms?|grams?|lbs?|pounds?)\b\s*(?:of\s+)?((?:[a-z-]+\s+){0,3}?(?:chicken|beef|pork|lamb|steaks?|ribs|brisket|wings|thighs?|drumsticks?|breasts?|fish|salmon|prawns?|meat|venison|turkey)(?:\s+(?:thighs?|breasts?|wings|drumsticks?|shoulder|chops|leg|ribs|mince))?)\b(?! (?:stock|broth|powder|salt))/gi;
+    for (const m of [String(words), String(ing)].join('\n').matchAll(re)) { const n = +m[1].replace(',', '.'), g = /^k/i.test(m[2]) ? n * 1000 : /^(?:l|p)/i.test(m[2]) ? Math.round(n * 454 / 50) * 50 : n; if (g >= 100 && g <= 20000) found.set(g, m[3].toLowerCase().replace(/^(?:of|the|a)\s+/, '')); }
+    const size = g => g >= 1000 ? +(g / 1000).toFixed(2) + ' kg' : g + ' g';
+    if (found.size === 1) { const [g, t] = [...found][0]; return {grams: g, text: `${size(g)} of ${t}`, guess: false}; }
+    if (found.size || what !== 'marinade') return null;
+    // About 125 ml coats 500 g. Yoghurt goes on thicker, so it counts for half.
+    let ml = 0; for (const i of Calc.ingredients(ing)) { const t = i.item.toLowerCase(), v = Calc.volumeMl(i) || 0; ml += v ? v * (/yogh?urt|buttermilk/.test(t) ? .5 : 1) : /\bgarlic\b/.test(t) && i.amount < 40 && !/head|bulb/.test(`${i.unit} ${t}`) ? i.amount * 5 : /^(?:\w+ )?(?:lemon|orange)s?\b/.test(t) && i.amount < 10 ? i.amount * 45 : /^limes?\b/.test(t) && i.amount < 10 ? i.amount * 30 : 0; }
+    if (ml < 30) return null; const raw = ml * 4, step = raw < 1250 ? 250 : 500, g = raw >= 280 && raw < 625 ? 500 : Math.max(250, Math.round(raw / step) * step);
+    return {grams: g, text: `${size(g)} of ${kind}`, guess: true};
+  }
+  const forLine = (name, m, text) => `This ${makes(name) || 'marinade'} is for ${m.guess && text === m.text ? 'about ' : ''}${text}.`;
   // "Written for 500 g chicken thighs", for a marinade or a sauce with the meat in its list.
   function enoughFor(name, ing) {
     const l = makes(name) ? meatIn(ing).filter(i => i.amount) : []; return l.length === 1 ? `Written for ${Calc.amount(l[0], 1)} ${l[0].item}.` : '';
   }
-  const api = {spam, amounts, acts, onlyFood, settle, makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
+  const api = {meatFor, forLine, FLESH, spam, amounts, acts, onlyFood, settle, makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);

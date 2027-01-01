@@ -35,6 +35,10 @@ a.equal(S.enoughFor('Korean Chicken Marinade', king), 'Written for 500 g chicken
 // short forms and American names
 for (const [t, want] of [['3 tbsp EVOO', '3 tbsp extra virgin olive oil'], ['1/2 stick butter', '57 g butter'], ['2 sticks of unsalted butter', '226 g unsalted butter'], ['1 cup AP flour', '1 cup plain flour'], ['1 tsp cornstarch', '1 tsp cornflour'], ['Cilantro', 'Coriander'], ['2 red bell peppers', '2 red capsicums'], ['500 g ground beef', '500 g beef mince'], ['S&P', 'salt and pepper'], ['1 tsp ground coriander', '1 tsp ground coriander'], ['1 tsp MSG', '1 tsp MSG'], ['Serve w/ rice', 'Serve with rice'], ['1 cinnamon stick', '1 cinnamon stick'], ['OJ', 'orange juice']]) a.equal(C.spell(t), want);
 a.deepEqual(C.shorts('3 tbsp EVOO\n1 tsp MSG\n1 cup BBQ sauce\n2 tbsp TVP\nSALT AND PEPPER TO TASTE'), ['EVOO', 'TVP']);
+// how much meat a marinade is for
+const oil = '3 tbsp extra virgin olive oil\n1 lemon\n3 garlic cloves\n1 1/2 tsp dried oregano\n1 tsp dried basil\n2 tsp fresh rosemary';
+a.deepEqual(S.meatFor('Tuscan chicken marinade', oil), {grams: 500, text: '500 g of chicken', guess: true}); a.deepEqual(S.meatFor('Tuscan marinade', oil, 'Great for 1kg chicken thighs'), {grams: 1000, text: '1 kg of chicken thighs', guess: false});
+a.equal(S.meatFor('Lamb marinade', '2 lb lamb leg\n1 cup yoghurt').text, '900 g of lamb leg'); a.equal(S.meatFor('Beef rub', '2 tbsp salt'), null); a.equal(S.meatFor('Beef rub', '2 tbsp salt', 'enough for 2kg brisket').text, '2 kg of brisket'); a.equal(S.meatFor('Tuscan chicken', oil), null); a.equal(S.meatFor('Pepper sauce', '1 cup cream\n500 g steak'), null);
 // every line in steps.txt, as people and posts write them: add any new one that is taken the wrong way
 { const [no, yes] = require('fs').readFileSync(__dirname + '/steps.txt', 'utf8').split('\n\nA step:\n'); for (const t of no.split('\n').slice(1)) a.ok(!S.acts(t), 'not a step: ' + t); for (const t of yes.trim().split('\n')) a.ok(S.acts(t) && !S.onlyFood(t), 'a step: ' + t); }
 // a step says what to do; food on its own is an ingredient

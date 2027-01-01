@@ -219,6 +219,7 @@ progress{appearance:none;-webkit-appearance:none;height:8px;border:0;border-radi
 .weekday.full{display:block;margin-top:22px}.weekday.full h3{font-family:inherit;font-size:20px;font-weight:600;padding:0 0 6px}#planset{margin-top:14px}#shopweek{width:100%}#shoppart{margin-top:16px}#shopbox{margin-top:16px}#planmore{margin-top:10px}#planmore button{flex:1}
 .eachday{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr);gap:10px;align-items:center;margin-top:8px}.eachday select{width:100%;margin:0}
 #foundit a{color:inherit;font-weight:600}
-#whoadds .sub{font-weight:400;margin-top:6px}
+:is(#whoadds,#meatfor) .sub{font-weight:400;margin-top:6px}
 #waytop>details>summary{padding:11px 0}#waytop>details{border-bottom:0}
 #notestips{margin-top:18px}#notestips h3,#notestips h4{margin:0}#notestips p{margin:6px 0 0}#preview h4{margin-top:24px}
+#meatfor .sub{font-weight:400;margin-top:6px}
