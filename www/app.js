@@ -1203,7 +1203,8 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['When the free AI is used up you can still add a recipe. The app writes a simple method itself, then the AI checks it again when it is back and everyone gets the better version. You can go back to your first one.']],
+  ['This version', ['Simple methods written without the AI always have something to simmer, and food served on bread is no longer taken for baking.']],
+  ['Build 118', ['When the free AI is used up you can still add a recipe. The app writes a simple method itself, then the AI checks it again when it is back and everyone gets the better version. You can go back to your first one.']],
   ['Build 117', ['A recipe with no name always gets one now, even when the free AI is used up or there is no internet. Marinades, rubs and dressings with no steps get simple ones the same way.']],
   ['Build 116', ['When you add a marinade, the check page shows how much meat it is for, and puts it in the note. If the recipe does not say, the app works it out from the amounts, and you can change it there. It works without the AI.']],
   ['Build 115', ['When you add a recipe, the app looks for anything worth a note, such as how much meat a marinade is for or how long it keeps, and adds it if there is. You see it before you publish, and can take it out. It only uses what the recipe says.']],
