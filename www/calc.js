@@ -295,6 +295,20 @@
     return {meat: MEATS.includes(r.type) ? r.type : named ? named[0] : 'No meat',
       dish: MEATS.includes(r.type) ? 'Main meals' : r.type === 'Other' && section(r) === 'drinks' ? 'Drinks and preserves' : r.type};
   }
-  const api = {GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  // The cooking times written in a step, for a joint that takes `by` times as long. Resting, venting, marinating, searing and
+  // sauces take as long as ever, and a time that is given for a certain weight is left as it is written.
+  const STAYS = /\b(?:rest(?:s|ing|ed)?|bench|sweat|room temperature|vent\w*|steam|fridge|refrigerat\w*|marinat\w*|brin\w*|overnight|sear\w*|sides?|simmer\w*|fry|saucepan|sauce|soak|stand|kg|every|chilly|adds|prep|pieces|boil\w*|before|flavour|preferred|untouched|towels?)\b/i;
+  const COOKS = /\b(?:cook\w*|smok\w*|roast\w*|marks?|point|after|at|bark|lid|allow|expect\w*|takes?|guide|wrapped|unwrapped)\b/i;
+  function retime(text, by) {
+    if (!text || !by || Math.abs(by - 1) < .03) return text;
+    return text.split(/(?<=[.!?:])(\s+)/).map(s => !COOKS.test(s) || STAYS.test(s) ? s : s.replace(/(\d+(?:\.\d+)?)(?:(\s*(?:to|-|\u2013|and)\s*)(\d+(?:\.\d+)?))?([ -])(hours?|hrs?|minutes?|mins?)\b(?:( )(\d+)( minutes?| mins?)\b)?/gi, (all, a, to, b, gap, unit, _, extra, __, at, whole) => {
+      const hours = /^h/i.test(unit), each = x => x * (hours ? 60 : 1); if (each(b || a) < 45) return all;
+      if (hours && extra && !b) { const t = Math.round((a * 60 + +extra) * by / 5) * 5; return `${Math.floor(t / 60)} hour${t >= 120 ? 's' : ''}${t % 60 ? ` ${t % 60} minutes` : ''}`; }
+      const n = x => hours ? Math.max(.5, Math.round(each(x) * by / 30) / 2) : Math.round(each(x) * by / 5) * 5, lo = n(a), hi = b ? n(b) : lo;
+      const plural = /s$/i.test(unit) ? hi !== 1 : hi !== 1 && !/^[ -]?(?:and|or|marks?|points?|stage)\b/i.test(whole.slice(at + all.length).trim());
+      return `${lo}${b && hi !== lo ? to + hi : ''}${gap}${hours ? 'hour' : 'minute'}${plural ? 's' : ''}`;
+    })).join('');
+  }
+  const api = {retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

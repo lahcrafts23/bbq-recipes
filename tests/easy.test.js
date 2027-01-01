@@ -2,7 +2,7 @@
 const Q = require('./quiet.js');
 const fs = require('fs'), path = require('path'), a = require('assert'), www = path.join(__dirname, '../www');
 const R = (id, name, type, more) => ({id, name, type, serves: 4, cookMin: 30, versions: {}, ingredients: [{item: type === 'Rubs' ? 'salt' : 'meat', amount: 500, unit: 'g', grams: 500, main: type !== 'Rubs'}, {item: 'pepper', amount: 1, unit: 'tsp'}], steps: ['Cook it.', 'Eat it.'], ...more});
-const file = {format: 'bbq-recipes', version: 1, recipes: [R('rbrisket001', 'Brisket', 'Beef', {cookTempC: 120, coreTempC: 95, warning: 'The salt was a guess. The photo showed 74 °C, but chicken must reach 75 °C. It looks nice.', swaps: [{from: 'pepper', to: 'paprika', how: 'Same amount.'}]}), R('rchops00001', 'Pork chops', 'Pork'), R('rslaw000001', 'Slaw', 'Sides and salads'), R('rrub0000001', 'House rub', 'Rubs')]};
+const file = {format: 'bbq-recipes', version: 1, recipes: [R('rbrisket001', 'Brisket', 'Beef', {steps: ['Cook it for 1 hour.', 'Eat it.'], cookTempC: 120, coreTempC: 95, meatGrams: 500, warning: 'The salt was a guess. The photo showed 74 °C, but chicken must reach 75 °C. It looks nice.', swaps: [{from: 'pepper', to: 'paprika', how: 'Same amount.'}]}), R('rchops00001', 'Pork chops', 'Pork'), R('rslaw000001', 'Slaw', 'Sides and salads'), R('rrub0000001', 'House rub', 'Rubs')]};
 (async () => {
   const b = await Q.chromium.launch(), errs = [];
   const open = async site => {
@@ -29,5 +29,9 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [R('rbrisket001', 'Bri
   await swipe(100, 300, 120, 500); await p.waitForTimeout(80); a.ok(await p.locator('text=Step 2 of 2').count()); await swipe(100, 300, 260, 310); await p.waitForSelector('text=Step 1 of 2'); await swipe(260, 300, 100, 310); await p.waitForSelector('text=Step 2 of 2');
   await go('recipes'); await p.keyboard.press('/'); a.equal(await p.evaluate(() => document.activeElement.id), 'find'); a.equal(await p.inputValue('#find'), '');
   for (const [page, hash] of [['timers', '#timers'], ['s-fav', '#s-fav'], ['edit-rbrisket001', '#s-fav']]) { await p.evaluate(page => { window.waiting = {page}; window.on.shared(); }, page); await p.waitForTimeout(150); a.equal(await p.evaluate(() => location.hash), hash); }
+  // a bigger joint takes longer, two of them do not, and chops never do
+  await go('rbrisket001'); const cook = async (k, q) => { await p.fill('#size', String(k)); return p.innerText('#cooktime'); }; await p.click('.sizeby button >> text=Meat weight'); a.equal(await cook(1), 'about 50 min'); await p.waitForSelector('#sizetime >> text=not 30 min'); await p.click('#sizetime >> text=More pieces'); a.equal(await p.innerText('#cooktime'), '30 min'); await p.click('#sizetime >> text=One bigger piece'); a.equal(await p.innerText('#cooktime'), 'about 50 min'); a.equal(await cook(.5), '30 min'); a.equal(await p.locator('#sizetime').count(), 0);
+  await cook(1); await p.waitForSelector('#steplist >> text=Cook it for 1.5 hours.'); await p.waitForSelector('.stepnote >> text=times in the steps are changed'); await p.click('#startcook'); await p.click('.cookbar >> text=Back'); await p.waitForSelector('.cook .huge >> text=Cook it for 1.5 hours.'); await p.goBack(); await p.waitForSelector('#steplist >> text=Cook it for 1.5 hours.'); await p.click('text=Back to the original size'); await p.waitForSelector('#steplist >> text=Cook it for 1 hour.');
+  await go('rslaw000001'); await p.fill('#size', '12'); a.equal(await p.innerText('#cooktime'), '30 min');
   a.deepEqual(errs, []); console.log('easy ok'); await b.close(); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

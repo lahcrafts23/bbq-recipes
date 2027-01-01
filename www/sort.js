@@ -211,7 +211,8 @@
       out.push(last = now || last);
     });
     // the first few may not say anything: they go with what comes next
-    const f = out.find(Boolean); for (let i = 0; i < out.length && !out[i]; i++) out[i] = f || '';
+    const f = out.find(Boolean); if (f === NAME.rest && !out[0] && !out.some(t => t && t !== NAME.rest && t !== NAME.note)) return null;      // nothing was named before the end, so the end is no title for all of it
+    for (let i = 0; i < out.length && !out[i]; i++) out[i] = f || '';
     const kinds = new Set(out); if (kinds.size === 2 && out.filter(t => t === 'Get it ready').length > steps.length * .7) return null;
     return kinds.size > 1 ? out : null;
   }

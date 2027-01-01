@@ -81,7 +81,7 @@ window.More = a => {
   function viewCook(r) {
     const s = cooking[r.id] ||= {at: Date.now(), n: 0, c: a.chosen(r)};
     if (s.c !== 'photo' && !r.versions[s.c]) s.c = 'photo';
-    const v = r.versions[s.c], own = a.stepsOf(r, s.c), plan = a.planOf(r), timed = plan?.full && plan.cooker === s.c ? plan.items : null, pre = v?.setup && !timed ? 1 : 0, steps = timed ? timed.map(x => x.text) : pre ? [v.setup, ...own] : own;
+    const v = r.versions[s.c], own = a.stepsOf(r, s.c).map(x => Calc.retime(x, a.sizeBy(r, a.meatNow(r)))), plan = a.planOf(r), timed = plan?.full && plan.cooker === s.c ? plan.items : null, pre = v?.setup && !timed ? 1 : 0, steps = timed ? timed.map(x => x.text) : pre ? [v.setup, ...own] : own;
     // With a plan the jobs come in the order of the plan. The place is kept by which job it is, as making or clearing a plan changes the order.
     const keys = timed ? timed.map(x => x.key) : steps.map((_, i) => pre && !i ? 'fire' : i - pre), found = s.key === undefined ? -1 : keys.findIndex(k => String(k) === String(s.key));
     const n = s.n = found >= 0 ? found : Math.min(s.n, steps.length - 1), last = n === steps.length - 1; s.key = keys[n];
@@ -359,7 +359,7 @@ window.More = a => {
   // Worked out from the meal as it is when its turn comes, so two quick taps both count.
   const addDish = (r, c = a.chosen(r)) => setMeal(m => {
     if (m.items.some(x => x.id === r.id)) return {};
-    const meat = r.meatGrams ? {grams: Math.round(r.meatGrams * a.scaleOf(r).k)} : null, times = r.meatGrams || r.type === 'Rubs' ? 1 : a.scaleOf(r).k, items = [...m.items, {id: r.id, c, before: 0, ...(meat ? {meat} : {}), ...(Math.abs(times - 1) > .005 ? {k: times} : {})}]; let eat = m.eat;
+    const meat = a.meatNow(r), times = r.meatGrams || r.type === 'Rubs' ? 1 : a.scaleOf(r).k, items = [...m.items, {id: r.id, c, before: 0, ...(meat ? {meat} : {}), ...(Math.abs(times - 1) > .005 ? {k: times} : {})}]; let eat = m.eat;
     if (!m.items.length || eat < Date.now()) { const d = new Date(), need = a.flowOf(r, c, meat)?.total || 60; d.setHours(18, 0, 0, 0); while (d.getTime() - need * MIN < Date.now()) d.setDate(d.getDate() + 1); eat = d.getTime(); }
     return {items, eat, ...(m.items.length ? {} : {done: []})};
   });

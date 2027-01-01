@@ -58,4 +58,8 @@ for (const [name, type, want] of [['Brisket', 'Beef', ['Beef', 'Main meals']], [
   const [n, g] = sv('Roast squash and beet salad', 'Sides and salads', '4 cups butternut squash, cubed\n3 cups Brussels sprouts\n2 large beets\n1/2 cup pecans\n1/2 cup olive oil'); a.ok(n >= 6 && n <= 10, n); a.equal(g, true);
   a.deepEqual(sv('Toasties', 'Other', 'bread\ncheese'), [4, true]); a.ok(sv('Dumplings', 'Pork', '400 g minced pork\n300 g minced shrimp\n30 wrappers\n1/2 cup soy sauce')[0] >= 2); a.equal(sv('Beef Rub', 'Rubs', '2 tbsp salt')[0], undefined); a.equal(sv('Beef tallow', 'Other', '3 kg fat')[0], undefined);
   const cup = c.ingredient('4 cups squash'); a.equal(c.amount(cup, 1), '4 cups'); a.equal(c.amount(cup, .25), '1 cup'); }
+// The cooking times in a step go with the size of the joint. Resting, the fridge, short jobs and times for a stated weight do not.
+for (const [was, now] of [['Cook for 2.5 hours to set the bark.', 'Cook for 5 hours to set the bark.'], ['Spritz at the 1.5 hour and 3 hour marks.', 'Spritz at the 3 hour and 6 hour marks.'], ['Smoke for 45 to 60 minutes at 230 °C.', 'Smoke for 90 to 120 minutes at 230 °C.'], ['Expect around 1 hour 30 minutes.', 'Expect around 3 hours.'], ['Cook for about 1 hour.', 'Cook for about 2 hours.'],
+  ...['Rest it for 2 hours.', 'Cover and refrigerate. At least 8 hours is preferred.', 'Cook for 30 minutes.', 'It takes about 1.5 hours for a leg over 2 kg.', 'Cook to 97 °C.', 'Spritz every 1.5 hours while it cooks.', 'Vent after 1 hour.'].map(x => [x, x])]) a.equal(c.retime(was, 2), now);
+a.equal(c.retime('Cook for 4 hours.', 1), 'Cook for 4 hours.');
 console.log('calc ok');
