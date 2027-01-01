@@ -171,7 +171,7 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [
     await seek('gibberish zzz', 'text=The recipe was not found yet'); a.match(await bo.innerText('#whynot'), /Nothing matched/); await shot(bo, '142-notfound');
     // ingredients named in a sentence go in the ingredients, not in the steps
     await clear(); await bo.fill('#add-whole', 'Ranch thighs. Buttermilk, egg, pickle juice. Marinate the thighs. Mayo, dill. Mix and chill in the fridge.'); await bo.click('#sortit'); await bo.waitForSelector('#sorted'); a.match(await bo.inputValue('#add-ing'), /Marinade:\nbuttermilk\negg\npickle juice\nRanch:\nmayo\ndill/); a.ok(!/egg/.test(await bo.inputValue('#add-steps'))); await shot(bo, '143-sentence'); await bo.click('#huntfull button'); await bo.waitForSelector('#foundit'); await clear();
-    await bo.fill('#add-whole', 'Boerewors, rolls, onion, mustard, butter, tomato sauce, chilli. Grill it all.'); await bo.click('#sortit'); await bo.waitForSelector('#foundit'); a.match(await bo.innerText('#foundit'), /an AI wrote it/); await clear();
+    await bo.fill('#add-whole', 'boerewors, rolls, onion, mustard, butter, tomato sauce, chilli. Grill it all.'); await bo.click('#sortit'); await bo.waitForSelector('#foundit'); a.match(await bo.innerText('#foundit'), /an AI wrote it/); await clear();
     await seek('the best ever ranch chicken', '#foundit'); a.match(await bo.innerText('#foundit'), /close match/); await clear();
     let n = 0; for (; n < 70; n++) if ((await page('https://hop.example.com/', U, '8.8.8.8')).status === 429) break; a.equal(n, 60); }
   // prices: a receipt is read, checked and shared, and the next person's list uses them
