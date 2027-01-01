@@ -1,7 +1,7 @@
 // Recipes that everyone sees. Anyone can add one. Nobody can change one that is here: an edit stays with the person who made it.
 // A recipe can be taken down by whoever added it, or by the owner (the first phone to say so, straight after setting this up).
 const ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, KEY = /^[\w-]{20,80}$/, BIG = 60000, PER_DAY = 40, MOST = 5000, PAGE = 100;
-const FIELDS = ['id', 'name', 'type', 'serves', 'servesGuess', 'meatGrams', 'prepMin', 'cookMin', 'timesGuess', 'cookTempC', 'coreTempC', 'timedGrams', 'ingredients', 'steps', 'versions', 'swaps', 'gaps', 'typed', 'raw', 'from', 'link', 'about', 'unanswered', 'warning', 'msg', 'by'];
+const FIELDS = ['id', 'name', 'type', 'serves', 'servesGuess', 'meatGrams', 'prepMin', 'cookMin', 'timesGuess', 'cookTempC', 'coreTempC', 'timedGrams', 'ingredients', 'steps', 'versions', 'swaps', 'gaps', 'typed', 'raw', 'from', 'link', 'about', 'tips', 'unanswered', 'warning', 'msg', 'by'];
 const HEAD = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-key', 'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'};
 const reply = (d, status = 200) => Response.json(d, {status, headers: HEAD});
 const hash = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -256,6 +256,7 @@ const WRITE = `You write recipes for a recipe app in New Zealand, from the words
 - Give a realistic amount for every ingredient, in g, ml, tsp, tbsp or a plain count, for about 4 people.
 - Give the heat in °C, the times, and how to tell when it is cooked. Chicken, turkey and mince need 75 °C in the middle.
 - Use everyday words for a cook in New Zealand, such as coriander, mince and plain flour.
+- If the post is only about a marinade, a sauce, a rub, a dressing or a drink, write only how to make that, and not how to cook the meat it goes on.
 - At most 10 steps. Each step is one line of one to three sentences, with no title, no bullets and no list under it. No tips at the end.
 - No markdown: no asterisks, no bold, no bullets.
 - The words are often only the name of a dish and some excitement. That is enough: write the usual version of it. Reply with just NO RECIPE only when no food or dish is named anywhere.

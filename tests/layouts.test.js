@@ -23,5 +23,15 @@ a.ok(!S.lost('500 g mince\n1 onion', 'Brown the mince.\nServe with guacamole, sa
 a.equal(C.ingredients(S.listed(T.sentence[0]).ing).length, 12);
 for (const t of ['Serves: [unclear]', 'Serves 4', 'Prep time: 10 min', 'Method', '[unclear]', 'Cook time: unknown', 'Steps: [not shown]']) a.ok(S.scrap(t), t);
 for (const t of ['Serve.', 'Serve hot', 'Bake 20 min', 'Simmer', 'Mix the sauce', 'Steam for 8 min', 'Note: rest it well', 'Cook the dumplings', 'Add [unclear] soy sauce']) a.ok(!S.scrap(t), t);
-a.equal(S.type('Korean Spicy Sweet Chicken Marinade', '500 g chicken breast\n2 tbsp gochujang'), 'Chicken'); a.equal(S.type('Chicken Marinade', '100 ml soy sauce\n2 tbsp honey'), 'Sauces and marinades'); a.equal(S.type('BBQ rib glaze', '1 cup ketchup'), 'Sauces and marinades');
+a.equal(S.type('Korean Spicy Sweet Chicken Marinade', '500 g chicken breast\n2 tbsp gochujang'), 'Sauces and marinades');
+const korean = ['Trim and cut the chicken breast and thighs into bite-size pieces.', 'Mince the garlic cloves and grate the ginger.', 'In a bowl combine gochujang, honey and soy sauce to make the marinade.', 'Add the chicken pieces to the bowl and toss to coat evenly.', 'Cover and refrigerate the marinated chicken for at least 30 minutes.', 'Preheat the oven to 200 °C.', 'Bake until the chicken is cooked through, about 20 minutes.', 'Serve warm.'], king = '500 g chicken breast + thighs\n2 tbsp gochujang\n1 tbsp honey\n1 tbsp soy sauce\n2 garlic cloves\n2 tsp ginger';
+a.deepEqual(S.onlyMaking('Korean Chicken Marinade', king, korean), [korean[1], korean[2], 'Coat the meat in it, cover, and leave in the fridge for at least 30 minutes.']); a.deepEqual(S.onlyMaking('Korean Chicken', king, korean), korean);
+const satay = ['Whisk the peanut butter and coconut milk.', 'Simmer for 5 minutes until thick.']; a.deepEqual(S.onlyMaking('Satay sauce', '100 g peanut butter\n1 cup coconut milk', satay), satay);
+for (const n of ['Meatballs and tomato sauce', 'Steak & pepper sauce', 'French dip', 'Korean chicken', 'Pasta and meat sauce']) a.equal(S.makes(n), '', n);
+for (const n of ['Garlic and herb marinade', 'Steak and chicken marinade', 'Peri peri sauce recipe', 'Salsa', 'Marinade for lamb']) a.ok(S.makes(n), n);
+const ragu = ['Brown the beef mince.', 'Add the tomatoes and simmer for an hour.']; a.deepEqual(S.onlyMaking('Bolognese sauce', '500 g beef mince\n2 cans tomatoes', ragu), ragu);      // the meat is part of this one
+const pep = ['Fry the steak.', 'Melt the butter and soften the shallot.', 'Add the cream and cook until the sauce coats a spoon.', 'Serve over the steak.']; a.deepEqual(S.onlyMaking('Pepper sauce', '2 steaks\n20 g butter\n1 shallot\n1 cup cream', pep), pep.slice(1, 3));
+a.equal(S.enoughFor('Korean Chicken Marinade', king), 'Written for 500 g chicken breast + thighs.'); a.equal(S.enoughFor('Korean chicken', king), ''); a.equal(S.enoughFor('Satay sauce', '100 g peanut butter'), '');
+a.equal(S.makes('Chicken in black bean sauce'), ''); a.equal(S.makes('Steak with pepper sauce'), ''); a.equal(S.makes('Marinade for chicken'), 'marinade');
+a.ok(!/oven/i.test(S.titles({name: 'Korean chicken', type: 'Chicken', ingredients: C.ingredients(king)}, korean.slice(1))?.[0] || ''));
 console.log('layouts ok');

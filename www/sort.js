@@ -88,9 +88,7 @@
     const n = name.toLowerCase().replace(/\s+(?:with|in|–|-)\s.*$|\s*\(.*$/, ''), first = (Calc.ingredients(ing).find(i => i.main)?.item || '').toLowerCase();
     const MEAT = [['Wild game', Calc.GAME], ['Chicken', /\b(?:chicken|chook|drumsticks?|wings)\b/], ['Lamb', /\b(?:lamb|mutton|hogget)\b/], ['Pork', /\b(?:pork|bacon|ham|spare ?ribs|baby back)\b/], ['Seafood', /\b(?:fish|salmon|prawns?|shrimp|snapper|mussels?|scallops?|crayfish|paua|squid|tuna|seafood|kahawai)\b/], ['Beef', /\b(?:beef|brisket|steaks?|short ribs?|chuck|burgers?|scotch fillet|sirloin|rump|mince)\b/], ['Other meat', /\b(?:turkey|sausages?)\b/]];
     if (/\b(?:rub|seasoning|spice mix)$/.test(n)) return 'Rubs';
-    // "Korean Chicken Marinade" with the chicken in the list is a chicken dish, not a sauce.
-    const dish = /\b(?:marinade|glaze)$/.test(n) && MEAT.some(([, re]) => re.test(first));
-    if (!dish && /\b(?:sauce|marinade|glaze|gravy|dressing|mayo|aioli|salsa|brine|chimichurri|mop|spritz)$/.test(n)) return 'Sauces and marinades';
+    if (/\b(?:sauce|marinade|glaze|gravy|dressing|mayo|aioli|salsa|brine|chimichurri|mop|spritz)$/.test(n)) return 'Sauces and marinades';
     if (/\b(?:cakes?|brownies?|cookies?|biscuits?|muffins?|buns?|(?:flat|garlic )?bread|focaccia|naan|loaf|scones?|slice|pudding|pavlova|crumble|cheesecake|pancakes?|doughnuts?|tarts?|fudge|cupcakes?|sourdough|bagels?|shortbread|meringues?|lamingtons?|waffles?|cr[e\u00ea]pes?|trifle|ice cream|sponge|(?:bread|dinner|cinnamon) rolls?|scrolls?|pizza (?:dough|bases?)|pastry|(?:apple|cherry|berry|blueberry|lemon|pecan|pumpkin|custard|peach) (?:meringue )?pies?)\b/.test(n) && !/\b(?:meat|fish|crab|burger|steak|chicken|pork|beef|lamb|potato)\b/.test(n)) return 'Bread and sweets';
     if (/\b(?:salad|slaw|coleslaw|fries|wedges|mash|carrots?|vegetables|veges|kumara|potato(?:es)?|asparagus|corn|beans|mac and cheese|mac & cheese)\b/.test(n) && !/\b(?:chicken|beef|pork|lamb|steak|prawn)\b/.test(n)) return 'Sides and salads';
     for (const t of [n, first]) { const f = t && MEAT.map(([k, re]) => [k, re.exec(t)?.index ?? -1]).filter(x => x[1] >= 0); if (f?.length) return f[0][0]; }
@@ -186,6 +184,7 @@
     const food = !/\b(?:pies?|rotis?|toast|mac and cheese|burgers?)\b/i.test(r.name || '') && (FOOD.exec(r.name || '') || FOOD.exec((r.ingredients || []).find(i => i.main)?.item || '') || ['', TYPE[r.type]])[1]?.toLowerCase(), sweet = /^(?:Bread and sweets|Other)$/.test(r.type || ''), Flow = get('Flow'), Kitchen = get('Kitchen');
     const NAME = {fire: oven ? 'Heat the oven' : 'Get the BBQ ready', prep: food && !sweet ? `Prepare the ${food}` : 'Get it ready', cook: r.type === 'Bread and sweets' && oven ? 'Bake' : 'Cook', wrap: 'Wrap', rest: sweet ? 'Finish and serve' : 'Rest and serve', note: 'Good to know'};
     const making = (s, now) => {
+      const made = /\bto make (?:the|a|your) (marinade|sauce|glaze|dressing|batter|dough|filling|brine|rub)\b/i.exec(s); if (made && !cooked) return `Make the ${made[1].toLowerCase()}`;
       const named = /\b(?:make|prepare) the ([a-z ]{3,30}?)(?=[.:,]| while| and|$)/i.exec(s.slice(0, 90)); if (named && (Calc.isPart(named[1]) || groups.some(g => tidy(g).includes(named[1].toLowerCase())) || /\b(?:brine|rub|raita|salsa|sauce|marinade|yoghurt|couscous|glaze|dressing|slaw|filling|dough)$/i.test(named[1]))) return `Make the ${named[1].toLowerCase()}`;
       const label = /^([A-Za-z ]{3,24}): (?:mix|combine|put|whisk)\b/i.exec(s); if (label && Calc.isPart(label[1])) return `Make the ${label[1].toLowerCase()}`;
       const said = groups.find(g => re(`^(?:put|mix|combine|add|blend|simmer|start simmering)\\b[^.]{0,40}\\b(?:all |rest of )?(?:the |your )?(?:dry )?${tidy(g).split(' ').pop()}\\b[^.]{0,25}\\b(?:ingredients|herbs|spices)\\b`).test(s)); if (said) return `Make the ${tidy(said)}`;
@@ -214,7 +213,8 @@
     });
     // the first few may not say anything: they go with what comes next
     const f = out.find(Boolean); if (f === NAME.rest && !out[0] && !out.some(t => t && t !== NAME.rest && t !== NAME.note)) return null;      // nothing was named before the end, so the end is no title for all of it
-    for (let i = 0; i < out.length && !out[i]; i++) out[i] = f || '';
+    const lit = /^(?:Heat the|Get the BBQ)/.test(f);      // mixing that comes before the oven goes on is not heating the oven
+    for (let i = 0; i < out.length && !out[i]; i++) out[i] = lit && !/\b(?:oven|air fryer|bbq|barbecue|coals|charcoal|chimney|briquettes?|vents?|grill)\b/i.test(steps[i]) ? NAME.prep : f || '';
     const kinds = new Set(out); if (kinds.size === 2 && out.filter(t => t === 'Get it ready').length > steps.length * .7) return null;
     return kinds.size > 1 ? out : null;
   }
@@ -393,6 +393,32 @@
   // Is this line something to do, or only a scrap: "Serves: [unclear]", "Prep time:", "Method", a page number?
   const HEADED = /^\W*(?:serves|servings?|yields?|makes|feeds|prep(?:aration)?(?: time)?|cook(?:ing)?(?: time)|total(?: time)?|time|difficulty|calories|kcal|name|title|recipe|ingredients?|method|directions|instructions|steps?|notes?|tips?)\b\s*(?:[:\-\u2013=]|(?=\d)|$)/i;
   const scrap = t => { const l = String(t).replace(/[\[(]\s*(?:unclear|unknown|not (?:given|stated|shown|visible)|none|n\/?a)\s*[\])]/gi, ' ').trim(), rest = l.replace(HEADED, '').replace(/\b(?:unclear|unknown|not (?:given|stated|shown|visible)|none|n\/?a|about|approx|people|persons?|servings?|min(?:ute)?s?|h(?:ou)?rs?|kcal|easy|medium|hard)\b/gi, ' '); return !/\p{L}{2}/u.test(HEADED.test(l) || l !== String(t).trim() ? rest : l); };
-  const api = {scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
+  // "Korean Chicken Marinade" is the marinade, also when the chicken is in the list. Returns what it is, or '' for a whole dish such as "Meatballs and tomato sauce".
+  const FLESH = /\b(?:chicken|beef|pork|lamb|steaks?|ribs|brisket|wings|thighs?|drumsticks?|breasts?|fish|salmon|prawns?|meat|venison|turkey|kebabs?|skewers?)\b(?! (?:stock|broth|powder|bouillon|fat|salt))/i;
+  function makes(name) {
+    const n = String(name).toLowerCase().replace(/\s+(?:with|for|in|\u2013|-)\s.*$|\s*\(.*$/, '').replace(/\s+recipe$/, '').trim();
+    const what = /\b(marinade|sauce|glaze|gravy|dressing|mayo|aioli|salsa|brine|chimichurri|mop|spritz|rub|seasoning|dip|relish|pesto)$/.exec(n)?.[1] || '';
+    if (/\bfrench dip$/.test(n) || !/^(?:marinade|rub|brine|seasoning)$/.test(what) && (FLESH.test(n.split(/ (?:and|&) /).slice(0, -1).join(' ')) || /\b(?:meatballs?|pasta|burgers?|noodles?|rice|dumplings?|nuggets?|schnitzels?|sausages?|chips|fries)\b.* (?:and|&) /.test(n))) return '';
+    return what;
+  }
+  const meatIn = ing => Calc.ingredients(ing).filter(i => FLESH.test(i.item));
+  // Only the steps that make it. Cooking the meat it goes on is left out, apart from how long that soaks. Only for steps the AI wrote, never anyone's own.
+  function onlyMaking(name, ing, steps) {
+    const what = makes(name), all = Calc.ingredients(ing), soaks = /^(?:marinade|brine|rub|seasoning)$/.test(what);
+    if (!what || !steps.some(s => FLESH.test(s))) return steps;
+    // in a meat sauce or a gravy, the meat is part of it
+    if (!soaks && (what === 'gravy' || all.some(i => /\b(?:mince|ground|bacon|sausages?|chorizo|bones?|pulled)\b/i.test(i.item)))) return steps;
+    const words = all.filter(i => !FLESH.test(i.item)).flatMap(i => i.item.toLowerCase().match(/[a-z]{4,}/g) || []), named = s => words.some(w => s.toLowerCase().includes(w.replace(/(?:es|s)$/, '')));
+    const MIX = /\b(?:sauce|marinade|glaze|dressing|mixture|rub|brine|simmer|whisk|stir|blend|strain|thicken\w*|jar|bottle|store|keeps?)\b/i;
+    const keep = steps.filter(s => !FLESH.test(s) && (named(s) || MIX.test(s)) && !/^(?:roast|grill|bake|preheat|heat the (?:oven|grill|bbq)|serve|drizzle|transfer to a (?:serving )?(?:plate|platter))\b/i.test(s) && !(/^(?:cook|flip|turn)\b/i.test(s) && !MIX.test(s)));
+    if (!keep.length || keep.length === steps.length) return steps;
+    const soak = /^(?:marinade|brine|rub)$/.test(what) && steps.find(s => FLESH.test(s) && /\b(?:refrigerat\w*|fridge|chill|marinat\w*|soak)\b/i.test(s) && Calc.stepTime(s)), m = soak && Calc.stepTime(soak);
+    return m ? [...keep, `Coat the meat in it, cover, and leave in the fridge for at least ${m % 60 || m < 60 ? m + ' minutes' : m / 60 + (m === 60 ? ' hour' : ' hours')}.`] : keep;
+  }
+  // "Written for 500 g chicken thighs", for a marinade or a sauce with the meat in its list.
+  function enoughFor(name, ing) {
+    const l = makes(name) ? meatIn(ing).filter(i => i.amount) : []; return l.length === 1 ? `Written for ${Calc.amount(l[0], 1)} ${l[0].item}.` : '';
+  }
+  const api = {makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);
