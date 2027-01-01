@@ -21,4 +21,6 @@ for (const [k, [t, want]] of Object.entries(T)) { const x = S.sort(t), n = C.ing
 for (const k of ['inline', 'emoji', 'after', 'noamount', 'nohead', 'dots']) { const x = S.sort(T[k][0]); a.ok(!S.lost(x.ing, x.steps, T[k][0], x.left), k + ' was fine'); }
 a.ok(!S.lost('500 g mince\n1 onion', 'Brown the mince.\nServe with guacamole, salsa and sour cream.')); a.ok(!S.lost('1 kg pork', 'Trim cartilage, veins and fat.\nCook it.')); a.ok(S.lost('', 'Toast it.')); a.ok(!S.lost('2 eggs', ''));
 a.equal(C.ingredients(S.listed(T.sentence[0]).ing).length, 12);
+for (const t of ['Serves: [unclear]', 'Serves 4', 'Prep time: 10 min', 'Method', '[unclear]', 'Cook time: unknown', 'Steps: [not shown]']) a.ok(S.scrap(t), t);
+for (const t of ['Serve.', 'Serve hot', 'Bake 20 min', 'Simmer', 'Mix the sauce', 'Steam for 8 min', 'Note: rest it well', 'Cook the dumplings', 'Add [unclear] soy sauce']) a.ok(!S.scrap(t), t);
 console.log('layouts ok');

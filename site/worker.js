@@ -156,7 +156,7 @@ Rules:
 - Copy what is there. Never add, guess or change an ingredient, an amount, a temperature or a step.
 - Ingredients may be named in a sentence with no amounts, as in "Mayo, lemon juice + zest, dill. Mix and chill." Put each one on its own line under Ingredients too, with a heading for each lot, such as Sauce:, and keep what is done with them as a step.
 - Leave out adverts, hashtags and lines such as "full recipe coming soon".
-- Leave out the Serves, Prep time and Cook time lines, the headings, or the whole Method part if the recipe does not have them.
+- Leave out the Serves, Prep time and Cook time lines, the headings, or the whole Method part if the recipe does not have them. Never write [unclear] in those.
 - One ingredient on each line with its amount first, such as "8 baby potatoes" for "8x Baby Potatos". An ingredient is never a step.
 - The words may be handwritten or misread: "Ix" or "lx" means 1, "O" may be 0, and a line may be split in two. Put right what is clearly a misreading. If a word or number is there but you cannot tell what it says, write [unclear] in its place. If an ingredient has no amount, write only the ingredient, with no [unclear].
 - Leave nothing out. How many people it feeds goes in the Serves line, also when it is part of the name. A note, tip or optional extra goes at the end of the Method as its own step that starts with "Note:", also when there are no other steps.

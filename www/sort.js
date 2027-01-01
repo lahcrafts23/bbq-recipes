@@ -388,6 +388,9 @@
     }
     return {ing: ing.join('\n'), steps: steps.join('\n')};
   }
-  const api = {lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
+  // Is this line something to do, or only a scrap: "Serves: [unclear]", "Prep time:", "Method", a page number?
+  const HEADED = /^\W*(?:serves|servings?|yields?|makes|feeds|prep(?:aration)?(?: time)?|cook(?:ing)?(?: time)|total(?: time)?|time|difficulty|calories|kcal|name|title|recipe|ingredients?|method|directions|instructions|steps?|notes?|tips?)\b\s*(?:[:\-\u2013=]|(?=\d)|$)/i;
+  const scrap = t => { const l = String(t).replace(/[\[(]\s*(?:unclear|unknown|not (?:given|stated|shown|visible)|none|n\/?a)\s*[\])]/gi, ' ').trim(), rest = l.replace(HEADED, '').replace(/\b(?:unclear|unknown|not (?:given|stated|shown|visible)|none|n\/?a|about|approx|people|persons?|servings?|min(?:ute)?s?|h(?:ou)?rs?|kcal|easy|medium|hard)\b/gi, ' '); return !/\p{L}{2}/u.test(HEADED.test(l) || l !== String(t).trim() ? rest : l); };
+  const api = {scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);

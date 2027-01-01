@@ -1176,7 +1176,8 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['If a photo only shows the ingredients, the app now writes the cooking steps for you and finds a proper name. You check both before you publish, and the recipe says an AI wrote the steps.', 'Some answers from the AI were being thrown away for food that is not BBQ. Changing recipes, sorting them out and working out amounts should all work more often now.']],
+  ['This version', ['A line such as Serves: unclear is no longer taken as a cooking step, so the app now notices that the steps are missing and writes them.']],
+  ['Build 108', ['If a photo only shows the ingredients, the app now writes the cooking steps for you and finds a proper name. You check both before you publish, and the recipe says an AI wrote the steps.', 'Some answers from the AI were being thrown away for food that is not BBQ. Changing recipes, sorting them out and working out amounts should all work more often now.']],
   ['Build 107', ['A new logo. The app is for all kinds of cooking now, so an oven mitt takes over from the BBQ.']],
   ['Build 106', ['Every recipe is now checked for missing ingredients, however it is added. If any are missing or ended up in the steps, the app sorts them out before you see it, and checks again before you publish.', 'When you add a recipe, the app asks who is adding it on the page where you check it, just before you publish.', 'Photo or video always opens ready to pick, even if something sent to Claude was left unfinished.']],
   ['Build 105', ['When a link has no recipe in it, the app now searches the web for it by itself. It tells you if it found the same recipe or a close match. If nobody has it written down, an AI writes one from the words under the post, and says so.', 'Ingredients that are named in a sentence now go in the ingredients, not in the steps.']],
@@ -1389,6 +1390,7 @@ function sortPaste(plain) {
 function putSorted(d, text, x, more = {}) {
   let n = Calc.ingredients(x.ing).length, m = Calc.lines(x.steps).length;
   if (Sorter.lost(x.ing, x.steps, text, x.left) && !more.read) { const l = Sorter.listed(text), k = Calc.ingredients(l.ing).length; if (k > n + 1) { x = {...x, ...l, left: []}; n = k; m = Calc.lines(l.steps).length; } }
+  const real = Calc.lines(x.steps).filter(s => !Sorter.scrap(s)); if (real.length < m) { x = {...x, steps: real.join('\n')}; m = real.length; }
   if (!n && !m) { say('That did not look like a recipe. Paste the ingredients and the steps as well.', true); return; }
   const {before, ...old} = d, facts = [x.serves && `feeds ${x.serves}`, x.prep && `prep ${mins(x.prep)}`, x.cook && `cook ${mins(x.cook)}`, x.heat && `heat ${x.heat} °C`, x.core && `meat temperature ${x.core} °C`].filter(Boolean);
   drafts.new = {section: d.section, ...withPics(d), ...(d.link ? {link: d.link} : {}), ...(d.found ? {found: d.found, read: true} : {}), ...more, whole: text, before: old, name: x.name, ing: x.ing, steps: x.steps, type: x.type, serves: x.serves || '', prep: x.prep ? mins(x.prep) : '', cook: x.cook ? mins(x.cook) : '', heat: x.heat || '', core: x.core || '', times: {}, left: x.left, sorted: {n, m, facts}};
@@ -1450,7 +1452,7 @@ async function fixSaved(r) {
 }
 // A recipe that came in with no cooking steps, or with nothing but a note where they should be.
 const NO_STEPS = 'The cooking steps were missing, so the AI wrote some', ASK_STEPS = 'This recipe has no cooking steps, because they were missing where I found it. Write the whole method for it, from getting things ready to serving, in the order they go in. Put every step in "edits" as its own "add" with "step": 0 and its "minutes", and keep them in order. Name every ingredient where it is used. Give the heat, the times, and how to tell when it is cooked. Do not change, add or remove any ingredient. Where an amount says unclear, say to add it to taste. In "answer", say in one sentence how it is cooked';
-const noMethod = r => r.ingredients.length > 1 && r.type !== 'Rubs' && !r.steps.some(s => !/^(notes?|tips?|optional)\b\s*[:\-]/i.test(s));
+const noMethod = r => r.ingredients.length > 1 && r.type !== 'Rubs' && !r.steps.some(s => !/^(notes?|tips?|optional)\b\s*[:\-]/i.test(s) && !Sorter.scrap(s));
 const writing = r => noMethod(r) && [working[r.id]?.want, my(r.id).ask?.want].includes(NO_STEPS);
 const methodPanel = r => !noMethod(r) ? null : writing(r) ? changePanel(r) : h('section', {class: 'panel', id: 'nomethod'}, h('h3', {}, 'This recipe has no cooking steps'), h('p', {}, 'They were not in what was added. The AI can write some from the ingredients, and you check them before they are saved. If you have the real steps, add those instead.'),
   h('div', {class: 'row'}, h('button', {class: 'main', id: 'writesteps', onclick: () => workOut(r, NO_STEPS)}, 'Write the steps for me'), h('button', {onclick: () => { location.hash = 'edit-' + r.id; }}, 'Add them myself')));
@@ -1552,7 +1554,7 @@ Answer with only this JSON code block, with one entry for every number in that l
 }
 // Fills in the amounts that are missing and says how many it did, or -1 if they could not be worked out.
 // A photo of only the ingredients gives no steps, and often a heading such as "For the sauce" where the name should be.
-const NOT_NAME = /^(?:(?:the|my|our|a) )?(?:this|that|these|those|here|it|recipes?|new recipe|untitled|ingredients?|shopping(?: list)?|list|what you(?:'|\u2019)?(?:ll)? need|you(?:'|\u2019)?(?:ll)? need|method|directions|instructions|steps|notes?|serves?\b.*|photo|image|screenshot|img\b.*|add to (?:cart|list)|for the .{1,30}|(?:rub|sauce|marinade|dressing|filling|topping|dough|batter))\W*$/i;
+const NOT_NAME = /^\W*(?:(?:the|my|our|a) )?(?:unclear|unknown|this|that|these|those|here|it|recipes?|new recipe|untitled|ingredients?|shopping(?: list)?|list|what you(?:'|\u2019)?(?:ll)? need|you(?:'|\u2019)?(?:ll)? need|method|directions|instructions|steps|notes?|serves?\b.*|photo|image|screenshot|img\b.*|add to (?:cart|list)|for the .{1,30}|(?:rub|sauce|marinade|dressing|filling|topping|dough|batter))\W*$/i;
 const fixName = d => !str(d.name) || str(d.name) === d.nameRead && NOT_NAME.test(str(d.name));
 const needsSteps = d => noMethod({type: d.type, ingredients: Calc.ingredients(d.ing), steps: Calc.lines(d.steps)});
 async function finishOff(d) {
@@ -1576,7 +1578,7 @@ Answer with only this JSON code block:
   if (!own && called && !NOT_NAME.test(called)) { d.name = called; if (d.type === 'Other' && !d.chose) d.type = Sorter.type(called, d.ing); }
   const made = steps ? arr(a.steps).filter(t => typeof t === 'string').map(t => tidyRead(t.replace(/\u2011/g, '-').replace(/\s*\n\s*/g, ' ').replace(/^\s*(?:[-*\u2022]|\d+[.)])\s*/, '').trim())).filter(Boolean).slice(0, 40) : [];
   if (made.length < 1) return;
-  d.steps = [...made, ...Calc.lines(d.steps)].join('\n'); d.times = {}; d.wrote = true; d.est = {prep: fit(a.prepMin, 1, 2880), cook: fit(a.cookMin, 1, 5760)}; d.timed = d.steps;
+  d.steps = [...made, ...Calc.lines(d.steps).filter(s => !Sorter.scrap(s))].join('\n'); d.times = {}; d.wrote = true; d.est = {prep: fit(a.prepMin, 1, 2880), cook: fit(a.cookMin, 1, 5760)}; d.timed = d.steps;
   if (!str(d.serves) && fit(a.serves, 1, 50)) d.serves = String(a.serves);
   if (!str(d.heat) && fit(a.heatC, 40, 400)) d.heat = String(a.heatC);
   if (!str(d.core) && fit(a.middleC, 40, 110)) d.core = String(Calc.ingredients(d.ing).some(i => /\b(?:chicken|turkey|duck|mince|sausages?)\b/i.test(i.item)) ? Math.max(74, a.middleC) : a.middleC);
