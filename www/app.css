@@ -196,3 +196,11 @@ progress{appearance:none;-webkit-appearance:none;height:8px;border:0;border-radi
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.priceedit{background:var(--panel);padding:4px 14px 14px;margin-top:10px}.shopseg button{min-width:0;padding-left:6px;padding-right:6px}
 #readprices .tick>span:not(.box){text-decoration:none;color:var(--ink)}#readprices .tick .sub{text-decoration:none;display:block}.list+.sub,.even+.sub{margin-top:12px}#compare{border-width:1px 0;margin-top:16px;padding-left:0;padding-right:0}#readprices .tick{width:100%;padding:0 0 8px}
 .priceedit label,.priceedit .link{display:block;margin-top:12px}.pricerow .headrow .link{min-height:0;padding:0}
+
+.tabs{margin:0 0 20px}.even [aria-current=page]{background:var(--on);font-weight:600;border-color:transparent}h2:focus{outline:none}
+.tickline input{flex:none}#view a{display:inline-block;min-height:44px;line-height:44px}#view p a{display:inline;min-height:0;line-height:inherit}
+#browse{margin-top:8px}.filters+.filters{margin-top:10px}
+/* A phone on its side: the header scrolls away, so there is room to read. Messages still stay in sight. */
+@media(max-height:480px){.cover{aspect-ratio:auto;height:180px}#top{display:contents}header{position:relative}#msg{position:sticky;top:0;z-index:4}.cookbar.one button,.cookbar button{min-height:48px}}
+.danger{background:var(--warn);border-color:var(--warn);color:var(--bg);font-weight:600}.danger:disabled{opacity:.45}#view h3+h4{margin-top:6px}#view .even+h4{margin-top:22px}#view h4+.even{margin-top:8px}
+.link{min-width:44px}

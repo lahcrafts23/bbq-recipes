@@ -130,16 +130,16 @@ window.More = a => {
   function viewShop() {
     const whereTo = prices.whereFor(), list = shop(), done = list.filter(x => x.done);
     const box = h('input', {id: 'shop-add', placeholder: 'Such as: paper towels', 'aria-label': 'Add something else', autocomplete: 'off', enterkeyhint: 'done', value: shopText, oninput: e => { shopText = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') add(); }});
-    const add = () => { const t = box.value.trim(); if (!t) { box.focus(); return; } shopText = ''; setShop([...list, {id: id(), text: t.slice(0, 200), aisle: K.aisle(t) || 'Other things', from: [], done: false}]); };
-    const less = (next, t) => { const was = list; Promise.resolve(setShop(next)).then(() => say(t, false, () => setShop(was))); };
-    const change = (x, patch) => setShop(list.map(y => y.id === x.id ? {...y, ...patch} : y));
+    const add = () => { const t = box.value.trim(); if (!t) { box.focus(); return; } shopText = ''; box.value = ''; setShop([...shop(), {id: id(), text: t.slice(0, 200), aisle: K.aisle(t) || 'Other things', from: [], done: false}]); };
+    const less = (keep, t) => { const was = shop(); Promise.resolve(setShop(was.filter(keep))).then(() => say(t, false, () => setShop(was))); };
+    const change = (x, patch) => setShop(shop().map(y => y.id === x.id ? {...y, ...patch} : y));
     // "Pudding, 250 g" under anything more than one recipe needs
     const forWhat = x => { const p = K.shares(x); return p.length ? h('span', {class: 'sub for'}, p.length > 1 ? p.map(y => h('span', {}, y.much ? `${y.name}: ${y.much}` : y.name)) : `For ${p[0].name}`) : null; };
     const rowOf = x => {
       if (editing === x.id) {
         const inp = h('input', {id: 'shop-edit', 'aria-label': 'Change this item', autocomplete: 'off', value: editText, oninput: e => { editText = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') keep(); }});
         const keep = () => { const t = inp.value.trim(); editing = ''; if (t && t !== K.line(x)) change(x, {text: t.slice(0, 200)}); else draw(); };
-        return h('li', {class: 'secrow'}, inp, h('div', {class: 'row'}, h('button', {class: 'link', onclick: keep}, 'Save'), h('button', {class: 'link', onclick: () => { editing = ''; less(list.filter(y => y.id !== x.id), `Removed ${K.line(x)}.`); }}, 'Remove'), h('button', {class: 'link', onclick: () => { editing = ''; draw(); }}, 'Cancel')));
+        return h('li', {class: 'secrow'}, inp, h('div', {class: 'row'}, h('button', {class: 'link', onclick: keep}, 'Save'), h('button', {class: 'link', onclick: () => { editing = ''; less(y => y.id !== x.id, `Removed ${K.line(x)}.`); }}, 'Remove'), h('button', {class: 'link', onclick: () => { editing = ''; draw(); }}, 'Cancel')));
       }
       return h('li', {class: 'buy'}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(!!x.done), onclick: () => change(x, {done: !x.done})}, h('span', {class: 'box', 'aria-hidden': 'true'}, x.done ? '\u2713' : ''), h('span', {}, K.line(x), forWhat(x), !x.done && whereTo(x) ? h('span', {class: 'sub whereto'}, whereTo(x)) : null)),
         h('button', {class: 'link', 'aria-label': `Edit ${K.line(x)}`, onclick: () => { editing = x.id; editText = K.line(x); draw(); $('shop-edit')?.focus(); }}, 'Edit'));
@@ -151,8 +151,8 @@ window.More = a => {
       K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, items]) => [h('h3', {}, n), h('ul', {class: 'list'}, items.map(rowOf))]),
       done.length ? [h('h3', {}, 'Got it'), h('ul', {class: 'list got'}, done.map(rowOf))] : null,
       list.length ? h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => a.shareText('Shopping list', K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, l]) => n + '\n' + l.map(x => '- ' + K.line(x) + (arr(x.from).length ? ` (${K.shares(x).map(y => y.much && x.from.length > 1 ? `${y.name} ${y.much}` : y.name).join(', ')})` : '')).join('\n')).join('\n\n') || 'Everything is ticked off.', 'Send list')}, WEB ? 'Copy list' : 'Send list'),
-        done.length ? h('button', {onclick: () => less(list.filter(x => !x.done), 'Removed what was ticked.')}, 'Remove ticked') : null,
-        h('button', {onclick: () => less([], 'The list is empty now.')}, 'Clear list')) : null];
+        done.length ? h('button', {onclick: () => less(x => !x.done, 'Removed what was ticked.')}, 'Remove ticked') : null,
+        h('button', {onclick: () => less(() => false, 'The list is empty now.')}, 'Clear list')) : null];
   }
 
   /* ---------- 3. cook log ---------- */
@@ -304,9 +304,13 @@ window.More = a => {
   // Goes near the top of a recipe: what you learned last time is most use before you start.
   const lastTime = r => { const l = logs(r)[0]; if (!l) return null; const t = took(r); return h('div', {class: 'note', id: 'lasttime'}, h('strong', {}, 'Last time '), l.stars ? h('span', {class: 'gold'}, starText(l.stars)) : null, l.text ? '\n' + l.text : null, t ? '\n' + t : null); };
   const cooksOf = r => [photosOf(r), h('h3', {}, 'My cooks'), logs(r).map(x => logCard(r, x)), h('button', {id: 'tolog', onclick: () => go('log-' + r.id)}, 'Log a cook')];
+  /* ---------- pages that belong together: one line in the menu, and a switch at the top ---------- */
+  const TWINS = {plans: 'meal', 'meal-add': 'meal', temps: 'coals', 's-cooked': 'cooks', prices: 'shop', receipt: 'shop'};
+  const PAIRS = [[['meal', 'Plan a meal'], ['plans', 'My plans']], [['coals', 'Charcoal'], ['temps', 'Meat temperatures']], [['cooks', 'Logged'], ['s-cooked', 'Marked cooked']]];
+  const tabs = at => { const l = PAIRS.find(l => l.some(x => x[0] === at)); return h('nav', {class: 'even tabs', 'aria-label': 'Pages that go together'}, l.map(([to, name]) => h('button', {'aria-current': to === at ? 'page' : null, onclick: () => { if (to !== at) location.replace('#' + to); }}, name))); };
   function viewCooks() {
     const list = [...recipes.values()].flatMap(r => logs(r).map(x => [r, x])).sort((x, y) => y[1].at - x[1].at);
-    return [h('h2', {}, 'My cooks'), list.length ? [h('p', {}, count(list.length, 'cook') + ' so far.'), list.map(([r, x]) => logCard(r, x, true))] : h('p', {}, 'Nothing here yet. After you cook something, open the recipe and tap Log a cook. Finishing cooking mode takes you there too.')];
+    return [h('h2', {}, 'My cooks'), tabs('cooks'), list.length ? [h('p', {}, count(list.length, 'cook') + ' so far.'), list.map(([r, x]) => logCard(r, x, true))] : h('p', {}, 'Nothing here yet. After you cook something, open the recipe and tap Log a cook. Finishing cooking mode takes you there too.')];
   }
 
   /* ---------- 4. a whole meal ---------- */
@@ -418,7 +422,7 @@ window.More = a => {
     const m = meal(), l = line(m), d = l.d, cards = l.cards, now = Date.now(), todo = cards.filter(x => !isDone(m, x)), first = cards.length ? cards[cards.findIndex(x => !x.items[0].eve || x.at > now)] || cards[0] : undefined, eves = cards.filter(x => x.items[0].eve), eveDone = eves.length > 0 && eves.at(-1).at < now, whole = m.ahead ? line({...m, ahead: 0}).cards[0] : first, late = first && !first.items[0].eve && first && !m.done.length && first.at < now - MIN && m.eat > now;
     const soon = first ? Math.ceil((now + (m.eat - whole.at)) / (5 * MIN)) * 5 * MIN : 0, item = (x, patch) => setMeal({items: m.items.map(y => y.id === x.id ? {...y, ...patch} : y)});
     const mine = saved().find(x => x.id === m.saved), groups = headcount(d).all;
-    return [h('h2', {}, mine ? mine.name : 'Plan a meal'), d.length ? null : h('p', {}, 'Add your main, sides and sauces, and pick when you want to eat. You get one list that says when to start every step.'),
+    return [h('h2', {}, mine ? mine.name : 'Plan a meal'), tabs('meal'), d.length ? null : h('p', {}, 'Add your main, sides and sauces, and pick when you want to eat. You get one list that says when to start every step.'),
       a.temps(), d.length && cards.length ? a.jumpBar([['dishes', 'Dishes'], groups && ['people', 'People'], ['mealtime', 'Time'], ['jobs', 'Jobs']]) : null, d.length ? h('h3', {id: 'dishes', 'data-jump': ''}, 'Dishes') : null,
       d.map(x => h('details', {class: 'dish', id: 'dish-' + x.id}, h('summary', {}, h('b', {}, x.r.name), h('span', {class: 'sub'}, [groupOf(x.r) && `Feeds ${Math.max(1, Math.round(feeds(x)))}`, COOKERS[x.c], x.none ? 'no times known, so it is not in the list below' : mins(x.flow.total), (x.r.versions[x.c]?.tempC || x.r.cookTempC) && (x.r.versions[x.c]?.tempC || x.r.cookTempC) + ' °C'].filter(Boolean).join(', '))), h('div', {},
         Object.values(x.r.versions).some(Boolean) ? (() => { const s = h('select', {'aria-label': `How to cook ${x.r.name}`, onchange: e => item(x, {c: e.target.value})}, Object.keys(COOKERS).filter(k => k === 'photo' || x.r.versions[k]).map(k => h('option', {value: k}, COOKERS[k]))); s.value = x.c; return s; })() : null,
@@ -504,10 +508,10 @@ window.More = a => {
         old || !x.start ? null : h('span', {class: 'plantime'}, x.began ? `Cooking now, ready about ${when(x.ready, now)}` : x.start > now ? `Start ${dated(x.start)}` : `Start time was ${dated(x.start)}`), x.note ? h('span', {class: 'sub'}, x.note) : null),
       removing === x.id ? h('div', {class: 'row'}, h('button', {class: 'main', onclick: async () => { removing = ''; await x.drop(); draw(); }}, 'Remove it'), h('button', {onclick: () => { removing = ''; draw(); }}, 'Keep it'))
         : h('div', {class: 'row'}, h('button', {'aria-label': `Open ${x.name}`, onclick: x.open}, 'Open'), sendButton(x, 'Share'), h('button', {class: 'link', 'aria-label': `Remove ${x.name}`, onclick: () => { removing = x.id; draw(); }}, 'Remove')));
-    return [h('h2', {}, 'My plans'), askSend(), all.length ? null : h('p', {}, 'Nothing planned yet. Open a recipe and tap Plan my cook, or plan a whole meal.'),
+    return [h('h2', {}, 'My plans'), tabs('plans'), askSend(), all.length ? null : h('p', {}, 'Nothing planned yet. Open a recipe and tap More options, then Work out when to start. Or plan a whole meal.'),
       next.length ? [h('h3', {}, 'Coming up'), h('ul', {class: 'list', id: 'nextplans'}, next.map(x => row(x)))] : null,
       past.length ? [h('h3', {}, 'Earlier plans'), h('p', {class: 'sub'}, 'Open one to use it again. Removing a plan never removes the recipe.'), h('ul', {class: 'list', id: 'pastplans'}, past.map(x => row(x, true)))] : null,
-      h('button', {style: 'width:100%;margin-top:18px', onclick: () => go('meal')}, dishes(meal()).length ? 'Go to the meal you have open' : 'Plan a meal'), linkBox()];
+      dishes(meal()).length ? h('button', {style: 'width:100%;margin-top:18px', onclick: () => go('meal')}, 'Go to the meal you have open') : null, linkBox()];
   }
   // Choosing the recipes: a search box and the same filters as everywhere else. Each one is added or taken out with a tap.
   let mealFind = '';
@@ -534,7 +538,7 @@ window.More = a => {
     const steps = snake ? [li(`Lay two rows of briquettes side by side around ${c.circle} of the edge of the charcoal grate, then two more rows on top. That is the snake.`), c.refill ? li('That is more than one snake will last. Add more briquettes to the unlit end as it burns.') : null, li('Put wood chunks along the first part of it, and a foil tray of water beside it.'), li('Light about 10 briquettes in the chimney. When they are ashed over, tip them against one end.'), li('Put the food over the side with no coals. Open the bottom vent about a quarter and the top vent halfway, then adjust.')]
       : f.side ? [li(`Light ${range(f.side.map(x => x * 2))} briquettes in the chimney and wait until they are mostly grey, about 20 to 30 minutes.`), li(`Put ${range(f.side)} on each side, with a foil tray in the middle and the food above the tray. Charcoal baskets keep each pile tidy, or lean them against the sides.`), li('Bottom and top vents open. Lid on.'), c.extra ? li(`Add about ${K.TOP_UP} new briquettes to each side at the end of every hour. For ${mins(hours * 60)} that is about ${range(c.total)} altogether.`) : null]
       : [li(`Light ${range(f.all)} briquettes and wait until they are mostly grey, about 20 to 30 minutes.`), li('Spread them in one layer under the food. Leave a third of the grill with no coals, for anything that flares up.'), li('Bottom vent open. Keep the lid on between turns.'), c.relight ? li('This fire is best for the first 45 minutes. Light a second lot after about half an hour if you need longer.') : null];
-    return [h('h2', {}, 'Charcoal guide'), h('p', {}, 'Set up for the Matador Radiant, using briquettes. It suits any round charcoal BBQ about 55 to 57 cm across.'), h('label', {class: 'field'}, h('span', {}, 'What kind of fire?'), s), h('p', {class: 'sub', style: 'margin-top:8px'}, 'Good for: ' + f.use.toLowerCase() + '.'),
+    return [h('h2', {}, 'Charcoal guide'), tabs('coals'), h('p', {}, 'Set up for the Matador Radiant, using briquettes. It suits any round charcoal BBQ about 55 to 57 cm across.'), h('label', {class: 'field'}, h('span', {}, 'What kind of fire?'), s), h('p', {class: 'sub', style: 'margin-top:8px'}, 'Good for: ' + f.use.toLowerCase() + '.'),
       f.all ? null : [h('p', {style: 'margin:14px 0 0;font-weight:600'}, 'How long do you need it?'), h('div', {class: 'step'}, h('button', {'aria-label': 'Less', onclick: () => { hours = Math.max(1, hours - 1); draw(); }}, '\u2212'), h('p', {class: 'big', id: 'hours', style: 'text-align:center;margin:0'}, count(hours, 'hour')), h('button', {'aria-label': 'More', onclick: () => { hours = Math.min(14, hours + 1); draw(); }}, '+'))],
       h('h3', {}, 'What to do'), h('ol', {id: 'coals'}, steps),
       h('h3', {}, 'Vents'), h('ul', {class: 'todo'}, h('li', {}, 'The top vent is on the lid. The bottom one is worked by the handle underneath, which also sweeps out the ash.'), h('li', {}, 'Sweep the ash out and empty the ash catcher before you light it, and again every few hours on a long cook. Ash blocks the air and can put the coals out. Move the handle gently so you do not stir ash onto the food, then set the vent back where it was.'), h('li', {}, 'More air means more heat. Open the vents to go hotter and close them a little to cool down.'), h('li', {}, 'Change one vent a little, then wait 10 to 15 minutes before changing it again.'), h('li', {}, 'Keep the top vent at least partly open while you cook, or the smoke turns bitter.'), h('li', {}, 'To put the fire out, close both and leave the lid on.')),
@@ -543,7 +547,7 @@ window.More = a => {
   }
 
   /* ---------- 6. meat temperatures ---------- */
-  const viewTemps = () => [h('h2', {}, 'Meat temperatures'), h('p', {}, 'Measured in the thickest part, away from bone.'),
+  const viewTemps = () => [h('h2', {}, 'Meat temperatures'), tabs('temps'), h('p', {}, 'Measured in the thickest part, away from bone.'),
     K.TEMPS.map(([t, rows]) => [h('h3', {}, t), h('ul', {class: 'list temps'}, rows.map(([n, c, note]) => h('li', {}, h('div', {}, h('span', {}, n), note ? h('span', {class: 'sub'}, note) : null), h('b', {}, c))))]),
     h('h3', {}, 'Good to know'), h('ul', {class: 'todo'}, h('li', {}, 'Take steaks and roasts off about 3 °C early. They keep cooking while they rest.'), h('li', {}, 'Rolled, stuffed, injected or tenderised meat can have germs in the middle, so cook it to 75 °C, not rare.'), h('li', {}, 'For anyone pregnant, elderly, very young or unwell, cook all meat to 75 °C.'), h('li', {}, 'Big cuts often stop rising for hours at around 65 to 75 °C. That is normal.')),
     h('p', {class: 'sub'}, 'Safe temperatures follow New Zealand and US food safety advice. The low and slow ones are for tenderness, and are well past safe.')];
@@ -575,8 +579,8 @@ window.More = a => {
 
   let cameFrom = '', lastBeforeLog = '', beforeCook = '', was = '';
   const VIEWS = {prices: prices.view, receipt: prices.viewReceipt, timers: viewTimers, shop: viewShop, cooks: viewCooks, meal: viewMeal, plans: viewPlans, 'meal-add': viewMealAdd, coals: viewCoals, temps: viewTemps, have: viewHave};
-  const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a meal'], ['plans', 'My plans'], ['timers', 'Timers'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'Charcoal guide'], ['temps', 'Meat temperatures']];
-  return {
+  const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a meal'], ['timers', 'Timers'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'BBQ guides']];
+  return {TWINS, tabs,
     thumb: r => { const c = coverOf(r); return c ? pics.img(c, {small: true, alt: ''}) : theirs(r).length ? shot(theirs(r)[0], true, '') : null; }, picIds: everyPic, keepPages, newPics, pagesOf, tidyPics, tellBox, queue, sendPics,
     cover: r => { const c = coverOf(r); return c ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Your photo. Tap to change it.', onclick: () => go('pic-' + c)}, pics.img(c, {alt: `Your ${r.name}`})) : theirs(r).length ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Photo from someone who made it', onclick: () => go('shot-' + theirs(r)[0])}, shot(theirs(r)[0], false, r.name)) : null; },
     left: id => { if (cooking[id]) cooking[id].told = false; }, TOOLS, nudge, today, upTo, running, shopButton, lastTime, cooksOf, mealLink,

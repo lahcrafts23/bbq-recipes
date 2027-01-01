@@ -8,10 +8,10 @@ window.Help = a => {
       ['Have the steps read out loud', 'In cooking mode, tap Read the steps out loud. Each step is read when you get to it. Tap Say it again to repeat it.', 's-all', 'Choose a recipe', 'voice speak talk hands listen audio'],
       ['Work out when to start', 'Open the recipe, tap More options, then Work out when to start. Set when you want to eat, and every step gets a time.', 's-all', 'Choose a recipe', 'schedule time ready reminder reminders'],
       ['Cook several dishes for one meal', 'Add your dishes, set when you want to eat, and you get one list of jobs with times.', 'meal', 'Plan a meal', 'menu guests party people feed'],
-      ['See what I have planned', 'My plans lists every meal and recipe you have planned.', 'plans', 'My plans', 'saved schedule'],
+      ['See what I have planned', 'Open Plan a meal from the menu, then tap My plans at the top. It lists every meal and recipe you have planned.', 'plans', 'My plans', 'saved schedule'],
       ['Send a planned meal to someone', 'Tap Share beside it in My plans. They get a link with the dishes, times and recipes, and can use the plan themselves.', 'plans', 'My plans', 'share invite friends family link'],
       ['Move through the steps faster', WEB ? 'Swipe left or right while cooking. On a keyboard, use the arrow keys, and press / to search.' : 'Swipe left or right while cooking. Hold your finger on the app\u2019s icon to go straight to Add a recipe, Shopping list, Timers or Favourites.', '', '', 'shortcut swipe keyboard quick icon'],
-      ['Undo something', 'After you delete or clear something, tap Undo in the yellow bar at the top. It stays there for 10 seconds.', '', '', 'mistake accident restore back deleted'],
+      ['Undo something', 'After you delete or clear something, tap Undo in the bar at the top. It stays there for 10 seconds.', '', '', 'mistake accident restore back deleted'],
       ['Set a timer', 'Tap a time to start it. You can run several at once.', 'timers', 'Timers', 'alarm clock minutes countdown'],
       ['Know how much charcoal to use', 'Pick the kind of fire and how long you need it. It also covers the vents.', 'coals', 'Charcoal guide', 'briquettes vents snake heat fire light chimney coal'],
       ['Know when meat is done', 'The best temperature for each kind of meat, and what is safe.', 'temps', 'Meat temperatures', 'temperature temp internal rare medium safe doneness'],
@@ -42,7 +42,10 @@ window.Help = a => {
       ['Put it on my home screen', 'On an iPhone, tap the share button in Safari, then Add to Home Screen. On Android, tap Chrome\u2019s 3 dots, then Add to Home screen. It opens without internet after that.', '', '', 'install app icon iphone offline', 'site'],
       ['Change my sections', 'Add, rename or remove sections, and move recipes between them.', 'sections', 'Sections', 'category categories folder', 'app'],
       ['Get the newest version', 'Check for an update and install it without leaving the app.', 'updates', 'Updates', 'update upgrade build version', 'app'],
-      ['Make the writing bigger', 'Open the menu with the 3 lines, tap More and scroll down to Text size.', '', '', 'text font size read glasses small']]],
+      ['Make the writing bigger, or change the colours', 'Settings has three text sizes, and light or dark colours.', 'settings', 'Settings', 'text font size read glasses small dark light night mode theme screen tools'],
+      ['Know what other people can see', 'Recipes, food photos and prices are shared. Notes, favourites and plans are not.', 'privacy', 'What is shared', 'privacy private data share safe delete'],
+      ['Use it without internet', 'Saved recipes, plans, timers and guides all work. Adding from a photo, asking for a change and getting new recipes need internet.', '', '', 'offline wifi signal no data camping'],
+      ['Say something is not working', 'In Settings, tap Something not working? and type what happened.', 'settings', 'Settings', 'problem bug broken crash error contact support report feedback']]],
   ].map(([t, list]) => [t, list.filter(x => !x[5] || x[5] === 'app' && !WEB || x[5] === 'site' && SITE || x[5] === 'share' && (SITE || !WEB))]);
   const norm = t => t.toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
   return {
