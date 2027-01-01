@@ -49,19 +49,19 @@
     s = s.replace(/\d+(?:\.\d+)?\s*(?:hours?|hrs?|h|minutes?|mins?)?\s*(?:-|–|to)\s*(?=\d)/g, '').replace(/\s+/g, ' ').trim(); if (!/[a-z]/.test(s)) return null;      // the longer end of a range
     return Calc.duration(s.replace(/[. ]+$/, ''));
   }
-  const LABEL = /\b((?:prep(?:aration)?|cook(?:ing)?|bak(?:e|ing)|smok(?:e|ing)|grill(?:ing)?|roast(?:ing)?|total|rest(?:ing)?|marinat(?:e|ing)|chill(?:ing)?|active|additional|ready in|hands.on)(?: ?time)?|servings?|serves|yields?|makes|feeds|portions|(?:oven |bbq |grill |smoker |cooking |pit )?temp(?:erature)?|course|cuisine|category|keywords?|author|calories|difficulty|skill level)\b\s*[:\-–]?\s*/gi;
+  const LABEL = /\b((?:prep(?:aration)?|cook(?:ing)?|bak(?:e|ing)|smok(?:e|ing)|grill(?:ing)?|roast(?:ing)?|total|rest(?:ing)?|marinat(?:e|ing)|chill(?:ing)?|active|additional|ready in|hands.on)(?: ?time)?|servings?|serves|yields?|makes|feeds|portions|(?:oven |bbq |grill |smoker |cooking |pit )?temp(?:erature)?|course|cuisine|category|keywords?|author|calories|kcals?|energy|protein|carbs?|nutrition|difficulty|skill level)\b\s*[:\-–]?\s*/gi;
   const PEOPLE = /^(?:about |approx\.? |up to )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve)(?:\s*(?:-|–|to)\s*(\d+))?\b/i;
   // Reads a line such as "Prep: 20 mins | Cook: 5 hours | Serves 6". False if the line is anything else.
   // Among the steps, "Rest: 20 min" or "Bake 1 hour" is a step, so only a line that says it is a time counts.
   function facts(line, next, out, inSteps) {
-    const t = strip(line); if (t.length > 140 || numbered(t)) return 0;
-    const m = [...t.matchAll(LABEL)]; if (!m.length || m[0].index) return 0;
+    const t = strip(line); if (t.length > 140 || numbered(t)) return 0;      // in "Servings: 6 servings" the second one is not a label
+    const m = [...t.matchAll(LABEL)].filter(x => !(x.index && !/[:\-–]\s*$/.test(x[0]) && /\d\s*$/.test(t.slice(0, x.index)) && /^(?:serv|portion|kcal|calor|energy|protein|carb)/i.test(x[1]))); if (!m.length || m[0].index) return 0;
     if (/^(?:cook|bak|smok|grill|roast|rest|marinat|chill|total|active|additional)\w*$/i.test(m[0][1]) && (inSteps || !/[:\-–]\s*$/.test(m[0][0])) && !(m[0][0].trim() === t && !inSteps)) return 0;
     let used = 0, borrowed = false;
     for (let i = 0; i < m.length; i++) {
       const k = m[i][1].toLowerCase(), end = m[i + 1]?.index ?? t.length; let v = t.slice(m[i].index + m[i][0].length, end).replace(/[\s|,;•·/]+$/, '').trim(); const was = used;
       if (!v && m.length === 1 && next && next.length < 40 && (/\d/.test(next) || /^(course|cuisine|category|keyword|author|difficulty|skill)/.test(k))) { v = strip(next); borrowed = true; }
-      if (/^(course|cuisine|category|keyword|author|calories|difficulty|skill)/.test(k)) { if (/[:\-–]\s*$/.test(m[i][0]) || borrowed) used++; continue; }
+      if (/^(course|cuisine|category|keyword|author|calories|kcal|energy|protein|carb|nutrition|difficulty|skill)/.test(k)) { if (/[:\-–]\s*$/.test(m[i][0]) || borrowed) used++; continue; }
       if (/temp/.test(k)) { const h = heat(v); if (h) { out.heat ||= h; used++; } continue; }
       if (/^(serv|yield|makes|feeds|portion)/.test(k)) { const n = PEOPLE.exec(v); if (n && v.length < 45) { const x = +(n[2] || NUM[n[1].toLowerCase()] || n[1]); if (!/^(yield|makes)/.test(k) || /serv|people|portion/i.test(v) || /^[\d\s–-]+$/.test(v)) out.serves ||= x; else out.left.push(t); used++; } continue; }
       const n = minutes(v); if (n == null) continue; used++;
@@ -360,6 +360,8 @@
     return big(s.replace(/\s+([,.;:])/g, '$1').replace(/ {2,}/g, ' ').trim()) || t;
   }
   const acceptItem = t => { const s = has(t) ? accept(t.replace(/\s*[-–]\s*suggest(?:ion|ed)$/i, '')) : t; return /^[a-z]/.test(t) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
-  const api = {type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
+  // A line such as "Kcal: 350 | Servings: 6" that was saved as a step. Says what it holds, or null when it is a real step.
+  const label = t => { const out = {serves: null, prep: null, cook: null, total: null, heat: null, left: []}; return /^(?:kcals?|calories|energy|nutrition|servings?|serves|yields?|portions?)\b/i.test(strip(t)) && facts(t, '', out, true) && !out.left.length ? out : null; };
+  const api = {label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);

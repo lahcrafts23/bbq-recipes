@@ -53,4 +53,9 @@ const bird = more => ({type: 'Rubs', serves: 6, meatGrams: 4500, cookMin: 90, co
 const plain = c.justRub(bird()); a.deepEqual([plain.ingredients.length, plain.steps, plain.gaps, plain.serves, plain.cookMin, plain.versions.oven], [1, ['Combine it.', 'Rub the meat.'], {photo: [5, 20]}, null, null, null]);
 for (const m of [{typed: true}, {from: 'x'}, {type: 'Chicken'}]) a.equal(c.justRub(bird(m)).steps.length, 4);
 for (const [name, type, want] of [['Brisket', 'Beef', ['Beef', 'Main meals']], ['Pork Rub', 'Rubs', ['Pork', 'Rubs']], ['Steak Marinade', 'Sauces and marinades', ['Beef', 'Sauces and marinades']], ['Plum wine', 'Other', ['No meat', 'Drinks and preserves']], ['Hamburger buns', 'Bread and sweets', ['No meat', 'Bread and sweets']]]) a.deepEqual(Object.values(c.kindOf({name, type, steps: []})), want, name);
+// every recipe for food says how many it serves, also with cups and whole things instead of grams
+{ const sv = (name, type, text) => { const r = c.withServes({name, type, steps: ['x'], ingredients: c.ingredients(text)}); return [r.serves, r.servesGuess]; };
+  const [n, g] = sv('Roast squash and beet salad', 'Sides and salads', '4 cups butternut squash, cubed\n3 cups Brussels sprouts\n2 large beets\n1/2 cup pecans\n1/2 cup olive oil'); a.ok(n >= 6 && n <= 10, n); a.equal(g, true);
+  a.deepEqual(sv('Toasties', 'Other', 'bread\ncheese'), [4, true]); a.ok(sv('Dumplings', 'Pork', '400 g minced pork\n300 g minced shrimp\n30 wrappers\n1/2 cup soy sauce')[0] >= 2); a.equal(sv('Beef Rub', 'Rubs', '2 tbsp salt')[0], undefined); a.equal(sv('Beef tallow', 'Other', '3 kg fat')[0], undefined);
+  const cup = c.ingredient('4 cups squash'); a.equal(c.amount(cup, 1), '4 cups'); a.equal(c.amount(cup, .25), '1 cup'); }
 console.log('calc ok');

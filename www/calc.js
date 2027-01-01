@@ -44,7 +44,7 @@
       if (ml < 10) return g ? `${grams(g)} (${spoons(ml)})` : spoons(ml);
       return ml <= 90 ? `${millilitres(ml)} (${spoons(ml)})` : millilitres(ml);
     }
-    const text = SPOON[u] ? spoons(a * SPOON[u]) : fraction(a) + (u && u !== 'whole' ? ' ' + i.unit : '');
+    const text = SPOON[u] ? spoons(a * SPOON[u]) : fraction(a) + (u && u !== 'whole' ? ' ' + (u === 'cup' && a > 1 ? 'cups' : a <= 1 && /^cloves$/i.test(i.unit) ? 'clove' : i.unit) : '');
     return g ? `${grams(g)} (${text})` : text;
   }
 
@@ -270,12 +270,21 @@
   }
   // Every recipe that makes something to eat or drink says how many it serves. If nobody said, it is worked out from the
   // amounts and marked as a guess. Not for a rub, or for a fat or stock made to cook with.
+  // Roughly what an ingredient weighs when the recipe does not say: cups by what is in them, and whole things by what one weighs.
+  const ONE = [[/\bcloves?\b|\bleaves\b|\bsprigs?\b|\bbay\b/, 4], [/\bwhole (?:chicken|duck)|^chickens?\b/, 1800], [/\bbreasts?\b|\bsteaks?\b|\bfillets?\b/, 200], [/\bthighs?\b|\bdrumsticks?\b|\bchops?\b/, 130], [/\bsausages?\b|\bburger|\bpatt(?:y|ies)\b/, 110], [/\beggs?\b/, 55], [/\b(?:cans?|tins?|jars?)\b/, 400], [/\b(?:pumpkin|squash|cauliflower|cabbage|butternut)\b/, 1000],
+    [/\b(?:beets?|beetroots?|potato(?:es)?|kumara|onions?|apples?|oranges?|capsicums?|peppers?|eggplants?|courgettes?|zucchinis?|tomato(?:es)?|corn|cobs?|avocados?|bananas?|pears?|parsnips?|leeks?)\b/, 150], [/\b(?:carrots?|lemons?|limes?|buns?|rolls?|wraps?|tortillas?)\b/, 80]];
+  function weighs(i) {
+    const t = String(i.item || '').toLowerCase(), u = unitOf(i.unit), ml = volumeMl(i); if (i.grams) return i.grams; if (!i.amount) return 0;
+    if (ml) return ml * (u !== 'cup' || /\b(?:oil|water|milk|cream|juice|sauce|vinegar|wine|stock|broth|syrup|honey|yogh?urt|mayo|pur[e\u00e9]e|passata|beer|cola)\b/.test(t) ? 1 : /\b(?:lettuce|rocket|spinach|kale|herbs?|parsley|coriander|mint|basil|arugula|greens)\b/.test(t) ? .12 : .55);
+    if (/^(?:cans?|tins?|jars?)$/.test(u)) return i.amount * 400; if (/^(?:cloves?|sprigs?|leaves|pinch(?:es)?)$/.test(u)) return i.amount * 4;
+    return i.amount * (ONE.find(([re]) => re.test(t))?.[1] || 0);
+  }
   function withServes(r) {
-    if (r.serves || r.type === 'Rubs' || /\b(rub|seasoning|tallow|lard|dripping|stock|broth|brine)\b/i.test(r.name)) return r;
-    const list = r.ingredients || [], main = list.filter(i => i.main).reduce((s, i) => s + (i.grams || 0), 0), all = list.reduce((s, i) => s + (i.grams || 0), 0), {dish} = kindOf(r);
-    const n = dish === 'Main meals' && (r.meatGrams || main) ? (r.meatGrams || main) / rawEach(r) : !all ? 0 : dish === 'Drinks and preserves' ? list.filter(i => unitOf(i.unit) === 'ml' || unitOf(i.unit) === 'l').reduce((s, i) => s + i.amount * (unitOf(i.unit) === 'l' ? 1000 : 1), 0) / (/wine/i.test(r.name) ? 150 : 250)
-      : r.type === 'Sauces and marinades' ? all / 60 : r.type === 'Bread and sweets' ? all / 100 : r.type === 'Sides and salads' ? all / 200 : all / 350;
-    if (n > 0) { r.serves = Math.min(500, Math.max(1, Math.round(n))); r.servesGuess = true; }
+    if (r.serves && !r.servesGuess || r.type === 'Rubs' || /\b(rub|seasoning|tallow|lard|dripping|stock|broth|brine)\b/i.test(r.name)) return r;
+    const list = r.ingredients || [], main = list.filter(i => i.main).reduce((s, i) => s + (i.grams || 0), 0), known = list.reduce((s, i) => s + (i.grams || 0), 0), all = list.reduce((s, i) => s + weighs(i), 0), {dish} = kindOf(r);
+    const n = dish === 'Main meals' && (r.meatGrams || main) ? Math.max((r.meatGrams || main) / rawEach(r), all / 400) : !all ? 0 : dish === 'Drinks and preserves' ? list.filter(i => unitOf(i.unit) === 'ml' || unitOf(i.unit) === 'l').reduce((s, i) => s + i.amount * (unitOf(i.unit) === 'l' ? 1000 : 1), 0) / (/wine/i.test(r.name) ? 150 : 250)
+      : r.type === 'Sauces and marinades' ? (known || all) / 60 : r.type === 'Bread and sweets' ? (known || all) / 100 : r.type === 'Sides and salads' ? all / 200 : all / 350;
+    if (list.length) { r.serves = Math.min(500, Math.max(1, Math.round(n > 0 && all >= 100 ? n : 4))); r.servesGuess = true; }      // nothing to go by: most recipes feed four
     return r;
   }
   // What a recipe can be filtered by. A rub or sauce counts for the meat in its name.
