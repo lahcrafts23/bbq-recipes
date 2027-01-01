@@ -127,6 +127,13 @@ function mended(r) {
 }
 // Once, the AI was asked for the whole dish when only a marinade or a sauce had been added. Those steps were never anyone's own, so the cooking is taken out.
 const AI_STEPS = 'The cooking steps were missing, so an AI wrote them from the ingredients. Check the times and temperatures as you go.', AI_SAUCE = 'How to make it was missing, so an AI wrote that from the ingredients.';
+// EVOO is extra virgin olive oil, and so on.
+function spelled(r) {
+  if (r.typed !== true) return r; const f = Calc.spell, was = [arr(r.ingredients).map(i => i?.item), r.steps, r.raw].map(x => JSON.stringify(x) || '').join(''); if (f(was) === was) return r;
+  const lines = l => arr(l).map(s => f(str(s)));
+  return {...r, ingredients: arr(r.ingredients).map(i => i && str(i.item) ? /^sticks?$/.test(i.unit) && /\bbutter\b/i.test(i.item) && num(i.amount) ? {...i, item: f(i.item), amount: Math.round(i.amount * 113), unit: 'g', grams: Math.round(i.amount * 113)} : {...i, item: f(i.item)} : i), steps: lines(r.steps), raw: r.raw ? {ing: f(str(r.raw.ing)), steps: f(str(r.raw.steps))} : r.raw,
+    versions: Object.fromEntries(Object.entries(r.versions || {}).map(([k, v]) => [k, v ? {...v, setup: f(str(v.setup)), steps: lines(v.steps)} : v]))};
+}
 // "Salt + pepper." was once taken for the whole method.
 function foodFromSteps(r) {
   if (r.typed !== true || !r.raw || arr(r.steps).some(s => Sorter.acts(str(s)))) return r; const x = Sorter.settle(str(r.raw.ing), arr(r.steps).map(str).join('\n')); if (!x.moved) return r;
@@ -139,7 +146,7 @@ function justSauce(r) {
 }
 function clean(r) {
   if (!r || typeof r !== 'object' || !str(r.id) || !/^[\w-]{1,80}$/.test(r.id) || !str(r.name)) return null;
-  r = foodFromSteps(justSauce(mended(r)));
+  r = foodFromSteps(justSauce(spelled(mended(r))));
   const ver = v => v && (str(v.setup) || arr(v.steps).length) ? {setup: str(v.setup), steps: arr(v.steps).map(str).filter(Boolean), tempC: num(v.tempC), minutes: num(v.minutes), note: str(v.note)} : null;
   return Calc.withServes(Calc.withMsg(Calc.justRub(reword({id: r.id, msg: r.msg === true, name: str(r.name), nameSuggested: !!r.nameSuggested, type: TYPES.includes(r.type) ? r.type : 'Other',
     serves: num(r.serves), servesGuess: r.servesGuess === true && !!num(r.serves), meatGrams: num(r.meatGrams), timesGuess: /^(?:c|p|cp)$/.test(r.timesGuess) ? r.timesGuess : '', prepMin: num(r.prepMin), cookMin: num(r.cookMin), cookTempC: num(r.cookTempC), coreTempC: num(r.coreTempC), timedGrams: num(r.timedGrams),
@@ -1196,7 +1203,8 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['A step now has to say what to do. Food on its own in the steps, such as Salt + pepper, goes to the ingredients, and if that leaves no steps the app writes them.', 'Notes and tips now show near the top of a recipe, above the ingredients. Tap Add a note or tip under the steps to write one.']],
+  ['This version', ['Short forms and American names are written out in words you will know: EVOO is extra virgin olive oil, cilantro is coriander, cornstarch is cornflour, and a stick of butter is 113 g.', 'Dried basil, marjoram and Italian seasoning weigh closer to what they really do in new recipes.']],
+  ['Build 113', ['A step now has to say what to do. Food on its own in the steps, such as Salt + pepper, goes to the ingredients, and if that leaves no steps the app writes them.', 'Notes and tips now show near the top of a recipe, above the ingredients. Tap Add a note or tip under the steps to write one.']],
   ['Build 111', ['Recipes have a place for Notes and tips, such as how much meat a marinade is for.', 'If you add a marinade, a sauce or a dressing with no steps, the app now only writes how to make it, and leaves out cooking the meat. Ones already saved that way are put right too.', 'Mixing a marinade is no longer under the title Heat the oven.']],
   ['Build 110', ['Cook it another way is now near the top of every recipe that can be cooked on something else, such as the charcoal BBQ, normal BBQ, oven or stovetop.', 'Recipes go in the right section more often. Toasting buns in the oven does not make it an oven recipe. You can see the section before you publish.']],
   ['Build 109', ['A line such as Serves: unclear is no longer taken as a cooking step, so the app now notices that the steps are missing and writes them.']],
@@ -1412,7 +1420,7 @@ function sortPaste(plain) {
   putSorted(d, text, x);
 }
 function putSorted(d, text, x, more = {}) {
-  { const y = Sorter.settle(x.ing, x.steps); if (y.moved) x = {...x, ing: y.ing, steps: y.steps}; }
+  x = {...x, ing: Calc.spell(x.ing), steps: Calc.spell(x.steps)}; { const y = Sorter.settle(x.ing, x.steps); if (y.moved) x = {...x, ing: y.ing, steps: y.steps}; }
   let n = Calc.ingredients(x.ing).length, m = Calc.lines(x.steps).length;
   if (Sorter.lost(x.ing, x.steps, text, x.left) && !more.read) { const l = Sorter.listed(text), k = Calc.ingredients(l.ing).length; if (k > n + 1) { x = {...x, ...l, left: []}; n = k; m = Calc.lines(l.steps).length; } }
   const real = Calc.lines(x.steps).filter(s => !Sorter.scrap(s)); if (real.length < m) { x = {...x, steps: real.join('\n')}; m = real.length; }
@@ -1432,6 +1440,7 @@ ${text.slice(0, 11000)}
 """
 
 - List every food it names as an ingredient, wherever it is named: in a list, in a sentence, or only inside a step. Leave none out.
+- Write short forms out in full, such as "extra virgin olive oil" for EVOO, and use the names a cook in New Zealand knows, such as coriander for cilantro.
 - Put the amount first, as it is given, such as "500 g beef mince". If no amount is given, write only the food. Never make up an amount.
 - If a lot of them belong together, such as a marinade or a sauce, put a heading ending in a colon above them.
 - Keep every step, in order, in its own words, one action or two in each. If it only names the ingredients, "steps" can be empty.
@@ -1669,7 +1678,7 @@ function viewReview() {
   const d = draftOf(), x = toReview; if (!x || x.name !== str(d.name) || str(d.ing) !== x.raw.ing || str(d.steps) !== x.raw.steps) return [h('h2', {}, 'Check your recipe'), h('p', {class: 'late'}, str(d.name) ? 'Your recipe is still in the form.' : 'There is no recipe to check.'), h('button', {class: 'main', onclick: () => location.replace('#add')}, str(d.name) ? 'Back to the form' : 'Add a recipe')];
   const facts = [['Goes in', d.section === 'keep' ? '' : sections().find(s => s.id === (d.section === 'auto' ? guess(x) : d.section))?.name], ['Serves', servesText(x)], ['Prep', x.prepMin && aboutTime(x, 'p') + mins(x.prepMin)], ['Cook', x.cookMin && aboutTime(x, 'c') + mins(x.cookMin)], ['Heat', x.cookTempC && x.cookTempC + ' \u00b0C'], ['Meat temp', x.coreTempC && x.coreTempC + ' \u00b0C']].filter(f => f[1]), back = () => fromForm ? history.back() : location.replace('#add');
   const made = str(d.ing).split('(suggested amount)').length - 1, none = share ? noAmount(d.ing).length : 0;
-  const check = [made && `The app worked out ${count(made, 'missing amount')}. ${made === 1 ? 'It is' : 'They are'} marked as suggested, so check ${made === 1 ? 'it' : 'them'}.`, none && `${count(none, 'ingredient')} still ${none === 1 ? 'has' : 'have'} no amount. You can add ${none === 1 ? 'it' : 'them'}, or publish it like this.`, !x.ingredients.length && 'There are no ingredients. Tap Change it to add them.', byAI(d) && 'There were no steps, so an AI wrote these from the ingredients. Check them, and change anything that is not how you make it.', !x.steps.length && 'There are no steps.', thin(x) && 'The method is very short.', x.servesGuess && servesText(x) && 'You did not say how many it serves, so the app worked it out.', x.timesGuess && `The app worked out the ${x.timesGuess === 'c' ? 'cooking time' : x.timesGuess === 'p' ? 'prep time' : 'prep and cooking times'}. Change ${x.timesGuess.length > 1 ? 'them' : 'it'} if you know better.`].filter(Boolean);
+  const check = [made && `The app worked out ${count(made, 'missing amount')}. ${made === 1 ? 'It is' : 'They are'} marked as suggested, so check ${made === 1 ? 'it' : 'them'}.`, none && `${count(none, 'ingredient')} still ${none === 1 ? 'has' : 'have'} no amount. You can add ${none === 1 ? 'it' : 'them'}, or publish it like this.`, !x.ingredients.length && 'There are no ingredients. Tap Change it to add them.', byAI(d) && 'There were no steps, so an AI wrote these from the ingredients. Check them, and change anything that is not how you make it.', !x.steps.length && 'There are no steps.', thin(x) && 'The method is very short.', (l => l.length && `Not everyone will know what ${l.slice(0, 3).join(' or ')} means. Tap Change it to write it out in full.`)(Calc.shorts(str(d.ing))), x.servesGuess && servesText(x) && 'You did not say how many it serves, so the app worked it out.', x.timesGuess && `The app worked out the ${x.timesGuess === 'c' ? 'cooking time' : x.timesGuess === 'p' ? 'prep time' : 'prep and cooking times'}. Change ${x.timesGuess.length > 1 ? 'them' : 'it'} if you know better.`].filter(Boolean);
   const twin = doubleOf(x), by = share && (d.by != null ? share.nameOf(d.by) : share.name());
   return [h('h2', {}, 'Check your recipe'), h('p', {id: 'notyet'}, share ? 'Nobody else can see it yet. This is how it will look.' : 'It is not saved yet. This is how it will look.'), twin ? h('div', {class: 'note', id: 'double'}, h('strong', {}, 'This may already be here'), h('p', {style: 'margin:4px 0 0'}, `It looks a lot like ${twin.name}. You can still publish yours if it is different.`), h('button', {class: 'link', onclick: () => { location.hash = twin.id; }}, 'See that one')) : null, check.length ? h('ul', {class: 'todo', id: 'tocheck'}, check.map(t => h('li', {}, t))) : null, thin(x) && !byAI(d) && share?.work ? h('p', {style: 'margin:0 0 20px'}, h('button', {id: 'writeit', onclick: writeIt}, 'Let the app write the method')) : null,
     share ? h('label', {class: 'field', id: 'whoadds', style: 'margin:0 0 20px'}, h('span', {}, 'Who is adding this?'), hint(h('input', {id: 'add-by', maxlength: 30, autocomplete: 'given-name', placeholder: 'Your first name, such as Sam', value: d.by ?? share.name(), oninput: e => { d.by = e.target.value; keepDraft(); const n = share.nameOf(d.by); $('byline').textContent = n ? `Added by ${n}` : ''; }}), share.badName), h('span', {class: 'sub'}, 'Shows on the recipe, so people know who it came from. The app remembers it for next time.')) : null,
@@ -1684,6 +1693,10 @@ async function saveTyped(r, publish) {
   const kept = read.map(i => { const n = spare.findIndex(([k]) => k === same(i)); return n < 0 ? null : spare.splice(n, 1)[0][1]; }), main = kept.some(o => o?.main), ing = read.map((i, n) => kept[n] || (main ? {...i, main: false} : i));
   const stop = (t, k) => { say(t, true); const e = $('add-' + k); for (let f = e?.closest('details'); f; f = f.parentElement.closest('details')) f.open = true; e?.focus(); };
   if (saving) return;
+  if (!publish) {
+    const f = Calc.spell, ing2 = f(str(d.ing)), st2 = f(str(d.steps));
+    if (ing2 !== str(d.ing) || st2 !== str(d.steps)) { d.times = Object.fromEntries(Object.entries(d.times || {}).map(([k, v]) => [f(k), v])); if (d.made) d.made = d.made.map(f); d.ing = ing2; d.steps = st2; keepDraft(); if ($('add-steps')) draw(true); return saveTyped(r); }
+  }
   if (!publish) { const x = Sorter.settle(str(d.ing), d.steps); if (x.moved) { d.ing = x.ing; d.steps = x.steps; keepDraft(); if ($('add-steps')) if (location.hash !== '#review') draw(true); return saveTyped(r); } }
   // Steps an older version wrote for a marinade or a sauce, cooking and all, in a recipe that was never published.
   if (!r && !publish && byAI(d) && !d.trimmed && Sorter.makes(name)) {

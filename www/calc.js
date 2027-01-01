@@ -158,7 +158,7 @@
   const WEIGHTS = [[/\b(celery|garlic|onion) salt\b|\bmsg\b|monosodium/, 1.1], [/\bsalt flakes|flaky|flaked salt/, .6], [/\bsalt\b/, 1.2], [/\bbrown sugar\b/, .8], [/\bicing sugar\b/, .5], [/\bsugar\b(?! snap)|\bstevia\b/, .85],
     [/\b(black|white|ground|cracked|coarse) pepper\b(?!s)|^pepper\b|peppercorns?/, .47], [/garlic (powder|granules)/, .6], [/onion (powder|granules)/, .48], [/mustard seeds?/, .65], [/mustard powder|dry mustard/, .47], [/chill?i flakes/, .33],
     [/paprika|cayenne|chill?i powder|five.spice|garam masala|curry powder|cinnamon|nutmeg|ground (cardamom|cloves|allspice|turmeric)|turmeric/, .48], [/(ground|powdered) (cumin|coriander|ginger|fennel)|cumin|ginger powder|coriander powder/, .42], [/(coriander|fennel|celery) seeds?/, .4],
-    [/dried (parsley|basil|marjoram)/, .09], [/dried (oregano|thyme|rosemary|sage|mint|herbs|mixed herbs)|mixed herbs/, .23], [/cornflour|corn starch/, .55], [/\bflour\b/, .56], [/baking (powder|soda)/, .9], [/\bcocoa\b/, .4], [/\b(rub|seasoning)\b/, .7], [/\b(rolled )?oats\b/, .4], [/\brice\b(?! (vinegar|wine))/, .85]];
+    [/dried parsley/, .1], [/dried (basil|marjoram)/, .14], [/italian (seasoning|herbs)|dried (oregano|thyme|rosemary|sage|mint|herbs|mixed herbs)|mixed herbs/, .23], [/cornflour|corn starch/, .55], [/\bflour\b/, .56], [/baking (powder|soda)/, .9], [/\bcocoa\b/, .4], [/\b(rub|seasoning)\b/, .7], [/\b(rolled )?oats\b/, .4], [/\brice\b(?! (vinegar|wine))/, .85]];
   const density = item => /\bfresh\b/i.test(item) || LIQUID.test(item) ? null : (WEIGHTS.find(([re]) => re.test(item.toLowerCase())) || [])[1] || null;
   const UNIT = {g: 'g', gm: 'g', gms: 'g', gram: 'g', grams: 'g', kg: 'kg', kgs: 'kg', kilo: 'kg', kilos: 'kg', ml: 'ml', mls: 'ml', l: 'l', litre: 'l', litres: 'l', liter: 'l', liters: 'l', tsp: 'tsp', tsps: 'tsp', teaspoon: 'tsp', teaspoons: 'tsp', tbsp: 'tbsp', tbsps: 'tbsp', tbs: 'tbsp', tblsp: 'tbsp', tblspn: 'tbsp', tblspns: 'tbsp', tablespoon: 'tbsp', tablespoons: 'tbsp',
     cup: 'cup', cups: 'cup', oz: 'oz', ounce: 'oz', ounces: 'oz', lb: 'lb', lbs: 'lb', pound: 'lb', pounds: 'lb', clove: 'cloves', cloves: 'cloves', can: 'can', cans: 'can', tin: 'tin', tins: 'tin', pinch: 'pinch', pinches: 'pinch', handful: 'handful', handfuls: 'handful', bunch: 'bunch', sprig: 'sprigs', sprigs: 'sprigs', slice: 'slices', slices: 'slices', rack: 'rack', racks: 'racks', packet: 'packet', packets: 'packets', stick: 'stick', sticks: 'sticks'};
@@ -169,6 +169,16 @@
     for (const p of t.split(/\s+/).filter(Boolean)) { const [a, b] = p.replace(',', '.').split('/'); n += b ? (+b ? a / b : 0) : +a; }
     return n;
   }
+  // Short forms written out, and American names for things a New Zealand shop calls something else.
+  const SHORT = [[/\b(?:EVOO|evoo|Evoo)\b|\bEVO (?:olive )?oil\b/g, 'extra virgin olive oil'], [/\bAP flour\b|\ball[- ]purpose (?:plain )?flour\b|\bAPF\b/gi, 'plain flour'], [/\bACV\b/g, 'apple cider vinegar'], [/\bOJ\b/g, 'orange juice'], [/\bPB\b/g, 'peanut butter'], [/\bSPG\b(?! rub)/g, 'salt, pepper and garlic powder'], [/\bS\s?(?:&|\+|and|n)\s?P\b/g, 'salt and pepper'], [/\bw\/o\s?/gi, 'without '], [/\bw\/\s?(?=\p{L})/giu, 'with '],
+    [/\bcilantro\b/gi, 'coriander'], [/\b(?:scallions|green onions)\b/gi, 'spring onions'], [/\b(?:scallion|green onion)\b/gi, 'spring onion'], [/\bcorn ?starch\b/gi, 'cornflour'], [/\b(?:confectioners?['\u2019]?s?|powdered) sugar\b/gi, 'icing sugar'], [/\bbell pepper(s?)\b/gi, 'capsicum$1'], [/\barugula\b/gi, 'rocket'], [/\bheavy (?:whipping )?cream\b/gi, 'cream'], [/\bground (beef|pork|chicken|turkey|lamb)\b/gi, '$1 mince'], [/\bgarbanzo beans?\b/gi, 'chickpeas']];
+  function spell(text) {
+    let t = String(text ?? ''); for (const [re, to] of SHORT) t = t.replace(re, (m, ...x) => { const o = to.replace('$1', typeof x[0] === 'string' ? x[0] : ''), at = x.find(y => typeof y === 'number'); return /^\p{Lu}\p{Ll}/u.test(m) && /(?:^|[.\n]\s*)$/.test(t.slice(0, at)) ? o.charAt(0).toUpperCase() + o.slice(1) : o; });
+    // an American stick of butter is 113 g
+    return t.replace(new RegExp(`(${N})\\s?sticks?\\s(?:of\\s)?((?:un)?salted\\s)?butter\\b`, 'gi'), (_, n, s) => `${Math.round(number(n) * 113)} g ${s || ''}butter`);
+  }
+  // Capital letters that are still short for something nobody has explained.
+  const shorts = text => [...new Set(String(text ?? '').split('\n').filter(l => /\p{Ll}/u.test(l) || l.trim().split(/\s+/).length < 4).flatMap(l => l.match(/\b[A-Z]{2,5}\b/g) || []))].filter(w => !/^(?:MSG|BBQ|NZ|US|USA|UK|AU|AI|NB|KFC|TV|OR|AND|OK|ML|KG|TSP|TBSP|TBS|OZ|LB|LBS|CM|MM|II|III|IV|IPA|HP)$/.test(w));
   const FRONT = new RegExp(`^(${N})(?:\\s*(?:-|\u2013|to|or)\\s*(${N}))?(?:\\s*[x\u00d7]\\s*(${N}))?\\s*([a-z]+)?\\b\\.?\\s*(.*)$`, 'i'), BACK = new RegExp(`^(.*?\\D)[\\s,:\u2013-]+(${N})\\s*([a-z]+)$`, 'i');
   // One typed line, such as "2 tbsp brown sugar", "1.5kg pork shoulder", "salt 1 tsp" or just "salt".
   function ingredient(line, group = '') {
@@ -387,6 +397,6 @@
       return `${lo}${b && hi !== lo ? to + hi : ''}${gap}${hours ? 'hour' : 'minute'}${plural ? 's' : ''}`;
     })).join('');
   }
-  const api = {cookedOn, needsFirst, waitOf, totalMin, SPANS, spanOf, FOODS, foodsOf, cookIn, withTimes, LEVELS, levelOf, onStove, retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {spell, shorts, cookedOn, needsFirst, waitOf, totalMin, SPANS, spanOf, FOODS, foodsOf, cookIn, withTimes, LEVELS, levelOf, onStove, retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);
