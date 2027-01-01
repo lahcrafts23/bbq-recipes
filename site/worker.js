@@ -98,7 +98,7 @@ async function photos(req, u, db) {
 const MODELS = [['@cf/openai/gpt-oss-120b', 0.032, 0.0685, t => ({instructions: COOK, input: t, reasoning: {effort: 'medium'}, max_output_tokens: 8000})],
   ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', 0.027, 0.205, t => ({messages: [{role: 'system', content: COOK}, {role: 'user', content: t}], max_tokens: 3000, temperature: 0.2})]];
 const COOK = 'You are a careful, experienced cook who changes recipes for a recipe app. Only help with recipes and food. Do exactly what the person asks and leave the rest of the recipe alone. Work out amounts carefully. Never suggest an unsafe temperature: chicken, turkey and mince need 75 °C in the middle, and whole cuts of pork need 63 °C with a 3 minute rest. Follow the output format exactly, and finish with the JSON code block.';
-const DAY = 9000, HOLD = 1300, ASKS = 25;
+const DAY = 9000, HOLD = 800, ASKS = 40;
 const words = d => typeof d === 'string' ? d : typeof d?.response === 'string' ? d.response : d?.response ? '```json\n' + JSON.stringify(d.response) + '\n```' : typeof d?.choices?.[0]?.message?.content === 'string' ? d.choices[0].message.content
   : (Array.isArray(d?.output) ? d.output : []).filter(x => x?.type === 'message').flatMap(x => Array.isArray(x.content) ? x.content : []).map(c => c?.text || '').join('') || (typeof d?.output_text === 'string' ? d.output_text : '');
 // Writes down what is said in a short piece of a video's sound: base64 of a 16 kHz WAV, 20 seconds or so at a time. Nothing is kept.

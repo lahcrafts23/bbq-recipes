@@ -20,3 +20,5 @@ The owner asked for this standing rule. Go through it before writing the feature
 12. **Reliable.** Works without internet where it can, on slow phones, and with data saved by older versions. Old features still pass their tests.
 13. **Private and honest.** Ask only for what is needed, say what is shared, no pressure and no tricks.
 14. **First-time test.** Could someone who has never seen the app do this without help? If they would have to guess, redesign it.
+
+Ingredients: every path that adds a recipe ends in `putSorted` or `saveTyped`, and both use `Sorter.lost` to notice ingredients that are missing or in the steps. Keep it that way for any new path, and add new layouts that fail to `tests/layouts.test.js`.

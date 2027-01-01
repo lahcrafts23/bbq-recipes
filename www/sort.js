@@ -20,7 +20,7 @@
 
   // ---- one line at a time
   function tidy(l) {
-    return l.replace(/[\u200b-\u200d\ufeff\ufe0f\u2060]/g, '').replace(/[\u00a0\u2009\u202f\t]/g, ' ').replace(/^\s*#{1,6}\s+/, '').replace(/\*\*|__/g, '').replace(/^\s*\[[ x]?\]\s*/i, '- ').replace(/[\u2044\u2215]/g, '/').replace(/\\([-.*#_])/g, '$1').replace(/ {2,}/g, ' ').trim();
+    return l.replace(/(\d)\ufe0f?\u20e3\s*/g, '$1. ').replace(/[\u200b-\u200d\ufeff\ufe0f\u2060]/g, '').replace(/[\u00a0\u2009\u202f\t]/g, ' ').replace(/^\s*#{1,6}\s+/, '').replace(/\*\*|__/g, '').replace(/^\s*\[[ x]?\]\s*/i, '- ').replace(/[\u2044\u2215]/g, '/').replace(/\\([-.*#_])/g, '$1').replace(/ {2,}/g, ' ').trim();
   }
   const bullet = l => /^(?:[-–•*·▢□☐◦‣●○▪✔✅☑]|o(?= \d))\s*/u.test(l);
   // "500g/1.1lb brisket" and "1.1 lb (500 g) brisket" keep the metric amount.
@@ -364,6 +364,30 @@
   const acceptItem = t => { const s = has(t) ? accept(t.replace(/\s*[-–]\s*suggest(?:ion|ed)$/i, '')) : t; return /^[a-z]/.test(t) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
   // A line such as "Kcal: 350 | Servings: 6" that was saved as a step. Says what it holds, or null when it is a real step.
   const label = t => { const out = {serves: null, prep: null, cook: null, total: null, heat: null, left: []}; return /^(?:kcals?|calories|energy|nutrition|servings?|serves|yields?|portions?)\b/i.test(strip(t)) && facts(t, '', out, true) && !out.left.length ? out : null; };
-  const api = {label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
+  /* ---- did any ingredients go missing, or end up in the steps? Asked about every recipe that is added, however it came in. */
+  const items = t => strip(t).replace(/[.!]+$/, '').replace(/^[^,:]{2,40}:\s*/, '').split(/\s*(?:,|;|\u2022|\s\+\s|\s&\s|\band\b|\bwith\b)\s*/i).map(x => x.trim()).filter(x => /[a-z]{3}/i.test(x));
+  const EDIBLE = /\b(?:salt|pepper|sugar|flour|butter|buttermilk|milk|cream|yogh?urt|cheese|cheddar|parmesan|mozzarella|feta|eggs?|oil|vinegar|garlic|onions?|shallots?|ginger|chill?i(?:es)?|lemons?|limes?|oranges?|juice|zest|honey|syrup|mustard|mayo(?:nnaise)?|ketchup|sauce|paste|stock|broth|wine|beer|paprika|cumin|coriander|cilantro|turmeric|cinnamon|nutmeg|oregano|thyme|rosemary|basil|parsley|dill|chives?|mint|sage|bay|cayenne|msg|powder|seasoning|spices?|herbs?|rub|tomato(?:es)?|potato(?:es)?|kumara|carrots?|celery|cucumber|lettuce|cabbage|spinach|corn|peas|beans?|capsicums?|mushrooms?|avocados?|rice|pasta|noodles?|bread(?:crumbs)?|buns?|rolls?|tortillas?|shells|beef|mince|steak|brisket|pork|bacon|ham|chorizo|sausages?|chicken|thighs?|drumsticks?|wings|lamb|venison|fish|salmon|prawns?|shrimps?|mussels?|crab|squid|nuts?|almonds?|walnuts?|sesame|cocoa|chocolate|vanilla|yeast|baking|cornflour|cornstarch|oats|coconut|bananas?|apples?|berries|pickles?|capers|olives?|water)\b/i;
+  const SERVING = /\b(?:serve|serving|enjoy|garnish|such as|like|optional|favou?rite|leftovers?|instead|substitute|swap)\b/i;
+  function lost(ing, steps, whole = '', left = []) {
+    const list = Calc.ingredients(ing), n = list.length, said = Calc.lines(steps).filter(s => !/^(?:notes?|tips?)\b/i.test(s)), lines = [...said, ...left], have = String(ing).toLowerCase();
+    if (!n) return said.length > 0 || (String(whole).match(/\p{L}/gu) || []).length > 30;
+    if (n === 1 && said.length && whole && !/^\W*ingredients\b/im.test(whole)) return true;
+    const known = t => (t.toLowerCase().match(/[a-z]{3,}/g) || []).some(w => have.includes(w.length > 4 ? w.replace(/(?:es|s)$/, '') : w));
+    const loose = lines.map(strip).filter(s => s.length < 70 && !VERB.test(s) && !/[.!]$/.test(s) && !known(s));
+    if (loose.filter(s => isAmount(s) && EDIBLE.test(s)).length > 1 || loose.filter(s => EDIBLE.test(s) && s.split(' ').length < 4).length > 1) return true;
+    for (const s of lines.flatMap(sentences)) { if (SERVING.test(s)) continue; const l = items(s).slice(VERB.test(strip(s)) ? 1 : 0).filter(x => x.split(' ').length < 4 && !VERB.test(x)), miss = l.filter(x => EDIBLE.test(x) && !known(x)).length; if (miss > 3 || miss > 2 && n < 3) return true; }
+    const acts = Calc.lines(ing).map(strip).filter(t => VERB.test(t) && t.split(' ').length > 2 && !isAmount(t)).length;
+    return acts > 1 || !said.length && String(whole).length > String(ing).length + 60;
+  }
+  // The best that can be done without internet: things named in a row, or with an amount, are ingredients.
+  function listed(text) {
+    const ing = [], steps = [];
+    for (const row of String(text || '').split('\n').map(tidy).filter(Boolean).slice(0, 200)) for (const s of sentences(row)) {
+      const t = strip(s).replace(/#\w+/g, '').trim(), l = items(t), many = l.length > 2 && l.filter(x => x.split(' ').length < 6).length === l.length && !VERB.test(t), one = isAmount(t) && t.length < 70;
+      if (many) ing.push(...l); else if (one) ing.push(t.replace(/\.$/, '')); else if (t.split(' ').length > 1) steps.push(t);
+    }
+    return {ing: ing.join('\n'), steps: steps.join('\n')};
+  }
+  const api = {lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);

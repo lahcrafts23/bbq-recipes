@@ -4,8 +4,13 @@ window.Photos = a => {
   'use strict';
   const {h, say, draw, plug, num, str, arr, count, Calc, TYPES} = a, MOST = 18, SHEET = 4;
   let shots = [], busy = '', notes = '', stage = '', found = null, stopped = 0, talk = false;       // shots: {id, name, urls: [jpeg data], video}
-  try { ({stage = '', notes = '', found = null, talk = false} = JSON.parse(localStorage.photoAsk || '{}')); } catch {}
-  const keep = () => { try { localStorage.photoAsk = JSON.stringify({stage, notes, found, talk}); } catch {} };
+  let aside = null, mine = false;      // something sent to Claude before, put to one side so that new pictures can be picked
+  try { ({stage = '', notes = '', found = null, talk = false, aside = null} = JSON.parse(localStorage.photoAsk || '{}')); } catch {}
+  const keep = () => { try { localStorage.photoAsk = JSON.stringify({stage, notes, found, talk, ...(aside ? {aside: {...aside, shots: undefined}} : {})}); } catch {} };
+  // Opening this page is to pick pictures, whatever was left unfinished on it last time.
+  function fresh() { if (busy || stage !== 'sent' && stage !== 'found' && talk !== 'find') return; aside = {stage: stage || 'sent', notes, found, talk, shots}; stage = notes = ''; found = null; talk = false; shots = []; open2 = false; pasted = ''; keep(); draw(true); }
+  const pickUp = () => { const x = aside; aside = null; ({stage, notes, found, talk} = x); shots = arr(x.shots); keep(); draw(true); scrollTo(0, 0); };
+  addEventListener('hashchange', () => { if (location.hash !== '#photos') return; const m = mine; mine = false; if (!m) fresh(); });
   const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const pictures = () => shots.reduce((n, s) => n + s.urls.length, 0);
   const canvas = (w, t) => Object.assign(document.createElement('canvas'), {width: Math.round(w), height: Math.round(t)});
@@ -157,7 +162,8 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
         h('div', {class: 'row', style: 'gap:22px;margin-top:14px'}, shots.length || talk ? h('button', {class: 'link', onclick: send}, talk ? 'Send it again' : 'Send them again') : null, again('Start again'))]; }
     const n = pictures();
     const long = a.long()?.open();
-    return [top, long ? h('button', {class: 'main', id: 'tolong', style: 'width:100%;margin-bottom:18px', onclick: () => { location.hash = 'long'; }}, long.done ? 'Your long video is written down' : 'Carry on with your long video') : null, h('p', {}, 'Claude reads the pictures and writes the recipe out. It uses your own Claude app, so it costs nothing extra, but it does count towards your Claude limit. For a video, the app also listens and writes down what they say.'),
+    return [top, aside && !shots.length ? h('div', {class: 'note', id: 'aside'}, aside.stage === 'found' ? `${count(arr(aside.found).length, 'recipe')} from Claude not saved yet.` : 'You sent something to Claude before.', h('div', {class: 'row'}, h('button', {class: 'link', id: 'pickup', onclick: pickUp}, aside.stage === 'found' ? 'Check and save' : 'Paste the answer'), h('button', {class: 'link', onclick: () => { aside = null; keep(); draw(true); }}, 'Forget it'))) : null,
+      long ? h('button', {class: 'main', id: 'tolong', style: 'width:100%;margin-bottom:18px', onclick: () => { location.hash = 'long'; }}, long.done ? 'Your long video is written down' : 'Carry on with your long video') : null, h('p', {}, 'Claude reads the pictures and writes the recipe out. It uses your own Claude app, so it costs nothing extra, but it does count towards your Claude limit. For a video, the app also listens and writes down what they say.'),
       busy ? h('section', {class: 'panel'}, h('p', {id: 'photobusy', role: 'status'}, busy), h('button', {class: 'link', onclick: () => { stopped++; busy = ''; if (reading) a.stopRead(); else draw(); }}, 'Cancel'))
         : h('div', {class: 'row'}, h('button', {class: n ? null : 'main', id: 'fromfolders', onclick: () => open(folders)}, 'Pick from my folders'), h('button', {id: 'fromgallery', onclick: () => open(gallery)}, 'Google Photos')),
       shots.length || talk ? [h('ul', {class: 'shots'}, shots.map(s => h('li', {}, h('img', {src: s.urls[0], alt: s.name}), h('span', {class: 'sub'}, s.video ? `Video, ${count(s.urls.length, 'page')} of stills` : 'Photo'), h('button', {class: 'link', 'aria-label': `Remove ${s.name}`, onclick: () => { shots = shots.filter(x => x !== s); draw(); }}, 'Remove')))),
@@ -167,12 +173,12 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
   }
   // Pictures and videos that were shared to the app from somewhere else.
   async function takeIn(files, words, long) {
-    if (stage === 'found' && found) { location.hash = 'photos'; draw(true); say('Save or throw away these recipes first, then share the new pictures again.', true); return false; }
+    if (stage === 'found' && found) { if (location.hash !== '#photos') { mine = true; location.hash = 'photos'; } draw(true); say('Save or throw away these recipes first, then share the new pictures again.', true); return false; }
     for (let i = 0; busy && i < 600; i++) await new Promise(ok => setTimeout(ok, 200));
     if (stage || long) { stage = ''; shots = []; notes = ''; talk = false; }
     if (long) talk = true;
     if (words) notes = [notes.trim(), words].filter(Boolean).join('\n').slice(0, long || talk ? 200000 : 4000);
-    keep(); if (location.hash === '#photos') draw(true); else location.hash = 'photos';
+    keep(); if (location.hash === '#photos') draw(true); else { mine = true; location.hash = 'photos'; }
     await add(files); return true;
   }
   // The link had no recipe in it, so Claude is asked to search the web for it.
