@@ -15,6 +15,7 @@ const run = async (model, o) => {
   if (/silly please/i.test(t)) return say({bbq: 1, works: 'yes', answer: 'It is all there.', changes: [], steps: null, minutes: [60, 10], prepMin: 20, cookMin: 300, cookTempC: 120, coreTempC: 60});
   if (/edits please/i.test(t)) return say({bbq: 1, works: 'yes', answer: 'Rest it longer.', changes: [], edits: [{do: 'change', step: 2, text: '2. Rest it, covered. (20 min)', minutes: 20}, {do: 'add', step: 1, text: 'Turn it once.', minutes: 5}, {do: 'remove', step: 9}], prepMin: null, cookMin: 60});
   if (/msggone please/i.test(t)) return say({bbq: 1, works: 'yes', answer: 'Remove MSG.', changes: [{do: 'remove', n: 3, item: 'MSG'}], edits: [{do: 'change', step: 1, text: 'Mix the cumin (excluding MSG) in a bowl.'}]});
+  if (/Ingredients that need an amount/.test(t)) return say({bbq: 1, works: 'yes', serves: 2, amounts: [{n: 1, amount: '500 g'}, {n: 2, amount: 'plenty'}, {n: 3, amount: '30 g'}, {n: 9, amount: '5 g'}]});
   if (/has no cooking steps/.test(t)) return say({bbq: 1, works: 'yes', answer: 'Boiled.', changes: [], edits: [{do: 'add', step: 0, text: 'Boil the potatoes for 10 min.', minutes: 10}, {do: 'add', step: 0, text: 'Add the prawns.', minutes: 3}, {do: 'add', step: 0, text: 'Serve.', minutes: 0}], prepMin: 5, cookMin: 13});
   if (/nothing please/i.test(t)) return say({bbq: 1, works: 'yes', answer: 'It is all there.', changes: [], steps: null, minutes: []});
   if (/waffle please/.test(t)) return say({nope: 1});

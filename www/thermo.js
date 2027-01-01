@@ -28,7 +28,9 @@ window.Thermo = a => {
   // Tuya's reasons, in words that say what to do.
   // On the phone, a part of the app that runs behind the lock screen does the watching and the ringing. This only shows it.
   const behind = () => plug()?.Thermo;
-  const watch = () => behind().start({config: JSON.stringify({id: s.id, secret: s.secret, host: s.host, device: s.device, celsius: !!s.celsius, on: s.on, probes: s.probes.map(({name, kind, target, low, high, rev}) => ({name, kind, target, low, high, rev: rev || 0}))})});
+  const watch = () => behind().start({config: JSON.stringify({id: s.id, secret: s.secret, host: s.host, device: s.device, celsius: !!s.celsius, on: s.on, quiet: a.quiet('thermo'), probes: s.probes.map(({name, kind, target, low, high, rev}) => ({name, kind, target, low, high, rev: rev || 0}))})});
+  // Alarms were turned on or off in Settings while it is tracking.
+  const hush = () => { if (!s.on) return; if (behind()) watch().catch(e => console.error(e)); beeps(); };
   async function look() {
     if (busy || document.hidden) return; busy = true;
     try {
@@ -89,11 +91,13 @@ window.Thermo = a => {
     busy = false; redraw();
   }
   async function ring(title, body) {
+    if (a.quiet('thermo')) return;
     say(`${title}. ${body}`, true); const N = plug()?.LocalNotifications;
     try { if (N && await allowed(N)) await N.schedule({notifications: [{id: Math.floor(Date.now() / 1000) % 1e9 + Math.floor(Math.random() * 1e6), title, body, channelId: 'steps', smallIcon: 'ic_stat_bbq', extra: {to: 'thermo'}}]}); } catch (e) { console.error(e); }
   }
   // Meat rings once when it gets there. The BBQ only rings after it has been up to heat, then every 15 minutes while it is out.
   async function alarms() {
+    if (a.quiet('thermo')) return;
     for (const [i, p] of s.probes.entries()) {
       const t = now.temps[i]; if (t == null) continue;
       if (p.kind === 'meat') { if (p.target && t >= p.target && !p.rung) { p.rung = Date.now(); await ring(`${p.name} is ready`, `It has reached ${Math.round(t)} \u00b0C.`); } }
@@ -199,7 +203,7 @@ window.Thermo = a => {
   function beeps() {
     if (!s.beep) return; clearTimeout(sending);
     sending = setTimeout(async () => {
-      try { const b = Array(s.beep.size).fill(0); if (s.on) s.probes.forEach((p, i) => { const t = p.kind === 'meat' ? p.target : p.kind === 'bbq' ? p.high : 0; if (t) place(b, i, s.beep, t); }); await send('Preset_Temperature', text64(b)); }
+      try { const b = Array(s.beep.size).fill(0); if (s.on && !a.quiet('thermo')) s.probes.forEach((p, i) => { const t = p.kind === 'meat' ? p.target : p.kind === 'bbq' ? p.high : 0; if (t) place(b, i, s.beep, t); }); await send('Preset_Temperature', text64(b)); }
       catch (e) { console.error(e); say('The thermometer did not take the alarm, so it may not beep. Your phone alarm still works.', true); }
     }, 1500);
   }
@@ -256,7 +260,7 @@ window.Thermo = a => {
     if (!now && !busy && !err) setTimeout(() => { tick(true); battery(); });
     const old = now && Date.now() - now.sent > OLD;
     return [h('h2', {}, 'Thermometer'), err ? h('p', {class: 'panel', id: 'thermoerr', role: 'status'}, err) : !now ? h('p', {role: 'status'}, 'Reading the thermometer\u2026') : old ? h('p', {class: 'panel', role: 'status'}, `The last reading was at ${clock(now.sent)}. Check the thermometer is on and has WiFi.`) : h('p', {class: 'sub', role: 'status'}, [`Read at ${clock(now.at)}`, now.battery != null && `battery ${now.battery}%`].filter(Boolean).join(', ')),
-      s.probes.map(card),
+      a.quiet('thermo') ? h('p', {class: 'care', id: 'hushed'}, 'Alarms are turned off in Settings, so nothing will tell you when the meat is ready. ', h('button', {class: 'link', onclick: () => a.unquiet('thermo')}, 'Turn them on')) : null, s.probes.map(card),
       s.on ? h('button', {id: 'thermostop', style: 'width:100%', onclick: () => { s.on = 0; checked = 0; keep(); draw(); beeps(); behind()?.stop().catch(e => console.error(e)); }}, 'Stop tracking') : h('button', {class: 'main', id: 'thermostart', style: 'width:100%', onclick: async () => { s.on = Date.now(); s.hist = []; s.probes.forEach(p => { p.rung = 0; p.warm = false; }); keep(); draw(); beeps(); const N = plug()?.LocalNotifications; if (N && !await allowed(N).catch(() => false)) say('Notifications are blocked, so you will not hear any alarms. Allow them for What\u2019s Cooking in your phone settings.', true); if (behind()) { checked = Date.now(); await watch().catch(e => { console.error(e); s.on = 0; keep(); say('Tracking could not start. Close the app, open it and try again.', true); }); setTimeout(tick, 2500); draw(); } else tick(true); }}, 'Start tracking this cook'),
       h('p', {class: 'sub'}, s.on ? behind() ? 'You can lock your phone or use other apps. Your phone needs internet, and the thermometer needs WiFi.' : 'Keep this app open on the screen, or the alarms stop.' : 'Tracking turns on the alarms, the graph and the ready time.'),
       behind() && !free ? h('section', {class: 'panel', id: 'thermobattery'}, h('p', {}, 'Your phone may put the tracking to sleep on a long cook to save battery. Let the app keep running.'), h('button', {class: 'main', onclick: () => behind().battery().catch(e => { console.error(e); say('Open your phone settings, then Apps, What\u2019s Cooking, Battery, and choose Unrestricted.', true); })}, 'Keep it running')) : null,
@@ -265,5 +269,5 @@ window.Thermo = a => {
         s.beep ? h('button', {id: 'thermonobeep', style: 'margin-left:8px', onclick: async () => { const size = s.beep.size; delete s.beep; keep(); draw(); await send('Preset_Temperature', text64(Array(size).fill(0))).catch(e => console.error(e)); }}, 'Turn its beep off') : null, h('p', {style: 'margin-top:14px'}, 'For sorting out problems:'), h('button', {id: 'thermoread', onclick: showDetails}, 'Read its settings'), h('div', {id: 'thermodetails'}), h('button', {class: 'link', style: 'display:block;margin-top:14px', onclick: () => { behind()?.stop().catch(e => console.error(e)); s = {...fresh(), id: s.id}; token = now = null; err = ''; last = 0; keep(); draw(); }}, 'Disconnect the thermometer'))) ];
   }
   if (plug()) { timer = setInterval(() => tick(), 5000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); battery(); } }); setTimeout(battery); if (s.beepWas && ready()) setTimeout(() => { if (!hunt) putBack().catch(e => console.error(e)); }, 3000); behind()?.addListener?.('open', () => { location.hash = 'thermo'; }); }
-  return {view, strip, ready, decode, tick, tracking: () => !!s.on};
+  return {hush, view, strip, ready, decode, tick, tracking: () => !!s.on};
 };

@@ -19,10 +19,10 @@ window.More = a => {
   }
   const cancel = t => plug()?.LocalNotifications?.cancel({notifications: [{id: t.nid}]}).catch(e => console.error(e));
   async function arm(t) {
-    const N = plug()?.LocalNotifications; if (!N) return;
+    const N = plug()?.LocalNotifications; if (!N || a.quiet('timers')) return;
     try {
       if (!await a.allowed(N)) { say('The timer is running, but your phone is blocking notifications, so it only sounds while the app is open.', true); return; }
-      if (timers.includes(t)) await N.schedule({notifications: [{id: t.nid, title: 'Timer finished', body: `${t.name}: ${t.label}`, channelId: 'steps', smallIcon: 'ic_stat_bbq', schedule: {at: new Date(t.end), allowWhileIdle: true}, extra: {to: t.recipe ? 'cook-' + t.recipe : 'timers'}}]});
+      if (timers.includes(t)) await N.schedule({notifications: [{id: t.nid, title: 'Timer finished', body: `${t.name}: ${t.label}`, channelId: 'timers', actionTypeId: 'timer', smallIcon: 'ic_stat_bbq', schedule: {at: new Date(t.end), allowWhileIdle: true}, extra: {timer: t.id, to: t.recipe ? 'cook-' + t.recipe : 'timers'}}]});
     } catch (e) { console.error(e); say('The timer is running, but it only sounds while the app is open.', true); }
   }
   function startTimer(r, key, label, m) {
@@ -32,8 +32,11 @@ window.More = a => {
   }
   function stopTimer(t) { timers = timers.filter(x => x !== t); keepTimers(); cancel(t); draw(); }
   function longer(t, m) { cancel(t); const n = {...t, end: Math.max(Date.now(), t.end) + m * MIN, rang: false, nid: t.nid + 1}; timers = timers.map(x => x === t ? n : x); keepTimers(); draw(); arm(n); }
+  // From the buttons on the phone's alert.
+  function timerTap(tid, what) { const t = timers.find(x => x.id === tid); if (!t) return; if (what === 'stop') stopTimer(t); else { longer(t, 5); say(`Added 5 minutes to ${t.name}.`); } }
+  const rearm = async () => { for (const t of timers) if (!t.rang) { await cancel(t); await arm(t); } };
   setInterval(() => {
-    let rang = false;
+    if (!timers.length) return; let rang = false;
     for (const t of timers) {
       if (!t.rang && t.end <= Date.now()) { t.rang = rang = true; if (Date.now() - t.end < MIN) { beep(); say(`Timer finished. ${t.name}: ${t.label}`, true); } }
       const el = document.querySelector(`[data-timer="${t.id}"]`); if (el) el.textContent = t.rang ? 'Done' : left(t);
@@ -54,7 +57,7 @@ window.More = a => {
     const other = () => { const m = Calc.duration(box.value); if (!m || m > 7 * 1440) { say('Type a time such as 45 min or 2 h 30.'); box.focus(); return; } go(m); };
     return [h('h2', {}, 'Timers'), timers.length ? timers.map(t => timerBox(t, true)) : null, h('label', {class: 'field'}, h('span', {}, 'What is it for? (optional)'), name),
       h('p', {style: 'margin:16px 0 0;font-weight:600'}, 'Tap a time to start'), h('div', {class: 'quick', role: 'group', 'aria-label': 'Start a timer'}, [5, 10, 15, 20, 30, 45, 60, 90, 120].map(m => h('button', {onclick: () => go(m)}, mins(m)))),
-      h('div', {class: 'adder'}, box, h('button', {class: 'main', onclick: other}, 'Start')), h('p', {class: 'sub'}, WEB ? 'You can run several at once. Keep this page open, or they will not make a sound.' : 'You can run several at once. They still go off when your phone is locked.')];
+      h('div', {class: 'adder'}, a.hint(box, v => v.trim() && !Calc.duration(v) ? 'Type a time such as 45 min or 2 h 30.' : ''), h('button', {class: 'main', onclick: other}, 'Start')), h('p', {class: 'sub'}, WEB ? 'You can run several at once. Keep this page open, or they will not make a sound.' : 'You can run several at once. They still go off when your phone is locked.')];
   }
 
   /* ---------- what is going on today, for the front screen ---------- */
@@ -270,8 +273,8 @@ window.More = a => {
   }
   function viewLog(r) {
     const d = draft(r), set = k => e => { d[k] = e.target.value; };
-    const field = (k, label, more) => h('label', {class: 'field'}, h('span', {}, label), h('input', {id: 'log-' + k, autocomplete: 'off', value: d[k], oninput: set(k), ...more}));
-    return [h('h2', {}, 'Log this cook'), h('p', {}, r.name), field('date', 'Date', {type: 'date'}),
+    const field = (k, label, more) => h('label', {class: 'field'}, h('span', {}, label), a.hint(h('input', {id: 'log-' + k, autocomplete: 'off', value: d[k], oninput: set(k), ...more}), v => k === 'weight' && v.trim() && !(num(v.replace(',', '.')) > 0) ? 'Type the weight in kg, such as 2.3.' : k === 'time' && v.trim() && !Calc.duration(v) ? 'Try something like 45 min or 5 h 30.' : ''));
+    return [h('h2', {}, 'Log this cook'), h('p', {}, r.name), h('p', {class: 'sub'}, 'Fill in what you like. Any of it can be left empty.'), field('date', 'Date', {type: 'date'}),
       h('div', {class: 'field'}, h('span', {}, 'How was it?'), h('div', {class: 'stars', role: 'group', 'aria-label': 'Stars'}, [1, 2, 3, 4, 5].map(n => h('button', {'aria-label': count(n, 'star'), 'aria-pressed': String(n === d.stars), class: n <= d.stars ? null : 'faint', onclick: () => { d.stars = d.stars === n ? 0 : n; draw(); }}, '\u2605')))),
       h('div', {class: 'pair'}, field('weight', 'Meat weight, kg', {inputmode: 'decimal', placeholder: 'Such as 2.3'}), field('time', 'Cooking time', {placeholder: 'Such as 5 h 30'})),
       h('p', {class: 'sub', id: 'timehelp'}, (d.filled ? 'Filled in from cooking mode, so change it if it is wrong. ' : '') + 'Count from putting it on to taking it off, not the rest. The app can use this to plan your next one.'),
@@ -399,9 +402,9 @@ window.More = a => {
     if (patch.ahead === undefined && (m.eat !== old.eat || m.items.length > arr(old.items).length)) m.ahead = m.eat === old.eat && old.ahead || aheadFor(m);
     // A saved meal follows the changes made to it while it is open.
     const meals = m.saved && saved().some(x => x.id === m.saved) ? {meals: saved().map(x => x.id === m.saved ? {...x, items: m.items, eat: m.eat, spare: m.spare, ahead: m.ahead, people: m.people || 0, done: m.done} : x)} : {};
-    if (!await a.setApp({meal: m, ...meals}) || !m.remind || !N || !m.items.length) return;
+    if (!await a.setApp({meal: m, ...meals}) || !m.remind || !N || a.quiet('steps') || !m.items.length) return;
     const l = line(m), d = l.d, base = 1000000000 + Math.floor(Date.now() / 1000) % 1000000 * 100, list = [];
-    const add = (at, title, body) => { if (at <= Date.now() || list.length > 90) return; const same = list.find(n => n.schedule.at.getTime() === at); if (same) same.body += '. ' + body; else list.push({id: base + list.length, title, body, channelId: 'steps', smallIcon: 'ic_stat_bbq', schedule: {at: new Date(at), allowWhileIdle: true}, extra: {to: 'meal'}}); };
+    const add = (at, title, body) => { if (at <= Date.now() || list.length > 90) return; const same = list.find(n => n.schedule.at.getTime() === at); if (same) same.body += '. ' + body; else list.push({id: base + list.length, title, body, channelId: 'steps', actionTypeId: 'step', smallIcon: 'ic_stat_bbq', schedule: {at: new Date(at), allowWhileIdle: true}, extra: {to: 'meal'}}); };
     const soon = []; for (const x of l.cards) if (!isDone(m, x)) { soon.push([x.at, `${x.r.name}: ${x.items.map(y => y.text).join(' ')}`]); for (const y of x.items) for (const c of y.checks) soon.push([c, `${x.r.name}: quick check and spritz.`]); }
     for (const [at, text] of soon.sort((x, y) => x[0] - y[0])) add(at, `${clock(at)}: next job`, text);
     add(m.eat, 'Time to eat', d.map(x => x.r.name).join(', '));
@@ -437,7 +440,7 @@ window.More = a => {
           : todo.length ? h('p', {class: 'big'}, m.done.length ? `Next at ${when(todo[0].at, now)}` : `Start at ${when(first.at, now)}`) : cards.length ? h('p', {class: 'big'}, 'All done. Enjoy it.') : null,
         h('p', {style: 'margin:14px 0 6px'}, 'Spare time, in case it runs slow'), h('div', {class: 'even', role: 'group', 'aria-label': 'Spare time'}, [0, 15, 30, 60].map(n => h('button', {'aria-pressed': String(n === m.spare), onclick: () => setMeal({spare: n})}, n ? mins(n) : 'None'))),
         a.aheadBox(m.ahead, aheadFor(m), eveDone, ahead => setMeal({ahead})),
-        plug()?.LocalNotifications ? h('button', {style: 'width:100%;margin-top:12px', 'aria-pressed': String(!!m.remind), onclick: () => setMeal({remind: !m.remind})}, m.remind ? 'Reminders are on' : 'Remind me at each step') : null,
+        plug()?.LocalNotifications ? h('button', {style: 'width:100%;margin-top:12px', 'aria-pressed': String(!!m.remind && !a.quiet('steps')), onclick: () => m.remind && a.quiet('steps') ? a.unquiet('steps') : setMeal({remind: !m.remind}).then(() => !m.remind && a.quiet('steps') && a.unquiet('steps'))}, m.remind && !a.quiet('steps') ? 'Reminders are on' : 'Remind me at each step') : null,
         l.notices.map(n => h('div', {class: 'late'}, h('p', {}, h('strong', {}, `These two clash in the ${n.what}. `), `${n.a} needs ${n.x} °C and ${n.b} needs ${n.y} °C, both from ${when(n.from, now)} to ${clock(n.to)}. Change how one of them is cooked, or have it ready earlier.`))),
         cards.length ? [h('h3', {id: 'jobs', 'data-jump': ''}, 'What to do when'), h('p', {class: 'sub'}, 'Fitted together so you can get on with one dish while another cooks. Tap a job when it is done.' + (d.some(x => Math.abs(timesOf(x) - 1) > .02) ? ' Any amounts in the jobs are for the original recipe. Open a recipe to see the amounts for your size.' : '')), h('ul', {class: 'list', id: 'timeline'}, cards.map(x => { const on = isDone(m, x); return h('li', {class: 'buy' + (todo[0] === x ? ' next' : '')}, h('div', {class: 'job'}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(on), onclick: () => setMeal({done: on ? m.done.filter(k => !x.keys.includes(k)) : [...new Set([...m.done, ...x.keys])]})},
             h('span', {class: 'box', 'aria-hidden': 'true'}, on ? '\u2713' : ''), h('span', {}, h('span', {class: 'time'}, when(x.at, now), x.items[0].eve ? ', the day before' : ''), h('b', {}, x.r.name), x.items.map(y => [h('span', {class: 'part'}, y.text), on ? null : a.jobNotes(y)]))), on ? null : x.items.map(a.jobHow))); }), h('li', {class: 'buy'}, h('span', {class: 'time'}, `${when(m.eat, now)} Time to eat`))),
@@ -580,7 +583,7 @@ window.More = a => {
   let cameFrom = '', lastBeforeLog = '', beforeCook = '', was = '';
   const VIEWS = {prices: prices.view, receipt: prices.viewReceipt, timers: viewTimers, shop: viewShop, cooks: viewCooks, meal: viewMeal, plans: viewPlans, 'meal-add': viewMealAdd, coals: viewCoals, temps: viewTemps, have: viewHave};
   const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a meal'], ['timers', 'Timers'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'BBQ guides']];
-  return {TWINS, tabs,
+  return {photoOf: (pid, name) => pics.img(pid, {alt: `Your ${name}`}), meal, setMeal, timerTap, rearm, TWINS, tabs,
     thumb: r => { const c = coverOf(r); return c ? pics.img(c, {small: true, alt: ''}) : theirs(r).length ? shot(theirs(r)[0], true, '') : null; }, picIds: everyPic, keepPages, newPics, pagesOf, tidyPics, tellBox, queue, sendPics,
     cover: r => { const c = coverOf(r); return c ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Your photo. Tap to change it.', onclick: () => go('pic-' + c)}, pics.img(c, {alt: `Your ${r.name}`})) : theirs(r).length ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Photo from someone who made it', onclick: () => go('shot-' + theirs(r)[0])}, shot(theirs(r)[0], false, r.name)) : null; },
     left: id => { if (cooking[id]) cooking[id].told = false; }, TOOLS, nudge, today, upTo, running, shopButton, lastTime, cooksOf, mealLink,

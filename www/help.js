@@ -17,7 +17,7 @@ window.Help = a => {
       ['Know when meat is done', 'The best temperature for each kind of meat, and what is safe.', 'temps', 'Meat temperatures', 'temperature temp internal rare medium safe doneness'],
       ['Use my thermometer', 'See live temperatures, and get an alarm when the meat is ready.', 'thermo', 'Thermometer', 'inkbird probe alarm wifi temperature', 'app']]],
     ['Recipes', [
-      ['Find something to cook', 'Tap a button like Beef on the front screen, or Filter for cooker and time. Tap Pick one for me if you cannot decide.', 's-all', 'All recipes', 'filter search random choose ideas'],
+      ['Find something to cook', 'Tap a button like Beef on the home screen, or Find a recipe to filter by cooker and time. Tap Pick one for me if you cannot decide.', 's-all', 'All recipes', 'filter search random choose ideas'],
       ['Use up what I have', 'Tap what is in your kitchen to see which recipes are closest.', 'have', 'What can I make?', 'ingredients pantry fridge leftovers cupboard'],
       ['Make more or less of a recipe', 'Open it and change the number above the ingredients. You can go by people or by the weight of your meat.', 's-all', 'Choose a recipe', 'scale double half size weight portions servings'],
       ['Fill my rub container', 'Open a rub and type how many ml your container holds. Every amount changes to fit.', 'rubs', 'Rubs', 'jar shaker ml grams spice'],

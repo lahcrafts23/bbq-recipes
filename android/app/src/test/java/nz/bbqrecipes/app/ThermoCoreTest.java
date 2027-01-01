@@ -91,6 +91,18 @@ public class ThermoCoreTest {
     }
 
     @Test
+    public void staysQuietWhenTurnedOff() throws Exception {
+        core.configure(config(0, 30).put("quiet", true));
+        temps[0] = 95;
+        assertEquals(List.of(), go(3));
+        mode = "down";
+        assertEquals(List.of(), go(20));
+        mode = "ok";
+        core.configure(config(0, 30));
+        assertEquals(1, go(2).size());
+    }
+
+    @Test
     public void saysWhenItIsLost() throws Exception {
         core.configure(config(0, 95));
         go(2);

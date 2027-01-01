@@ -295,7 +295,13 @@
   function kindOf(r) {
     const n = r.name.toLowerCase(), named = [['Wild game', GAME], ['Beef', /\b(beef|steak|brisket)\b/], ['Pork', /\b(pork|bacon|ham)\b/], ['Lamb', /\blamb\b/], ['Chicken', /\b(chicken|wings)\b/], ['Seafood', /\b(fish|seafood|prawns?|salmon)\b/]].find(([, re]) => re.test(n));
     return {meat: MEATS.includes(r.type) ? r.type : named ? named[0] : 'No meat',
-      dish: MEATS.includes(r.type) ? 'Main meals' : r.type === 'Other' && section(r) === 'drinks' ? 'Drinks and preserves' : r.type};
+      dish: MEATS.includes(r.type) ? 'Main meals' : r.type === 'Other' && section(r) === 'drinks' ? 'Drinks and preserves' : r.type === 'Bread and sweets' ? 'Baking and sweets' : r.type};
+  }
+  // How much a meal asks of the cook: quick is an hour or less in all, and the last one is over three hours or has a lot to it.
+  const LEVELS = ['Quick meals', 'Easy meals', 'More time or steps'];
+  function levelOf(r) {
+    const d = kindOf(r).dish; if (!['Main meals', 'Sides and salads', 'Other'].includes(d) || !r.ingredients.length || !r.steps.length || /\btallow\b/i.test(r.name)) return '';
+    const t = (r.prepMin || 0) + (r.cookMin || 0); return t > 180 || r.steps.length >= 18 || r.ingredients.length >= 18 ? LEVELS[2] : t && t <= 60 ? LEVELS[0] : LEVELS[1];
   }
   // The cooking times written in a step, for a joint that takes `by` times as long. Resting, venting, marinating, searing and
   // sauces take as long as ever, and a time that is given for a certain weight is left as it is written.
@@ -311,6 +317,6 @@
       return `${lo}${b && hi !== lo ? to + hi : ''}${gap}${hours ? 'hour' : 'minute'}${plural ? 's' : ''}`;
     })).join('');
   }
-  const api = {onStove, retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {LEVELS, levelOf, onStove, retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -1,7 +1,7 @@
 // Recipes that everyone sees. Anyone can add one. Nobody can change one that is here: an edit stays with the person who made it.
 // A recipe can be taken down by whoever added it, or by the owner (the first phone to say so, straight after setting this up).
 const ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, KEY = /^[\w-]{20,80}$/, BIG = 60000, PER_DAY = 40, MOST = 5000, PAGE = 100;
-const FIELDS = ['id', 'name', 'type', 'serves', 'servesGuess', 'meatGrams', 'prepMin', 'cookMin', 'cookTempC', 'coreTempC', 'timedGrams', 'ingredients', 'steps', 'versions', 'swaps', 'gaps', 'typed', 'raw', 'from', 'link', 'about', 'unanswered', 'warning', 'msg'];
+const FIELDS = ['id', 'name', 'type', 'serves', 'servesGuess', 'meatGrams', 'prepMin', 'cookMin', 'cookTempC', 'coreTempC', 'timedGrams', 'ingredients', 'steps', 'versions', 'swaps', 'gaps', 'typed', 'raw', 'from', 'link', 'about', 'unanswered', 'warning', 'msg', 'by'];
 const HEAD = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-key', 'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'};
 const reply = (d, status = 200) => Response.json(d, {status, headers: HEAD});
 const hash = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -15,8 +15,24 @@ const make = db => made ||= db.batch([
   'CREATE INDEX IF NOT EXISTS photos_rev ON photos (rev)',
   'CREATE TABLE IF NOT EXISTS prices (name TEXT, shop TEXT, p REAL NOT NULL, q REAL NOT NULL, u TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (name, shop))',
   'CREATE INDEX IF NOT EXISTS photos_recipe ON photos (recipe)',
+  'CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, body TEXT NOT NULL)',
+  `INSERT INTO meta (k, v) VALUES ('salt', '${crypto.randomUUID()}') ON CONFLICT (k) DO NOTHING`,
+  "DELETE FROM adds WHERE day < date('now')",      // yesterday's counts are not needed
 ].map(q => db.prepare(q))).catch(e => { made = null; throw e; });
 const owner = db => db.prepare("SELECT v FROM meta WHERE k = 'owner'").first('v');
+// The name someone puts on their recipes: a short one, and no links.
+const NAMED = /^[\p{L}\p{M}\d][\p{L}\p{M}\d .'\u2019&-]{0,29}$/u, NAMES = 10;
+const isOwner = async (req, db) => { const key = req.headers.get('x-key') || ''; return KEY.test(key) && await hash(key) === await owner(db); };
+// A code for one internet connection for one day, to count what it does. The salt never leaves the database, so the code cannot be turned back into
+// an address. One home gets a whole block of the newer kind of address, so only the first half of those is used.
+let salt = '';
+async function visitor(req, db, day) {
+  salt ||= await db.prepare("SELECT v FROM meta WHERE k = 'salt'").first('v') || ''; const ip = req.headers.get('cf-connecting-ip') || '';
+  return hash(salt + day + (ip.includes(':') ? block(ip) : ip));
+}
+const block = ip => { const [l, r = ''] = ip.toLowerCase().split('::'), a = l ? l.split(':') : [], b = r ? r.split(':') : []; return (ip.includes('::') ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b] : a).slice(0, 4).map(x => x.replace(/^0+(?=.)/, '')).join(':'); };
+// The free AI is for the app and this website, so another website cannot use it up through its visitors' browsers.
+const ours = (req, here) => { const o = req.headers.get('origin'); return !o || o === here || o === 'https://localhost'; };
 const NEXT = '(SELECT COALESCE(MAX(rev), 0) + 1 FROM recipes)';
 
 async function body(req) {
@@ -28,11 +44,11 @@ async function add(req, db) {
   const d = await body(req); if (!d || !KEY.test(d.key) || !Array.isArray(d.recipes) || !d.recipes.length || d.recipes.length > 20) return reply({error: 'bad'}, 400);
   const me = await hash(d.key), done = [], refused = [], good = [];
   for (const r of d.recipes) {
-    const x = r && typeof r === 'object' ? Object.fromEntries(FIELDS.filter(k => k in r).map(k => [k, r[k]])) : {}, text = JSON.stringify(x);
+    const x = r && typeof r === 'object' ? Object.fromEntries(FIELDS.filter(k => k in r).map(k => [k, r[k]])) : {}, text = JSON.stringify(x.by == null || NAMED.test(x.by) ? x : {...x, by: undefined});
     if (typeof x.id === 'string' && ID.test(x.id) && typeof x.name === 'string' && x.name.trim() && x.name.length <= 200 && text.length <= BIG) good.push([x.id, text]); else refused.push(String(r?.id).slice(0, 80));
   }
   if (good.length && await owner(db) !== me) {
-    const day = new Date().toISOString().slice(0, 10), who = await hash(day + (req.headers.get('cf-connecting-ip') || ''));
+    const day = new Date().toISOString().slice(0, 10), who = await visitor(req, db, day);
     const n = await db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, ?3) ON CONFLICT (who, day) DO UPDATE SET n = n + ?3 RETURNING n').bind(who, day, good.length).first('n');
     if (n === good.length) await db.prepare('DELETE FROM adds WHERE day < ?1').bind(day).run();
     if (n > PER_DAY) return reply({error: 'slow'}, 429);
@@ -53,7 +69,7 @@ async function addPhoto(req, db) {
   if (await db.prepare('SELECT COUNT(*) AS n FROM photos WHERE recipe = ?1 AND gone = 0').bind(d.recipe).first('n') >= PICEACH) return reply({error: 'full'}, 507);
   if (await db.prepare('SELECT COUNT(*) AS n FROM photos WHERE gone = 0').first('n') >= PICS) return reply({error: 'full'}, 507);
   if (await owner(db) !== me) {
-    const day = new Date().toISOString().slice(0, 10), who = 'pic ' + await hash(day + (req.headers.get('cf-connecting-ip') || ''));
+    const day = new Date().toISOString().slice(0, 10), who = 'pic ' + await visitor(req, db, day);
     if (await db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, 1) ON CONFLICT (who, day) DO UPDATE SET n = n + 1 RETURNING n').bind(who, day).first('n') > PICDAY) return reply({error: 'slow'}, 429);
   }
   const at = Date.now(); await db.prepare(`INSERT INTO photos (id, rev, recipe, author, at, thumb, body) VALUES (?1, ${NEXTPIC}, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (id) DO NOTHING`).bind(d.id, d.recipe, me, at, d.thumb, d.data).run();
@@ -92,7 +108,7 @@ async function hear(req, env) {
   const audio = await req.text(); if (audio.length < 2000 || audio.length > PIECE || !audio.startsWith('UklGR')) return reply({error: 'bad'}, 400);
   if (!env.AI) return reply({error: 'off'}, 503);
   const SOUND = Math.ceil(audio.length * .75 / 32000 / 60 * 46.63) + 1;      // units, by how long it is
-  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'ear ' + await hash(day + (req.headers.get('cf-connecting-ip') || ''));
+  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'ear ' + await visitor(req, db, day);
   const count = (w, n) => db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, ?3) ON CONFLICT (who, day) DO UPDATE SET n = n + ?3 RETURNING n').bind(w, day, n).first('n');
   if (await count(who, 1) > HEARS) return reply({error: 'slow'}, 429);
   if (await count('ai', SOUND) > DAY) { await count('ai', -SOUND); return reply({error: 'spent'}, 429); }
@@ -106,7 +122,7 @@ const webPage = t => { try { const u = new URL(t); return u.protocol === 'https:
 async function page(req, env, here) {
   if (req.headers.get('origin') !== here) return reply({error: 'not yours'}, 403);
   const d = await body(req); let url = typeof d?.url === 'string' && d.url.length < 1000 ? d.url.replace(/^http:/i, 'https:') : ''; if (!webPage(url)) return reply({error: 'bad'}, 400);
-  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'page ' + await hash(day + (req.headers.get('cf-connecting-ip') || ''));
+  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'page ' + await visitor(req, db, day);
   const count = w => db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, 1) ON CONFLICT (who, day) DO UPDATE SET n = n + 1 RETURNING n').bind(w, day).first('n');
   if (await count(who) > LINKS || await count('page') > ALLLINKS) return reply({error: 'slow'}, 429);
   try {
@@ -164,11 +180,40 @@ async function prices(req, db) {
   if (req.method === 'GET') return reply({prices: (await db.prepare('SELECT name, shop, p, q, u, at FROM prices ORDER BY name LIMIT 3000').all()).results});
   const d = await body(req); if (req.method !== 'POST' || !d || !KEY.test(d.key) || !Array.isArray(d.prices) || !d.prices.length || d.prices.length > 100) return reply({error: 'bad'}, 400);
   const l = d.prices.filter(x => x && typeof x.name === 'string' && MADE_OF.test(x.name) && /^(pns|ww|nw|else)$/.test(x.shop) && /^(g|ml|n)$/.test(x.u) && x.p > 0 && x.p < 1000 && x.q > 0 && x.q < 1e5 && typeof x.p === 'number' && typeof x.q === 'number'); if (!l.length) return reply({saved: 0});
-  const day = new Date().toISOString().slice(0, 10), who = 'price ' + await hash(day + (req.headers.get('cf-connecting-ip') || ''));
+  const day = new Date().toISOString().slice(0, 10), who = 'price ' + await visitor(req, db, day);
   if (await db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, ?3) ON CONFLICT (who, day) DO UPDATE SET n = n + ?3 RETURNING n').bind(who, day, l.length).first('n') > PRICES) return reply({error: 'slow'}, 429);
   const full = await db.prepare('SELECT COUNT(*) AS n FROM prices').first('n') > 2800;
   await db.batch(l.map(x => db.prepare(full ? 'UPDATE prices SET p = ?3, q = ?4, u = ?5, at = ?6 WHERE name = ?1 AND shop = ?2' : 'INSERT INTO prices (name, shop, p, q, u, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (name, shop) DO UPDATE SET p = ?3, q = ?4, u = ?5, at = ?6').bind(x.name, x.shop, x.p, x.q, x.u, Date.now())));
   return reply({saved: l.length});
+}
+// Problems people send to the owner, and crashes the app reports by itself. Only the owner can read them, and nothing says who sent them.
+const REPORTS = 300, REPORTDAY = 15, NOTED = 3000;
+async function reports(req, u, db) {
+  const id = Number(u.pathname.split('/')[3]) || 0;
+  if (req.method === 'POST' && !id) {
+    const d = await body(req), text = typeof d?.text === 'string' ? d.text.trim() : '', kind = d?.crash === true ? 'crash' : 'note'; if (!text || text.length > NOTED) return reply({error: 'bad'}, 400);
+    const day = new Date().toISOString().slice(0, 10), who = kind + ' ' + await visitor(req, db, day);
+    if (await db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, 1) ON CONFLICT (who, day) DO UPDATE SET n = n + 1 RETURNING n').bind(who, day).first('n') > REPORTDAY) return reply({error: 'slow'}, 429);
+    if (kind === 'crash' && (await db.prepare("UPDATE reports SET n = n + 1, at = ?1 WHERE kind = 'crash' AND body = ?2").bind(Date.now(), text).run()).meta.changes) return reply({done: true});
+    // Full up: the oldest crash makes way, so what someone wrote is the last thing to go.
+    if (await db.prepare('SELECT COUNT(*) AS n FROM reports').first('n') >= REPORTS) await db.prepare("DELETE FROM reports WHERE id = (SELECT id FROM reports ORDER BY kind = 'note', at LIMIT 1)").run();
+    await db.prepare('INSERT INTO reports (at, kind, body) VALUES (?1, ?2, ?3)').bind(Date.now(), kind, text).run(); return reply({done: true});
+  }
+  if (!await isOwner(req, db)) return reply({error: 'not yours'}, 403);
+  if (req.method === 'GET' && !id) return reply({reports: (await db.prepare("SELECT id, at, kind, n, body FROM reports ORDER BY kind = 'crash', at DESC").all()).results});
+  if (req.method === 'DELETE' && id) { await db.prepare('DELETE FROM reports WHERE id = ?1').bind(id).run(); return reply({gone: true}); }
+  return reply({error: 'not found'}, 404);
+}
+// Puts a new name, or none, on every recipe one person has shared.
+async function rename(req, db) {
+  const d = await body(req), by = typeof d?.by === 'string' ? d.by.trim() : null; if (!d || !KEY.test(d.key) || by == null || by && !NAMED.test(by)) return reply({error: 'bad'}, 400);
+  const day = new Date().toISOString().slice(0, 10), who = 'name ' + await visitor(req, db, day);
+  if (await db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, 1) ON CONFLICT (who, day) DO UPDATE SET n = n + 1 RETURNING n').bind(who, day).first('n') > NAMES) return reply({error: 'slow'}, 429);
+  // Each one gets its own number, as people fetch what is new a page at a time.
+  const {results} = await db.prepare("SELECT id FROM recipes WHERE author = ?1 AND gone = 0 AND COALESCE(json_extract(body, '$.by'), '') <> ?2").bind(await hash(d.key), by).all();
+  const one = db.prepare(`UPDATE recipes SET body = CASE WHEN ?2 = '' THEN json_remove(body, '$.by') ELSE json_set(body, '$.by', ?2) END, rev = ${NEXT} WHERE id = ?1`);
+  for (let i = 0; i < results.length; i += 50) await db.batch(results.slice(i, i + 50).map(x => one.bind(x.id, by)));
+  return reply({named: results.length});
 }
 async function read(req, env, bill) {
   if (Number(req.headers.get('content-length')) > READBIG) return reply({error: 'big'}, 413);
@@ -176,7 +221,7 @@ async function read(req, env, bill) {
   let content; if (t.startsWith('data:')) { const l = t.split('\n'); if (l.length > 4 || !l.every(x => x.startsWith('data:image/jpeg;base64,/9j/'))) return reply({error: 'bad'}, 400); content = [{type: 'text', text: `Copy out the ${bill ? 'prices' : 'recipe'} in ` + (l.length > 1 ? 'these photos.' : 'this photo.')}, ...l.map(url => ({type: 'image_url', image_url: {url}}))]; }
   else { if (bill || t.length > 12000) return reply({error: 'bad'}, 400); content = 'Copy out the recipe in these words:\n\n' + t; }
   if (!env.AI) return reply({error: 'off'}, 503);
-  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'read ' + await hash(day + (req.headers.get('cf-connecting-ip') || ''));
+  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'read ' + await visitor(req, db, day);
   const count = (w, n) => db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, ?3) ON CONFLICT (who, day) DO UPDATE SET n = n + ?3 RETURNING n').bind(w, day, n).first('n');
   if (await count(who, 1) > READS) return reply({error: 'slow'}, 429);
   if (await count('ai', READHOLD) > DAY) { await count('ai', -READHOLD); return reply({error: 'spent'}, 429); }
@@ -194,7 +239,7 @@ async function read(req, env, bill) {
 async function change(req, env) {
   const d = await body(req), t = d?.text; if (typeof t !== 'string' || t.length < 20 || t.length > 16000) return reply({error: 'bad'}, 400);
   if (!env.AI) return reply({error: 'off'}, 503);
-  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'ai ' + await hash(day + (req.headers.get('cf-connecting-ip') || ''));
+  const db = env.DB, day = new Date().toISOString().slice(0, 10), who = 'ai ' + await visitor(req, db, day);
   const count = (w, n) => db.prepare('INSERT INTO adds (who, day, n) VALUES (?1, ?2, ?3) ON CONFLICT (who, day) DO UPDATE SET n = n + ?3 RETURNING n').bind(w, day, n).first('n');
   if (await count(who, 1) > ASKS) return reply({error: 'slow'}, 429);
   if (await count('ai', HOLD) > DAY) { await count('ai', -HOLD); return reply({error: 'spent'}, 429); }
@@ -216,7 +261,10 @@ async function api(req, env) {
     const since = Math.max(0, Math.floor(Number(u.searchParams.get('since'))) || 0), {results} = await db.prepare('SELECT id, rev, gone, body FROM recipes WHERE rev > ?1 ORDER BY rev LIMIT ?2').bind(since, PAGE).all();
     return reply({recipes: results.map(r => r.gone ? {id: r.id, gone: true} : {id: r.id, recipe: JSON.parse(r.body)}), rev: results.at(-1)?.rev || since, more: results.length === PAGE, claimed: !!await owner(db)});
   }
+  if (/^\/api\/(change|read|receipt|hear|report)$/.test(u.pathname) && req.method === 'POST' && !ours(req, u.origin)) return reply({error: 'not yours'}, 403);
   if (u.pathname === '/api/recipes' && req.method === 'POST') return add(req, db);
+  if (u.pathname === '/api/name' && req.method === 'POST') return rename(req, db);
+  if (/^\/api\/report(\/\d{1,9})?$/.test(u.pathname)) return reports(req, u, db);
   if (/^\/api\/photos(\/|$)/.test(u.pathname)) return photos(req, u, db);
   if (u.pathname === '/api/change' && req.method === 'POST') return change(req, env);
   if (u.pathname === '/api/page' && req.method === 'POST') return page(req, env, u.origin);

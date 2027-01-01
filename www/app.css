@@ -149,7 +149,7 @@ ol li.parthead{counter-increment:none;display:block;padding:26px 0 6px;border-bo
 /* simpler pages: one thing at a time, the rest folded into plain rows */
 .headrow{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:30px 0 8px}.headrow h2,.headrow h3{margin:0}.headrow:first-child{margin-top:0}#addnew{flex:none;padding-left:26px;padding-right:26px}
 .ask{flex:none;min-height:44px;width:44px;padding:0;border:0;background:none;color:var(--soft);font-size:20px}.ask::before{content:none}.tip{margin:0 0 10px}
-.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 6px}.chips button{padding:6px 2px;min-height:48px}#tofilter{border-color:transparent;color:var(--redink);text-decoration:underline;text-underline-offset:3px;padding:6px 0}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 6px}.chips button{padding:6px 2px;min-height:48px}
 #tips ol{margin:6px 0}#tips li{padding:5px 0;border:0}#tips li::before{font-size:20px;line-height:1.35}#tips{white-space:normal}
 .quickrow{margin:0 0 4px}.quickrow button{flex:1}
 .slip{background:var(--slip);border:0;margin:0 0 14px;padding:0 14px}.slip .notice{padding:6px 0;margin:0}.slip .notice+.notice{border-top:1px solid currentColor;padding-top:14px}#careful{margin-top:14px;white-space:normal}.jump+.slip{margin-top:14px}#showing{white-space:normal;margin-top:14px}#showing .link{padding:4px 0;min-height:44px}
@@ -176,7 +176,7 @@ h1,h2{font-size:28px}h3{font-size:21px;margin-top:34px}
 .ing .g,ol li.parthead,h4,.partname{color:var(--ink);font-size:20px}.ing .g,ol li.parthead{border-bottom-width:1px;border-color:var(--rule)}
 ol li::before{font:600 19px/1.5 "Source Sans 3",sans-serif;color:var(--soft)}
 dl{border:0;padding:0;margin:10px 0 18px;gap:8px 22px}dd{font:600 18px/1.3 "Source Sans 3",sans-serif}dt{font-size:14px}
-.chips button,.quickrow button,.step button{border-color:transparent;background:var(--panel)}.chips button:active,.quickrow button:active,.step button:active{background:var(--line)}.chips #tofilter{background:none}
+.chips button,.quickrow button,.step button{border-color:transparent;background:var(--panel)}.chips button:active,.quickrow button:active,.step button:active{background:var(--line)}
 .step input{border-color:transparent;border-bottom-color:var(--rule);font:600 24px "Source Sans 3",sans-serif;background:none}
 [aria-pressed=true],[aria-checked=true],.chips [aria-pressed=true],.quickrow [aria-pressed=true]{background:var(--on);border-color:transparent;color:var(--ink);font-weight:600}
 .ing.two [aria-pressed=true],.tick[aria-checked=true],.sizeby [aria-pressed=true]{background:none;font-weight:400}.sizeby button[aria-pressed=true]{font-weight:600}.ing.two [aria-pressed=true]{color:var(--soft)}[aria-checked=true] .box{background:var(--red);border-color:var(--red);color:#fff}
@@ -204,3 +204,8 @@ progress{appearance:none;-webkit-appearance:none;height:8px;border:0;border-radi
 @media(max-height:480px){.cover{aspect-ratio:auto;height:180px}#top{display:contents}header{position:relative}#msg{position:sticky;top:0;z-index:4}.cookbar.one button,.cookbar button{min-height:48px}}
 .danger{background:var(--warn);border-color:var(--warn);color:var(--bg);font-weight:600}.danger:disabled{opacity:.45}#view h3+h4{margin-top:6px}#view .even+h4{margin-top:22px}#view h4+.even{margin-top:8px}
 .link{min-width:44px}
+.wrong{display:block;color:var(--warn);font-weight:600;margin-top:4px}.wrong[hidden]{display:none}[aria-invalid=true]{border-color:var(--warn)!important}.report{margin-top:14px}#ends{margin-top:0}
+#tofilter{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:14px 0 0;padding:6px 14px;min-height:48px;justify-content:center}#tofilter svg{flex:none}
+.homerow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 0}.homerow button{min-height:56px;margin:0}.homerow #tofilter{grid-column:1/-1;justify-content:flex-start;min-height:68px;background:var(--red);color:#fff;border-color:transparent}.homerow #tofilter .sub{display:block;color:inherit}
+#levels{grid-template-columns:1fr 1fr}#levels button:last-child:nth-child(odd){grid-column:1/-1}.homerow .sub{font-weight:400}
+#reviewbar button{min-height:60px;font-size:20px}.homerow button{padding-left:8px;padding-right:8px;overflow-wrap:anywhere}@media(max-width:360px){.bigtext .homerow{grid-template-columns:1fr}}

@@ -157,9 +157,10 @@ class ThermoCore {
             message = e instanceof Refused ? String.valueOf(e.getMessage()) : "";
         }
         boolean old = at > 0 && failed == 0 && now - sent > OLD;
+        boolean hush = config.optBoolean("quiet"); // turned off in Settings. Nothing counts as rung, so it rings if it is turned back on
         if (failed >= 6 || old) {
-            if (!told) out.add(new Alarm("lost", "No temperatures", old ? "Nothing new from the thermometer for 10 minutes. Check it is on and has WiFi." : "The app has not been able to read the thermometer for a few minutes. Check your internet."));
-            told = true;
+            if (!told && !hush) out.add(new Alarm("lost", "No temperatures", old ? "Nothing new from the thermometer for 10 minutes. Check it is on and has WiFi." : "The app has not been able to read the thermometer for a few minutes. Check your internet."));
+            told = !hush;
         }
         if (failed > 0 || old) return out;
         told = false;
@@ -169,7 +170,7 @@ class ThermoCore {
             hist.put(row);
             while (hist.length() > 0 && hist.getJSONArray(0).getLong(0) < now - KEEP) hist.remove(0);
             JSONArray l = config.optJSONArray("probes");
-            for (int i = 0; l != null && i < 4 && i < l.length(); i++) if (temps[i] != null) check(out, l.getJSONObject(i), i, temps[i], now);
+            for (int i = 0; !hush && l != null && i < 4 && i < l.length(); i++) if (temps[i] != null) check(out, l.getJSONObject(i), i, temps[i], now);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
