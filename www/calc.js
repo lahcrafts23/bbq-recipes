@@ -94,8 +94,9 @@
   function readAnswer(text, fits = d => ['yes', 'partly', 'no'].includes(d.works)) {
     const t = String(text || ''), tries = [...t.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map(m => m[1]).reverse();
     const at = t.search(/\{\s*["“]bbq["”]/); if (at >= 0) tries.push(t.slice(at, t.lastIndexOf('}') + 1));
+    // "bbq" only marks the answer as one for this app. The AI sometimes puts 0 or false there for food that is not barbecued.
     for (const s of tries) for (const v of [s, s.replace(/[“”]/g, '"')]) {
-      try { const d = JSON.parse(v); if (typeof d?.works === 'string') d.works = d.works.toLowerCase().match(/^\s*(yes|partly|no)\b/)?.[1] || d.works; if (d && d.bbq === 1 && fits(d)) return d; } catch {}
+      try { const d = JSON.parse(v); if (typeof d?.works === 'string') d.works = d.works.toLowerCase().match(/^\s*(yes|partly|no)\b/)?.[1] || d.works; if (d && typeof d === 'object' && 'bbq' in d && fits(d)) return d; } catch {}
     }
     return null;
   }
