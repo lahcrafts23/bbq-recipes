@@ -151,7 +151,7 @@ window.More = a => {
     return [h('h2', {}, 'Shopping list'), h('div', {class: 'adder'}, box, h('button', {class: 'main', onclick: add}, 'Add')),
       list.some(x => !x.done && x.key === 'charcoal' && x.g) ? h('p', {class: 'sub'}, 'The charcoal is a rough guide. Get a bit extra for a cold or windy day.') : null,
       list.length ? null : h('p', {class: 'late'}, 'Your list is empty. Type things in above, or open a recipe and tap Add to shopping list.'),
-      daysAhead() ? reachPick() : null,
+      daysAhead() ? shopPart(keyOf(dayAt(0)), true) : null,
       prices.card(),
       K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, items]) => [h('h3', {}, n), h('ul', {class: 'list'}, items.map(rowOf))]),
       done.length ? [h('h3', {}, 'Got it'), h('ul', {class: 'list got'}, done.map(rowOf))] : null,
@@ -536,20 +536,21 @@ window.More = a => {
   }
   /* ---------- a whole week ---------- */
   // Kept as a list of recipes for each date. Everything is sized for the same number of people.
-  let weekAt = 0, monthAt = 0, calDay = '', putting = '', putFrom = '', openDay = '', planAt = 'week', rolled = '', filling = false;
+  let weekAt = 0, monthAt = 0, calDay = '', putting = '', putFrom = '', openDay = '', planAt = 'week', rolled = '', filling = false, shopping = null;
   const keyOf = t => a.local(t).slice(0, 10), dayAt = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d.getTime(); }, timeOf = k => new Date(k + 'T12:00').getTime();
-  const week = () => { const w = app().week || {}; return {day: w.day ?? 60, end: w.end ?? 180, each: w.each || {}, byDay: !!w.byDay, people: num(w.people) || 4, days: w.days || {}, listed: arr(w.listed), auto: w.auto !== false, reach: [14, 21, 28].includes(w.reach) ? w.reach : 7}; };
+  const week = () => { const w = app().week || {}; return {day: w.day ?? 60, end: w.end ?? 180, each: w.each || {}, byDay: !!w.byDay, people: num(w.people) || 4, days: w.days || {}, listed: arr(w.listed), auto: w.keep === true, reach: [14, 21, 28].includes(w.reach) ? w.reach : 7}; };
   const weekDay = k => arr(week().days[k]).filter(x => recipes.has(x)), dayName = (k, long) => (k === keyOf(dayAt(0)) ? 'Today, ' : k === keyOf(dayAt(1)) ? 'Tomorrow, ' : '') + new Date(timeOf(k)).toLocaleDateString('en-NZ', {weekday: long === false ? 'short' : 'long', day: 'numeric', month: 'short'});
   const sizeIn = (r, people = week().people) => r.type === 'Rubs' || !r.serves ? 1 : people / r.serves;
-  // Saves the week. The shopping list keeps up with the days ahead by itself (a week, or up to four), unless that is turned off: new recipes go on, and ones taken out come off.
+  // Saves the week. What was put on the shopping list follows it: meals taken out come off, and a new number of people resizes them.
+  // New meals only go on by themselves when that was asked for (a week ahead, or up to four).
   // Later weeks wait, so a month of plans does not land on the list at once.
   let weeking = Promise.resolve();
-  const setWeek = (patch, force) => weeking = weeking.then(async () => {
+  const setWeek = (patch, force, drop) => weeking = weeking.then(async () => {
     const was = week(), w = {...was, ...(typeof patch === 'function' ? patch(was) : patch)}, old = keyOf(dayAt(-21)), now = keyOf(dayAt(0)); w.days = Object.fromEntries(Object.entries(w.days).filter(([k, l]) => k >= old && arr(l).length));
     const all = Object.entries(w.days).flatMap(([k, l]) => l.filter(x => recipes.has(x)).map(x => k + ' ' + x)), ahead = all.filter(x => x.slice(0, 10) >= now), soon = keyOf(dayAt(w.reach - 1)), cut = x => w.auto && was.auto && x.slice(0, 10) > soon && x.slice(0, 10) <= keyOf(dayAt(was.reach - 1)), had = was.listed.filter(x => x.slice(0, 10) >= now), resize = w.people !== was.people; let list = shop(), n = 0;
-    const off = had.filter(x => resize || !all.includes(x) || cut(x)), on = ahead.filter(x => had.includes(x) ? resize && !cut(x) : w.auto && x.slice(0, 10) <= soon || arr(force).includes(x.slice(0, 10)));
+    const off = had.filter(x => resize || !all.includes(x) || cut(x) || arr(drop).includes(x.slice(0, 10))), on = ahead.filter(x => had.includes(x) ? resize && !cut(x) && !arr(drop).includes(x.slice(0, 10)) : w.auto && x.slice(0, 10) <= soon || arr(force).includes(x.slice(0, 10)));
     for (const [l, fn, people] of [[off, K.takeOff, was.people], [on, K.addTo, w.people]]) for (const x of l) { const r = recipes.get(x.slice(11)); if (r) { list = fn(list, things(r, a.chosen(r), sizeIn(r, people)), r.name, id); n++; } }
-    w.listed = [...was.listed.filter(x => x.slice(0, 10) >= old && !off.includes(x)), ...on]; return a.setApp({week: w, ...(n ? {shop: list} : {})});
+    w.listed = [...was.listed.filter(x => x.slice(0, 10) >= old && !off.includes(x)), ...on]; w.keep = w.auto; return a.setApp({week: w, ...(n ? {shop: list} : {})});
   }).catch(e => { console.error(e); return false; });
   const setDay = (k, l) => setWeek(w => ({days: {...w.days, [k]: [...new Set(l)]}}));
   // Once a day, the days that have come within reach go on the list.
@@ -583,9 +584,22 @@ window.More = a => {
   async function timeDay(k) {
     const d = new Date(k + 'T18:00'), was = location.hash; await openMeal({id: null, name: dayName(k), items: weekItems(k), eat: d.getTime(), spare: 0, people: week().people, done: []}); if (location.hash === was) go('meal');
   }
-  // How far ahead to shop: people who shop fortnightly want two weeks on the list at once.
-  const reachPick = () => { const w = week(), l = [[7, 'The next week'], [14, 'The next 2 weeks'], [21, 'The next 3 weeks'], [28, 'The next 4 weeks'], [0, 'Nothing, I will add it myself']];
-    return h('label', {class: 'field'}, h('span', {}, 'How much of your plan goes on the shopping list?'), h('select', {id: 'reach', onchange: async e => { const v = +e.target.value, n = shop().filter(x => !x.done).length; if (!await setWeek(v ? {auto: true, reach: v} : {auto: false})) return; const now = shop().filter(x => !x.done).length; say(!v ? 'Your shopping list stays as it is. Add a week to it when you are ready.' : `Your shopping list now covers ${l.find(x => x[0] === v)[1].toLowerCase()}${now === n ? '' : `, ${count(now, 'thing')} to buy`}.`); }}, l.map(([v, name]) => h('option', {value: v, selected: v === (w.auto ? w.reach : 0)}, name)))); };
+  // Nothing goes on the shopping list until someone asks. They choose how far to shop for, and can have new meals follow by themselves.
+  const spanName = n => n === 7 ? '1 week' : n / 7 + ' weeks', laterOf = (from, n) => [...Array(n)].map((_, i) => keyOf(new Date(timeOf(from)).setDate(new Date(timeOf(from)).getDate() + i)));
+  function shopPart(from, here) {
+    const today = keyOf(dayAt(0)), w = week(), start = from > today ? from : today, soon = laterOf(start, 28), on = k => weekDay(k).map(x => k + ' ' + x), fresh = soon.flatMap(on).filter(x => !w.listed.includes(x)).length, any = soon.some(k => on(k).length), show = v => { shopping = v; draw(true); ($(v ? 'reach' : 'shopchange') || $('shopweek'))?.focus({preventScroll: true}); if (v) $('shopbox')?.scrollIntoView({block: 'nearest'}); };
+    if (!any && !w.auto) return null;
+    if (shopping) {
+      const keys = laterOf(shopping.keep ? today : start, shopping.reach), n = keys.flatMap(on).filter(x => !w.listed.includes(x)).length, same = shopping.keep === w.auto && (!w.auto || shopping.reach === w.reach), had = w.listed.some(x => x.slice(0, 10) >= today), date = k => dayMonth(k, {weekday: 'short', day: 'numeric', month: 'short'});
+      return h('section', {class: 'panel', id: 'shopbox', 'aria-label': 'Shopping list'}, h('label', {class: 'field', style: 'margin-top:0'}, h('span', {}, 'How much do you want to shop for?'), h('select', {id: 'reach', onchange: e => show({...shopping, reach: +e.target.value})}, [7, 14, 21, 28].map(v => h('option', {value: v, selected: v === shopping.reach}, spanName(v))))),
+        h('p', {class: 'sub', style: 'margin:4px 0 0'}, `${date(keys[0])} to ${date(keys.at(-1))}`),
+        h('label', {class: 'tickline'}, h('input', {type: 'checkbox', id: 'keepadding', checked: shopping.keep, onchange: e => { shopping = {...shopping, keep: e.target.checked}; draw(true); $('keepadding')?.focus({preventScroll: true}); }}), 'Also add meals I plan later'),
+        h('div', {class: 'row', style: 'margin-top:10px'}, h('button', {class: 'main', id: 'shopgo', disabled: !n && same, onclick: async () => { const x = shopping; shopping = null; if (await setWeek({auto: x.keep, reach: x.reach}, keys)) say(n ? `Added ${count(n, 'meal')} to your shopping list.` : x.keep ? 'Meals you plan will go on by themselves.' : 'Meals only go on when you add them.'); }}, n ? `Add ${count(n, 'meal')}` : same ? 'Nothing new to add' : 'Save'), h('button', {onclick: () => show(null)}, 'Cancel')),
+        had ? h('button', {class: 'link', id: 'offlist', style: 'display:block;margin-top:8px', onclick: async () => { const all = Object.keys(w.days), was = shop(), before = app().week; shopping = null; if (await setWeek({auto: false}, [], all)) say('Planned meals are off your shopping list.', false, () => a.setApp({shop: was, week: before})); }}, 'Take planned meals off the list') : null);
+    }
+    return h('div', {id: 'shoppart'}, fresh ? h('button', {class: here ? null : 'main', id: 'shopweek', onclick: () => show({reach: w.reach, keep: w.auto})}, here ? 'Add meals from the planner' : 'Add to the shopping list') : here ? null : h('button', {class: 'main', id: 'shopweek', onclick: () => go('shop')}, `See your shopping list (${glance('shop').toLowerCase()})`),
+      fresh && !w.auto ? null : h('p', {class: 'sub', style: 'margin:8px 0 0'}, w.auto ? `Planned meals go on by themselves, ${spanName(w.reach)} ahead. ` : 'Planned meals only go on when you add them. ', h('button', {class: 'link', id: 'shopchange', onclick: () => show({reach: w.reach, keep: w.auto})}, 'Change')));
+  }
   const daysAhead = () => Object.keys(week().days).some(k => k >= keyOf(dayAt(0)) && weekDay(k).length);
   // One day on one line: the date, what is on it, and Change for everything else. The calendar shows the chosen day opened out.
   const put = (r, from) => { putting = r.id; putFrom = from; const d = Object.keys(week().days).filter(k => k >= keyOf(dayAt(0)) && weekDay(k).includes(r.id)).sort()[0]; monthAt = d ? monthOf(d) : 0; if (location.hash === '#calendar') draw(true); else go('calendar'); scrollTo(0, 0); };
@@ -615,8 +629,8 @@ window.More = a => {
   // How many people, and how far ahead to shop. Set once, so it is folded, with the answer showing.
   function planSet() {
     const w = week(), set = v => v >= 1 && v <= 100 && setWeek({people: v});
-    return h('details', {id: 'planset'}, h('summary', {}, `For ${count(w.people, 'person').replace('persons', 'people')}. ${w.auto ? `Shopping for ${w.reach === 7 ? 'a week' : w.reach / 7 + ' weeks'}.` : 'Shopping list off.'}`),
-      h('div', {class: 'weekpeople'}, h('span', {}, 'How many people?'), h('button', {'aria-label': 'One less person', disabled: w.people <= 1, onclick: () => set(w.people - 1)}, '\u2212'), h('b', {id: 'weekpeople', role: 'status'}, w.people), h('button', {'aria-label': 'One more person', onclick: () => set(w.people + 1)}, '+')), reachPick());
+    return h('details', {id: 'planset'}, h('summary', {}, `For ${count(w.people, 'person').replace('persons', 'people')}`),
+      h('div', {class: 'weekpeople'}, h('span', {}, 'How many people?'), h('button', {'aria-label': 'One less person', disabled: w.people <= 1, onclick: () => set(w.people - 1)}, '\u2212'), h('b', {id: 'weekpeople', role: 'status'}, w.people), h('button', {'aria-label': 'One more person', onclick: () => set(w.people + 1)}, '+')));
   }
   const head = at => [h('h2', {}, 'Planner'), tabs(at)];
   // Placing one recipe on as many days as wanted.
@@ -627,16 +641,15 @@ window.More = a => {
   }
   function viewCalendar() {
     planAt = 'calendar'; const p = recipes.get(putting); if (p) return h('div', {class: 'cook'}, viewPut(p)); if (!calDay) calDay = keyOf(dayAt(0));
-    return [head('calendar'), calendar(), h('div', {id: 'days'}, dayBlock(calDay, true)), planSet()];
+    return [head('calendar'), calendar(), h('div', {id: 'days'}, dayBlock(calDay, true)), shopPart(keyOf(dayAt(0))), planSet()];
   }
   function viewWeek() {
-    planAt = 'week'; const today = keyOf(dayAt(0)), keys = [...Array(7)].map((_, n) => keyOf(dayAt(weekStart(weekAt) + n))), show = keys.filter(k => k >= today || weekDay(k).length), w = week(), n = keys.reduce((s, k) => s + weekDay(k).length, 0), ahead = keys.filter(k => k >= today), left = ahead.flatMap(k => weekDay(k).map(x => k + ' ' + x)).filter(x => !w.listed.includes(x)).length, move = d => { weekAt += d; calDay = weekAt ? keyOf(dayAt(weekStart(weekAt))) : today; monthAt = monthOf(calDay); openDay = ''; filling = false; draw(true); scrollTo(0, 0); };
+    planAt = 'week'; const today = keyOf(dayAt(0)), keys = [...Array(7)].map((_, n) => keyOf(dayAt(weekStart(weekAt) + n))), show = keys.filter(k => k >= today || weekDay(k).length), w = week(), n = keys.reduce((s, k) => s + weekDay(k).length, 0), ahead = keys.filter(k => k >= today), move = d => { weekAt += d; calDay = weekAt ? keyOf(dayAt(weekStart(weekAt))) : today; monthAt = monthOf(calDay); openDay = ''; filling = false; draw(true); scrollTo(0, 0); };
     return [head('week'),
       h('div', {class: 'found weeknav'}, h('button', {class: 'link', disabled: weekAt <= -2, onclick: () => move(-1)}, 'Week before'), h('b', {id: 'weekof', role: 'status'}, weekAt === 0 ? 'This week' : `${dayMonth(keys[0], {day: 'numeric', month: 'short'})} to ${dayMonth(keys[6], {day: 'numeric', month: 'short'})}`), h('button', {class: 'link', disabled: weekAt >= 52, onclick: () => move(1)}, 'Next week')),
-      show.length ? h('div', {id: 'days'}, show.map(k => dayBlock(k))) : h('p', {class: 'late', id: 'days'}, 'Nothing was planned this week.'), planSet(),
-      n && ahead.length ? h('button', {class: 'main', id: 'shopweek', onclick: async () => { if (left) { if (await setWeek({}, ahead)) say('This week is on your shopping list.'); } else go('shop'); }}, left ? 'Add this week to the shopping list' : `See your shopping list (${glance('shop').toLowerCase()})`) : null,
+      show.length ? h('div', {id: 'days'}, show.map(k => dayBlock(k))) : h('p', {class: 'late', id: 'days'}, 'Nothing was planned this week.'), shopPart(keys[0]), planSet(),
       filling && ahead.some(k => !weekDay(k).length) ? fillBox(ahead) : h('div', {class: 'row', id: 'planmore'}, ahead.some(k => !weekDay(k).length) ? h('button', {id: 'fillweek', onclick: () => { filling = true; draw(true); $('fillbox')?.scrollIntoView({block: 'center'}); $('fill-day')?.focus({preventScroll: true}); }}, n ? 'Fill empty days' : 'Fill the week for me') : null,
-        n ? h('button', {id: 'sendweek', onclick: () => a.shareText('Our meals', keys.filter(k => weekDay(k).length).map(k => `${dayMonth(k, {weekday: 'long', day: 'numeric', month: 'short'})}: ${weekDay(k).map(x => recipes.get(x).name).join(', ')}`).join('\n'), 'Send')}, WEB ? 'Copy to send' : 'Send to someone') : null)];
+        n ? h('button', {id: 'sendweek', onclick: () => a.shareText('Our meals', keys.filter(k => weekDay(k).length).map(k => `${dayMonth(k, {weekday: 'long', day: 'numeric', month: 'short'})}: ${weekDay(k).map(x => recipes.get(x).name).join(', ')}`).join('\n'), 'Send')}, WEB ? 'Copy to send' : 'Send the plan') : null)];
   }
   const viewWeekAdd = k => chooser(planAt, dayName(k), () => weekDay(k), x => setDay(k, weekDay(k).filter(y => y !== x)), r => setDay(k, [...weekDay(k), r.id]), () => weekDay(k).length ? `Done, ${count(weekDay(k).length, 'recipe')}` : 'Back to the planner');
   const weekLink = r => h('button', {class: 'link', id: 'toweek', style: 'display:block', onclick: () => put(r, 'recipe')}, 'Put it in the planner');
@@ -699,7 +712,7 @@ window.More = a => {
     toBuyCount: () => shop().filter(x => !x.done).length,
     askOld, cookButton: r => a.stepsOf(r, a.chosen(r)).length ? h('button', {class: 'main', id: 'startcook', onclick: () => startCook(r)}, cooking[r.id]?.c === a.chosen(r) && cooking[r.id].n ? 'Carry on cooking' : r.type === 'Rubs' ? 'Make it step by step' : 'Start cooking') : null,
     view(hash) {
-      if (hash !== was) { cameFrom = was; if (hash === 'meal-add' && was === 'meal' || /^week-/.test(hash)) mealFind = ''; if (hash !== 'calendar') putting = ''; filling = false; if (!/^(week|calendar)/.test(hash) && !recipes.has(hash)) openDay = ''; if (/^cook-/.test(hash)) beforeCook = was; if (/^log-/.test(hash)) lastBeforeLog = /^cook-/.test(was) ? beforeCook : was; was = hash; editing = removing = ''; sending = null; }
+      if (hash !== was) { cameFrom = was; if (hash === 'meal-add' && was === 'meal' || /^week-/.test(hash)) mealFind = ''; if (hash !== 'calendar') putting = ''; filling = false; shopping = null; if (!/^(week|calendar)/.test(hash) && !recipes.has(hash)) openDay = ''; if (/^cook-/.test(hash)) beforeCook = was; if (/^log-/.test(hash)) lastBeforeLog = /^cook-/.test(was) ? beforeCook : was; was = hash; editing = removing = ''; sending = null; }
       const m = /^(cook|log)-(.+)$/.exec(hash), r = m && recipes.get(m[2]);
       if (r) return m[1] === 'log' ? viewLog(r) : a.stepsOf(r, a.chosen(r)).length ? viewCook(r) : null;
       const wk = /^week-(\d{4}-\d\d-\d\d)$/.exec(hash); if (wk) return viewWeekAdd(wk[1]);
