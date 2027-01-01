@@ -32,6 +32,16 @@ for (const n of ['Garlic and herb marinade', 'Steak and chicken marinade', 'Peri
 const ragu = ['Brown the beef mince.', 'Add the tomatoes and simmer for an hour.']; a.deepEqual(S.onlyMaking('Bolognese sauce', '500 g beef mince\n2 cans tomatoes', ragu), ragu);      // the meat is part of this one
 const pep = ['Fry the steak.', 'Melt the butter and soften the shallot.', 'Add the cream and cook until the sauce coats a spoon.', 'Serve over the steak.']; a.deepEqual(S.onlyMaking('Pepper sauce', '2 steaks\n20 g butter\n1 shallot\n1 cup cream', pep), pep.slice(1, 3));
 a.equal(S.enoughFor('Korean Chicken Marinade', king), 'Written for 500 g chicken breast + thighs.'); a.equal(S.enoughFor('Korean chicken', king), ''); a.equal(S.enoughFor('Satay sauce', '100 g peanut butter'), '');
+// every line in steps.txt, as people and posts write them: add any new one that is taken the wrong way
+{ const [no, yes] = require('fs').readFileSync(__dirname + '/steps.txt', 'utf8').split('\n\nA step:\n'); for (const t of no.split('\n').slice(1)) a.ok(!S.acts(t), 'not a step: ' + t); for (const t of yes.trim().split('\n')) a.ok(S.acts(t) && !S.onlyFood(t), 'a step: ' + t); }
+// a step says what to do; food on its own is an ingredient
+for (const t of ['Salt + pepper.', 'Salt & pepper to taste', '2 tbsp honey', 'Minced garlic, grated ginger', 'Juice of 1 lemon', 'Toasted sesame oil', 'Fresh parsley for garnish', '1 kg beef mince']) a.ok(S.onlyFood(t) && !S.acts(t), t);
+for (const t of ['Butter the bread.', 'Salt the steak', 'Fry onions', 'Chill', 'Mix', 'Season chicken', 'Onions and garlic in the pan', '180C for 1 hour', 'Dry rub the brisket', 'Zest the lemon', 'Salt both sides', 'Decorate with melted chocolate.']) a.ok(S.acts(t) && !S.onlyFood(t), t);
+for (const t of ['Delicious!', 'Enjoy!', 'My nan\u2019s favourite']) a.ok(!S.acts(t) && !S.onlyFood(t), t);
+a.deepEqual(S.settle('1 tsp cumin\n2 tsp paprika', 'Salt + pepper.'), {ing: '1 tsp cumin\n2 tsp paprika\nSalt + pepper', steps: '', moved: 1, add: ['Salt + pepper']});
+a.equal(S.settle('1 tsp cumin\n2 tsp paprika\n1 cup milk', 'Salt, pepper, oil.').ing, '1 tsp cumin\n2 tsp paprika\n1 cup milk\nSalt\npepper\noil');
+a.equal(S.settle('1 tsp cumin', 'Mix the cumin in.\nSalt + pepper.\nServe.').steps, 'Mix the cumin in.\nServe.');
+for (const t of ['Whisk together:\n2 eggs\n50 g cream\nBake it.', 'Mix it.\nChocolate Ganache Frosting\nBeat it.', 'Rub pork\nSmoke for 5 hours']) a.equal(S.settle('1 kg pork\n1 egg', t).moved, 0, t);
 a.equal(S.makes('Chicken in black bean sauce'), ''); a.equal(S.makes('Steak with pepper sauce'), ''); a.equal(S.makes('Marinade for chicken'), 'marinade');
 a.ok(!/oven/i.test(S.titles({name: 'Korean chicken', type: 'Chicken', ingredients: C.ingredients(king)}, korean.slice(1))?.[0] || ''));
 console.log('layouts ok');

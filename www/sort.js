@@ -393,6 +393,30 @@
   // Is this line something to do, or only a scrap: "Serves: [unclear]", "Prep time:", "Method", a page number?
   const HEADED = /^\W*(?:serves|servings?|yields?|makes|feeds|prep(?:aration)?(?: time)?|cook(?:ing)?(?: time)|total(?: time)?|time|difficulty|calories|kcal|name|title|recipe|ingredients?|method|directions|instructions|steps?|notes?|tips?)\b\s*(?:[:\-\u2013=]|(?=\d)|$)/i;
   const scrap = t => { const l = String(t).replace(/[\[(]\s*(?:unclear|unknown|not (?:given|stated|shown|visible)|none|n\/?a)\s*[\])]/gi, ' ').trim(), rest = l.replace(HEADED, '').replace(/\b(?:unclear|unknown|not (?:given|stated|shown|visible)|none|n\/?a|about|approx|people|persons?|servings?|min(?:ute)?s?|h(?:ou)?rs?|kcal|easy|medium|hard)\b/gi, ' '); return !/\p{L}{2}/u.test(HEADED.test(l) || l !== String(t).trim() ? rest : l); };
+  // A step tells you to do something. "Salt + pepper." names food and nothing else, so it is an ingredient; "Delicious!" is neither.
+  const DOING = /\b(?:brine|butterfly|cure|ferment|pickle|slather|smear|fire up|get the|chuck|bung|whack|throw|add|arrange|decorat\w*|assemble|bake|bast\w+|baste|beat|blanch|blend|blitz|boil|braise|break|bring|broil|brown|brush|bury|carve|char|check|chill|chop|clean|close|coat|combine|cook|cool|core|cover|crack|crisp|crush|cube|cut|debone|deglaze|dice|dip|discard|dissolve|divide|drain|dredge|drizzle|drop|dry|dust|fill|finish|flatten|flip|fold|freeze|fry|garnish|glaze|grate|grease|grill|grind|half|halve|hang|heat|increase|infuse|inject|insert|juice|keep|knead|ladle|lay|layer|leave|let|lift|light|line|load|lower|make|marinate|mash|massage|measure|melt|microwave|mince|mix|mould|move|open|pan-?fry|pat|peel|pick|pierce|pinch|pipe|place|poach|poke|pop|pound|pour|preheat|pre-heat|prepare|press|prick|prove|pull|pulse|pur[e\u00e9]e|put|quarter|reduce|refrigerate|reheat|remove|render|repeat|reserve|rest|return|rinse|rise|roast|roll|rub|saut[e\u00e9]|scatter|scoop|score|scrape|scrub|seal|sear|season|separate|serve|set|shake|shape|shred|shuck|sieve|sift|simmer|sit|skewer|skim|slice|slow[- ]cook|smash|smear|smoke|smother|soak|soften|spatchcock|spike|split|spoon|spray|spread|sprinkle|spritz|squash|squeeze|stack|stand|start|steam|steep|stir|stir-?fry|store|strain|stretch|stuff|swirl|switch|take|taste|tear|tenderise|tent|test|thaw|thicken|thread|tie|tip|toast|top|toss|transfer|trim|truss|turn|uncover|unwrap|use|wait|warm|wash|whip|whisk|whizz|wilt|wipe|work|wrap|zest)(?:s|es|ed|d|ing)?\b/i;
+  const LINKS = /\b(?:the|it|them|your|this|in|into|on|onto|over|until|till|for|while|when|then|both|all over)\b/i;
+  // Words that describe a food are not something to do: "minced garlic", "toasted sesame oil", "chopped parsley", "salt to taste", "juice of 1 lemon".
+  const SPAM = /\b(?:subscribe|follow (?:me|for|us)|link in|bio|dm me|website|www\.|full recipe|recipe by|save this|like and|comment (?:below|recipe|"|\u201c)|comment [A-Z]{3,})/i;
+  const spam = t => SPAM.test(t) || /^\W*[#@]\w/.test(t);
+  const plain = t => strip(t).replace(/[.!]+$/, '').replace(/\([^)]*\)/g, ' ').replace(/^((?:\S+\s*){1,6}),\s*(?:(?:very |finely|thinly|roughly|coarsely|lightly|freshly) ?)*(?:cut|torn|\w+ed|skin(?:less)?|bone(?:less)?|at room)\b.*$/i, '$1').replace(/\b(?:a |one )?(?:big |small |good |generous )?(?:pinch(?:es)?|dash|splash|drizzle|squeeze|sprinkle|knob|handful) of\b|\b(?:on|for the) top\b|\bto season\b|^(?:cooking|frying|baking|rolling|whipping|serving)(?= \p{L})|^(?:low|medium|high|medium[- ]high|medium[- ]low) heat$/giu, ' ').replace(/\b(?:to taste|for (?:serving|garnish|frying)|to (?:serve|garnish)|juice of|zest of|half an?|a pinch of)\b/gi, ' ').replace(/\b(?:\w+ed|ground|fresh|dry|minced|dried|rub|zest|juice|mince|half|stock)\b(?=\s+\p{L})/giu, ' ').replace(/\b(?:rub|zest|juice|mince|glaze|seasoning)\s*$/i, 'sauce');
+  const acts = t => { const l = plain(t); return !scrap(t) && !spam(t) && (DOING.test(l) || /^(?:zest|glaze|(?:dry )?rub|juice|mince|butter|salt|oil|flour|pepper)\s+(?:the|it|your|both|all|each)\b/i.test(strip(t)) || /^(?:(?:dry )?rub|juice)\s+(?!(?:of|and|or|from|mix|ingredients)\b)\p{L}/iu.test(strip(t)) || /\d\s?\u00b0?\s?[cf]?\b.*\d\s?(?:min|h(?:ou)?r)/i.test(t) || LINKS.test(l) && l.split(/\s+/).length > 4 || /^(?:bbq|barbecue|air ?fry|slow cooker|oven|fridge)\b.*\d|^(?:in(?:to)?|on(?:to)?) the \w+/i.test(l)); };
+  const amounts = t => (String(t).replace(/\([^)]*\)/g, '').match(/(?:^|\s)\d[\d.,\/]*(?:\s\d\/\d)?\s?\p{L}/gu) || []).length;
+  function onlyFood(t) {
+    const s = strip(t); if (spam(t) || /\b(?:marinade|recipe|ingredients?)\W*$/i.test(s)) return false; if (/^(?:notes?|tips?|optional)\b/i.test(s) || acts(t) || LINKS.test(plain(t)) || /^(?:salt|butter|flour|oil|pepper|water)\s+(?!(?:and|or|&)\b)\w+/i.test(s) && FLESH.test(s)) return false;
+    const l = items(s); if (amounts(t) > 1) return false;      // two things run together need sorting out, not moving
+    return l.length > 0 && l.every(x => x.split(' ').length < 7 && EDIBLE.test(x));
+  }
+  // Food sitting among the steps goes to the ingredients, unless it is there already. Nothing typed is thrown away.
+  function settle(ing, steps) {
+    const all = Calc.lines(steps), has = new Set(Calc.ingredients(ing).map(i => i.item.toLowerCase())), method = all.some(acts);
+    // In a real method, food on a line of its own may be part of it: a list under "Whisk together:", or a title. Only something the ingredients do not have is moved.
+    const stray = (t, n) => onlyFood(t) && (!method || !/[:,]$/.test(all[n - 1] || '') && !onlyFood(all[n - 1] || '') && !(/^(?:\p{Lu}[\p{L}'-]*\s*){2,}$/u.test(t)) && !Calc.ingredients(t).some(i => has.has(i.item.toLowerCase())));
+    // Several in a row are sorted into headings by the AI when a lot is missing. Otherwise each goes on its own line.
+    const gone = lost(ing, steps), food = all.filter(stray).filter(t => !gone || items(t).length < 3); if (!food.length) return {ing, steps, moved: 0};
+    const add = food.flatMap(t => items(t).length > 2 ? items(t) : [strip(t).replace(/[.!]+$/, '').trim()]).filter(t => !Calc.ingredients(t).every(i => has.has(i.item.toLowerCase())));
+    return {ing: [String(ing || '').trim(), ...add].filter(Boolean).join('\n'), steps: all.filter(t => !food.includes(t)).join('\n'), moved: food.length, add};
+  }
   // "Korean Chicken Marinade" is the marinade, also when the chicken is in the list. Returns what it is, or '' for a whole dish such as "Meatballs and tomato sauce".
   const FLESH = /\b(?:chicken|beef|pork|lamb|steaks?|ribs|brisket|wings|thighs?|drumsticks?|breasts?|fish|salmon|prawns?|meat|venison|turkey|kebabs?|skewers?)\b(?! (?:stock|broth|powder|bouillon|fat|salt))/i;
   function makes(name) {
@@ -419,6 +443,6 @@
   function enoughFor(name, ing) {
     const l = makes(name) ? meatIn(ing).filter(i => i.amount) : []; return l.length === 1 ? `Written for ${Calc.amount(l[0], 1)} ${l[0].item}.` : '';
   }
-  const api = {makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
+  const api = {spam, amounts, acts, onlyFood, settle, makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);

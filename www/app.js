@@ -127,6 +127,11 @@ function mended(r) {
 }
 // Once, the AI was asked for the whole dish when only a marinade or a sauce had been added. Those steps were never anyone's own, so the cooking is taken out.
 const AI_STEPS = 'The cooking steps were missing, so an AI wrote them from the ingredients. Check the times and temperatures as you go.', AI_SAUCE = 'How to make it was missing, so an AI wrote that from the ingredients.';
+// "Salt + pepper." was once taken for the whole method.
+function foodFromSteps(r) {
+  if (r.typed !== true || !r.raw || arr(r.steps).some(s => Sorter.acts(str(s)))) return r; const x = Sorter.settle(str(r.raw.ing), arr(r.steps).map(str).join('\n')); if (!x.moved) return r;
+  return {...r, ingredients: [...arr(r.ingredients), ...Calc.ingredients(x.add.join('\n')).map(i => ({...i, main: false}))], steps: Calc.lines(x.steps), raw: {ing: x.ing, steps: x.steps}, gaps: {...r.gaps, photo: null}};
+}
 function justSauce(r) {
   if (r.typed !== true || str(r.about) !== AI_STEPS || !Sorter.makes(str(r.name))) return r;
   const steps = Sorter.onlyMaking(str(r.name), str(r.raw?.ing), arr(r.steps).map(str).filter(Boolean));
@@ -134,7 +139,7 @@ function justSauce(r) {
 }
 function clean(r) {
   if (!r || typeof r !== 'object' || !str(r.id) || !/^[\w-]{1,80}$/.test(r.id) || !str(r.name)) return null;
-  r = justSauce(mended(r));
+  r = foodFromSteps(justSauce(mended(r)));
   const ver = v => v && (str(v.setup) || arr(v.steps).length) ? {setup: str(v.setup), steps: arr(v.steps).map(str).filter(Boolean), tempC: num(v.tempC), minutes: num(v.minutes), note: str(v.note)} : null;
   return Calc.withServes(Calc.withMsg(Calc.justRub(reword({id: r.id, msg: r.msg === true, name: str(r.name), nameSuggested: !!r.nameSuggested, type: TYPES.includes(r.type) ? r.type : 'Other',
     serves: num(r.serves), servesGuess: r.servesGuess === true && !!num(r.serves), meatGrams: num(r.meatGrams), timesGuess: /^(?:c|p|cp)$/.test(r.timesGuess) ? r.timesGuess : '', prepMin: num(r.prepMin), cookMin: num(r.cookMin), cookTempC: num(r.cookTempC), coreTempC: num(r.coreTempC), timedGrams: num(r.timedGrams),
@@ -1191,7 +1196,7 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Notes and tips now show near the top of a recipe, above the ingredients. Tap Add a note or tip under the steps to write one.']],
+  ['This version', ['A step now has to say what to do. Food on its own in the steps, such as Salt + pepper, goes to the ingredients, and if that leaves no steps the app writes them.', 'Notes and tips now show near the top of a recipe, above the ingredients. Tap Add a note or tip under the steps to write one.']],
   ['Build 111', ['Recipes have a place for Notes and tips, such as how much meat a marinade is for.', 'If you add a marinade, a sauce or a dressing with no steps, the app now only writes how to make it, and leaves out cooking the meat. Ones already saved that way are put right too.', 'Mixing a marinade is no longer under the title Heat the oven.']],
   ['Build 110', ['Cook it another way is now near the top of every recipe that can be cooked on something else, such as the charcoal BBQ, normal BBQ, oven or stovetop.', 'Recipes go in the right section more often. Toasting buns in the oven does not make it an oven recipe. You can see the section before you publish.']],
   ['Build 109', ['A line such as Serves: unclear is no longer taken as a cooking step, so the app now notices that the steps are missing and writes them.']],
@@ -1407,6 +1412,7 @@ function sortPaste(plain) {
   putSorted(d, text, x);
 }
 function putSorted(d, text, x, more = {}) {
+  { const y = Sorter.settle(x.ing, x.steps); if (y.moved) x = {...x, ing: y.ing, steps: y.steps}; }
   let n = Calc.ingredients(x.ing).length, m = Calc.lines(x.steps).length;
   if (Sorter.lost(x.ing, x.steps, text, x.left) && !more.read) { const l = Sorter.listed(text), k = Calc.ingredients(l.ing).length; if (k > n + 1) { x = {...x, ...l, left: []}; n = k; m = Calc.lines(l.steps).length; } }
   const real = Calc.lines(x.steps).filter(s => !Sorter.scrap(s)); if (real.length < m) { x = {...x, steps: real.join('\n')}; m = real.length; }
@@ -1471,7 +1477,7 @@ async function fixSaved(r) {
 }
 // A recipe that came in with no cooking steps, or with nothing but a note where they should be.
 const NO_STEPS = 'The cooking steps were missing, so the AI wrote some', ASK_STEPS = 'This recipe has no cooking steps, because they were missing where I found it. Write the whole method for it, from getting things ready to serving, in the order they go in. Put every step in "edits" as its own "add" with "step": 0 and its "minutes", and keep them in order. Name every ingredient where it is used. Give the heat, the times, and how to tell when it is cooked. If the name says it is a marinade, a sauce, a glaze, a dressing, a rub or a drink, write only how to make that and do not cook the meat it goes on, even if the meat is in the list. Do not change, add or remove any ingredient. Where an amount says unclear, say to add it to taste. In "answer", say in one sentence how it is cooked';
-const noMethod = r => r.ingredients.length > 1 && r.type !== 'Rubs' && !r.steps.some(s => !/^(notes?|tips?|optional)\b\s*[:\-]/i.test(s) && !Sorter.scrap(s));
+const noMethod = r => r.ingredients.length > 1 && r.type !== 'Rubs' && !r.steps.some(s => !/^(notes?|tips?|optional)\b\s*[:\-]/i.test(s) && Sorter.acts(s));
 const writing = r => noMethod(r) && [working[r.id]?.want, my(r.id).ask?.want].includes(NO_STEPS);
 const methodPanel = r => !noMethod(r) ? null : writing(r) ? changePanel(r) : h('section', {class: 'panel', id: 'nomethod'}, h('h3', {}, 'This recipe has no cooking steps'), h('p', {}, 'They were not in what was added. The AI can write some from the ingredients, and you check them before they are saved. If you have the real steps, add those instead.'),
   h('div', {class: 'row'}, h('button', {class: 'main', id: 'writesteps', onclick: () => workOut(r, NO_STEPS)}, 'Write the steps for me'), h('button', {onclick: () => { location.hash = 'edit-' + r.id; }}, 'Add them myself')));
@@ -1575,6 +1581,8 @@ Answer with only this JSON code block, with one entry for every number in that l
 // Fills in the amounts that are missing and says how many it did, or -1 if they could not be worked out.
 // A photo of only the ingredients gives no steps, and often a heading such as "For the sauce" where the name should be.
 const NOT_NAME = /^\W*(?:(?:the|my|our|a) )?(?:unclear|unknown|this|that|these|those|here|it|recipes?|new recipe|untitled|ingredients?|shopping(?: list)?|list|what you(?:'|\u2019)?(?:ll)? need|you(?:'|\u2019)?(?:ll)? need|method|directions|instructions|steps|notes?|serves?\b.*|photo|image|screenshot|img\b.*|add to (?:cart|list)|for the .{1,30}|(?:rub|sauce|marinade|dressing|filling|topping|dough|batter))\W*$/i;
+// Whether any of the steps the AI wrote are still there, or someone has put their own in since.
+const byAI = d => !!d.wrote && (!d.made || Calc.lines(d.steps).some(l => d.made.includes(l)));
 const fixName = d => !str(d.name) || str(d.name) === d.nameRead && NOT_NAME.test(str(d.name));
 const needsSteps = d => noMethod({type: d.type, ingredients: Calc.ingredients(d.ing), steps: Calc.lines(d.steps)});
 async function finishOff(d) {
@@ -1599,7 +1607,8 @@ Answer with only this JSON code block:
   const made = steps ? arr(a.steps).filter(t => typeof t === 'string').map(t => tidyRead(t.replace(/\u2011/g, '-').replace(/\s*\n\s*/g, ' ').replace(/^\s*(?:[-*\u2022]|\d+[.)])\s*/, '').trim())).filter(Boolean).slice(0, 40) : [];
   if (made.length < 1) return;
   const before = made.length, only = Sorter.onlyMaking(str(d.name), d.ing, made); made.splice(0, before, ...only); if (/marinade|brine|rub/.test(Sorter.makes(str(d.name))) || only.length < before) { a.cookMin = a.heatC = a.middleC = null; } else if (Sorter.makes(str(d.name))) a.heatC = a.middleC = null;
-  d.steps = [...made, ...Calc.lines(d.steps).filter(s => !Sorter.scrap(s))].join('\n'); d.times = {}; d.wrote = true; d.est = {prep: fit(a.prepMin, 1, 2880), cook: fit(a.cookMin, 1, 5760)}; d.timed = d.steps;
+  const rest = Calc.lines(d.steps).filter(s => !Sorter.scrap(s)), note = s => /^(notes?|tips?|optional)\b\s*[:\-]/i.test(s), odd = rest.filter(s => !note(s) && !Sorter.amounts(s) && !Sorter.spam(s) && s.toLowerCase() !== str(d.name).toLowerCase()), food = rest.filter(s => !note(s) && Sorter.amounts(s)); if (food.length) d.ing = [str(d.ing), ...food].join('\n'); if (odd.length) d.tips = [str(d.tips), ...odd].filter(Boolean).join('\n');      // words that were no step, such as "My nan's favourite"
+  d.steps = [...made, ...rest.filter(note)].join('\n'); d.times = {}; d.wrote = true; d.made = made; d.est = {prep: fit(a.prepMin, 1, 2880), cook: fit(a.cookMin, 1, 5760)}; d.timed = d.steps;
   if (!str(d.serves) && fit(a.serves, 1, 50)) d.serves = String(a.serves);
   if (!str(d.heat) && fit(a.heatC, 40, 400)) d.heat = String(a.heatC);
   if (!str(d.core) && fit(a.middleC, 40, 110)) d.core = String(Calc.ingredients(d.ing).some(i => /\b(?:chicken|turkey|duck|mince|sausages?)\b/i.test(i.item)) ? Math.max(74, a.middleC) : a.middleC);
@@ -1648,13 +1657,21 @@ function doubleOf(x) {
 // Tips from whoever added it, which everyone sees. "My notes" are only for the person who writes them.
 const tipsBox = (r, tag) => r.tips ? h('section', {id: 'notestips', class: 'note'}, h(tag, {}, 'Notes and tips'), r.tips.split(/\n+/).map(t => h('p', {}, t)), tag === 'h3' && !locked(r.id) ? h('button', {class: 'link', onclick: () => { toTips = true; location.hash = 'edit-' + r.id; }}, 'Change it') : null) : null;
 let toTips = false;      // opens the form at the notes
+// One or two words for a dish with a lot in it is hardly a method. Said before it is published, in case what was read was no step at all.
+const thin = x => x.type !== 'Rubs' && x.ingredients.length > 3 && x.steps.length > 0 && x.steps.filter(s => Sorter.acts(s)).join(' ').split(/\s+/).length < 7;
+async function writeIt() {
+  const d = draftOf(), was = {steps: d.steps, times: d.times, finished: d.finished, wrote: d.wrote, made: d.made}; if (!navigator.onLine) return say('The app needs internet to write the method.', true);
+  $('writeit').disabled = true; $('writeit').textContent = 'Writing the method\u2026'; Object.assign(d, {steps: '', times: {}, finished: ''}); await saveTyped(null);
+  if (!byAI(d)) { Object.assign(d, was); keepDraft(); await saveTyped(null); return say('That did not work this time. Your own steps are still there.', true); }
+  say('The app wrote a method. Check it before you publish.', false, () => { Object.assign(d, was); keepDraft(); saveTyped(null); });
+}
 function viewReview() {
   const d = draftOf(), x = toReview; if (!x || x.name !== str(d.name) || str(d.ing) !== x.raw.ing || str(d.steps) !== x.raw.steps) return [h('h2', {}, 'Check your recipe'), h('p', {class: 'late'}, str(d.name) ? 'Your recipe is still in the form.' : 'There is no recipe to check.'), h('button', {class: 'main', onclick: () => location.replace('#add')}, str(d.name) ? 'Back to the form' : 'Add a recipe')];
   const facts = [['Goes in', d.section === 'keep' ? '' : sections().find(s => s.id === (d.section === 'auto' ? guess(x) : d.section))?.name], ['Serves', servesText(x)], ['Prep', x.prepMin && aboutTime(x, 'p') + mins(x.prepMin)], ['Cook', x.cookMin && aboutTime(x, 'c') + mins(x.cookMin)], ['Heat', x.cookTempC && x.cookTempC + ' \u00b0C'], ['Meat temp', x.coreTempC && x.coreTempC + ' \u00b0C']].filter(f => f[1]), back = () => fromForm ? history.back() : location.replace('#add');
   const made = str(d.ing).split('(suggested amount)').length - 1, none = share ? noAmount(d.ing).length : 0;
-  const check = [made && `The app worked out ${count(made, 'missing amount')}. ${made === 1 ? 'It is' : 'They are'} marked as suggested, so check ${made === 1 ? 'it' : 'them'}.`, none && `${count(none, 'ingredient')} still ${none === 1 ? 'has' : 'have'} no amount. You can add ${none === 1 ? 'it' : 'them'}, or publish it like this.`, !x.ingredients.length && 'There are no ingredients. Tap Change it to add them.', d.wrote && 'There were no steps, so an AI wrote these from the ingredients. Check them, and change anything that is not how you make it.', !x.steps.length && 'There are no steps.', x.servesGuess && servesText(x) && 'You did not say how many it serves, so the app worked it out.', x.timesGuess && `The app worked out the ${x.timesGuess === 'c' ? 'cooking time' : x.timesGuess === 'p' ? 'prep time' : 'prep and cooking times'}. Change ${x.timesGuess.length > 1 ? 'them' : 'it'} if you know better.`].filter(Boolean);
+  const check = [made && `The app worked out ${count(made, 'missing amount')}. ${made === 1 ? 'It is' : 'They are'} marked as suggested, so check ${made === 1 ? 'it' : 'them'}.`, none && `${count(none, 'ingredient')} still ${none === 1 ? 'has' : 'have'} no amount. You can add ${none === 1 ? 'it' : 'them'}, or publish it like this.`, !x.ingredients.length && 'There are no ingredients. Tap Change it to add them.', byAI(d) && 'There were no steps, so an AI wrote these from the ingredients. Check them, and change anything that is not how you make it.', !x.steps.length && 'There are no steps.', thin(x) && 'The method is very short.', x.servesGuess && servesText(x) && 'You did not say how many it serves, so the app worked it out.', x.timesGuess && `The app worked out the ${x.timesGuess === 'c' ? 'cooking time' : x.timesGuess === 'p' ? 'prep time' : 'prep and cooking times'}. Change ${x.timesGuess.length > 1 ? 'them' : 'it'} if you know better.`].filter(Boolean);
   const twin = doubleOf(x), by = share && (d.by != null ? share.nameOf(d.by) : share.name());
-  return [h('h2', {}, 'Check your recipe'), h('p', {id: 'notyet'}, share ? 'Nobody else can see it yet. This is how it will look.' : 'It is not saved yet. This is how it will look.'), twin ? h('div', {class: 'note', id: 'double'}, h('strong', {}, 'This may already be here'), h('p', {style: 'margin:4px 0 0'}, `It looks a lot like ${twin.name}. You can still publish yours if it is different.`), h('button', {class: 'link', onclick: () => { location.hash = twin.id; }}, 'See that one')) : null, check.length ? h('ul', {class: 'todo', id: 'tocheck'}, check.map(t => h('li', {}, t))) : null,
+  return [h('h2', {}, 'Check your recipe'), h('p', {id: 'notyet'}, share ? 'Nobody else can see it yet. This is how it will look.' : 'It is not saved yet. This is how it will look.'), twin ? h('div', {class: 'note', id: 'double'}, h('strong', {}, 'This may already be here'), h('p', {style: 'margin:4px 0 0'}, `It looks a lot like ${twin.name}. You can still publish yours if it is different.`), h('button', {class: 'link', onclick: () => { location.hash = twin.id; }}, 'See that one')) : null, check.length ? h('ul', {class: 'todo', id: 'tocheck'}, check.map(t => h('li', {}, t))) : null, thin(x) && !byAI(d) && share?.work ? h('p', {style: 'margin:0 0 20px'}, h('button', {id: 'writeit', onclick: writeIt}, 'Let the app write the method')) : null,
     share ? h('label', {class: 'field', id: 'whoadds', style: 'margin:0 0 20px'}, h('span', {}, 'Who is adding this?'), hint(h('input', {id: 'add-by', maxlength: 30, autocomplete: 'given-name', placeholder: 'Your first name, such as Sam', value: d.by ?? share.name(), oninput: e => { d.by = e.target.value; keepDraft(); const n = share.nameOf(d.by); $('byline').textContent = n ? `Added by ${n}` : ''; }}), share.badName), h('span', {class: 'sub'}, 'Shows on the recipe, so people know who it came from. The app remembers it for next time.')) : null,
     h('section', {id: 'preview'}, h('h3', {class: 'big'}, x.name), h('p', {class: 'sub', id: 'byline'}, by ? `Added by ${by}` : ''), arr(d.food).length ? more.photoOf(d.food[0], x.name) : null, facts.length ? h('dl', {}, facts.map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b)))) : null,
       tipsBox(x, 'h4'), x.ingredients.length ? [h('h4', {}, 'Ingredients'), h('ul', {class: 'ing'}, ingredientRows(x, 1))] : null, x.steps.length ? [h('h4', {}, 'Method'), stepList(x, 'photo')] : null),
@@ -1667,17 +1684,18 @@ async function saveTyped(r, publish) {
   const kept = read.map(i => { const n = spare.findIndex(([k]) => k === same(i)); return n < 0 ? null : spare.splice(n, 1)[0][1]; }), main = kept.some(o => o?.main), ing = read.map((i, n) => kept[n] || (main ? {...i, main: false} : i));
   const stop = (t, k) => { say(t, true); const e = $('add-' + k); for (let f = e?.closest('details'); f; f = f.parentElement.closest('details')) f.open = true; e?.focus(); };
   if (saving) return;
+  if (!publish) { const x = Sorter.settle(str(d.ing), d.steps); if (x.moved) { d.ing = x.ing; d.steps = x.steps; keepDraft(); if ($('add-steps')) if (location.hash !== '#review') draw(true); return saveTyped(r); } }
   // Steps an older version wrote for a marinade or a sauce, cooking and all, in a recipe that was never published.
-  if (!r && !publish && d.wrote && !d.trimmed && Sorter.makes(name)) {
+  if (!r && !publish && byAI(d) && !d.trimmed && Sorter.makes(name)) {
     d.trimmed = true; const was = Calc.lines(d.steps), now = Sorter.onlyMaking(name, d.ing, was);
-    if (now.length < was.length) { Object.assign(d, {steps: now.join('\n'), times: {}, heat: '', core: '', cook: '', est: null, timed: now.join('\n')}); d.finished = [d.name, d.ing, d.steps].map(str).join('\n'); keepDraft(); if ($('add-steps')) draw(true); return saveTyped(r); }
+    if (now.length < was.length) { Object.assign(d, {steps: now.join('\n'), times: {}, heat: '', core: '', cook: '', est: null, timed: now.join('\n')}); d.finished = [d.name, d.ing, d.steps].map(str).join('\n'); keepDraft(); if ($('add-steps')) if (location.hash !== '#review') draw(true); return saveTyped(r); }
   }
   // No steps, or no proper name: both are worked out before anyone sees it. Only tried once for the same words.
   const asIs = [d.name, d.ing, d.steps].map(str).join('\n');
   if (!r && !publish && share?.work && navigator.onLine && read.length > 1 && d.finished !== asIs && (needsSteps(d) || fixName(d))) {
     if (filling) return; filling = true; const b = $('add-save'), no = needsSteps(d); if (b) { b.disabled = true; b.textContent = no ? 'Writing the steps\u2026' : 'Finding a name\u2026'; } say(no ? 'There are no cooking steps, so the app is writing some. This takes about 20 seconds.' : 'The app is finding a name for it. This takes about 10 seconds.', true);
     try { await finishOff(d); } catch (e) { console.warn(e?.message); } filling = false; d.finished = [d.name, d.ing, d.steps].map(str).join('\n'); keepDraft();
-    if (location.hash !== '#add' || drafts.new !== d) return; draw(true); return saveTyped(r);
+    if (!/^#(add|review)$/.test(location.hash) || drafts.new !== d) return; if (location.hash !== '#review') draw(true); return saveTyped(r);
   }
   if (!name) return stop(wrongIn(d, 'name'), 'name');
   if (!ing.length && !steps.length) return stop('Add some ingredients or steps first.', 'ing');
@@ -1692,25 +1710,25 @@ async function saveTyped(r, publish) {
     if (filling) return; filling = true; const b = $('add-save'); if (b) { b.disabled = true; b.textContent = 'Sorting out the ingredients\u2026'; } say('Some ingredients are missing or in the steps, so the app is sorting them out. This takes about 20 seconds.', true);
     let x = null; try { x = await sortWords(whole); } catch (e) { console.warn(e?.message); } filling = false;
     if (x) { d.ing = x.ing; if (x.steps) { d.steps = x.steps; d.times = {}; } d.read = true; } d.looked = [name, d.ing, d.steps].map(str).join('\n'); keepDraft();
-    if (location.hash !== '#add' || drafts.new !== d) return; draw(true); return saveTyped(r);
+    if (!/^#(add|review)$/.test(location.hash) || drafts.new !== d) return; if (location.hash !== '#review') draw(true); return saveTyped(r);
   }
   const missing = !r && !publish && share ? noAmount(d.ing).map(y => y.line) : [];
   if (missing.some(l => !arr(d.tried).includes(l))) {
     if (filling) return; filling = true; const b = $('add-save'); if (b) { b.disabled = true; b.textContent = 'Working out the amounts\u2026'; } say('Some ingredients have no amount, so the app is working them out. This takes about 20 seconds.', true);
     const was = d.ing; await fillAmounts(d); filling = false; d.tried = [...arr(d.tried), ...missing]; keepDraft();
-    if (location.hash !== '#add' || drafts.new !== d) return; if (d.ing === was || $('add-ing')) { draw(true); return saveTyped(r); }
+    if (!/^#(add|review)$/.test(location.hash) || drafts.new !== d) return; if (d.ing === was || $('add-ing')) { if (location.hash !== '#review') draw(true); return saveTyped(r); }
   }
   // Steps such as "roast until done" give no clue to how long it takes, so that is asked for.
   if (!r && !publish && share && !Calc.duration(d.cook) && d.timed !== d.steps && Calc.cookIn({name, type: d.type, steps, meatGrams: ing.find(i => i.main)?.grams}) === 0) {
     if (filling) return; filling = true; const b = $('add-save'); if (b) { b.disabled = true; b.textContent = 'Working out the times\u2026'; } say('There is no cooking time, so the app is working it out. This takes about 10 seconds.', true);
-    d.est = await askTimes(d); d.timed = d.steps; filling = false; keepDraft(); if (location.hash !== '#add' || drafts.new !== d) return; draw(true); return saveTyped(r);
+    d.est = await askTimes(d); d.timed = d.steps; filling = false; keepDraft(); if (!/^#(add|review)$/.test(location.hash) || drafts.new !== d) return; if (location.hash !== '#review') draw(true); return saveTyped(r);
   }
   const gaps = told.map(Calc.duration), some = gaps.some(g => g != null), full = steps.length && gaps.every(g => g != null), meat = ing.find(i => i.main), id = r ? r.id : 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + '0';
   // The meat in the list of a marinade is only there to say how much it is for. Offered once, so it stays gone if it is taken out.
   if (!r && !publish && !d.tipped) { d.tipped = true; if (!str(d.tips)) d.tips = Sorter.enoughFor(name, d.ing); }
-  const x = clean({...(r || {}), id, name, tips: str(d.tips), typed: true, raw: {ing: d.ing, steps: d.steps}, ...(r ? {} : {link: d.link, ...(d.wrote ? {about: Sorter.makes(name) ? AI_SAUCE : AI_STEPS} : {})}), type: !r && d.type === 'Other' && !d.chose ? Sorter.type(name, d.ing) : d.type, serves: d.serves, servesGuess: !!r?.servesGuess && num(d.serves) === r.serves, prepMin: Calc.duration(d.prep) || d.est?.prep, cookMin: Calc.duration(d.cook) || d.est?.cook, timesGuess: (Calc.duration(d.cook) ? '' : 'c') + (Calc.duration(d.prep) ? '' : 'p'), cookTempC: d.heat, coreTempC: d.core,
+  const x = clean({...(r || {}), id, name, tips: str(d.tips), typed: true, raw: {ing: d.ing, steps: d.steps}, ...(r ? {} : {link: d.link, ...(byAI(d) ? {about: Sorter.makes(name) ? AI_SAUCE : AI_STEPS} : {})}), type: !r && d.type === 'Other' && !d.chose ? Sorter.type(name, d.ing) : d.type, serves: d.serves, servesGuess: !!r?.servesGuess && num(d.serves) === r.serves, prepMin: Calc.duration(d.prep) || d.est?.prep, cookMin: Calc.duration(d.cook) || d.est?.cook, timesGuess: (Calc.duration(d.cook) ? '' : 'c') + (Calc.duration(d.prep) ? '' : 'p'), cookTempC: d.heat, coreTempC: d.core,
     meatGrams: meat ? meat.grams : null, ingredients: ing, steps, gaps: {...(r?.gaps), photo: full ? gaps : null}});
-  if (!r && !publish) { toReview = x; keepDraft(); say(''); fromForm = true; location.hash = 'review'; return; }
+  if (!r && !publish) { toReview = x; keepDraft(); say(''); if (location.hash === '#review') return draw(true); fromForm = true; location.hash = 'review'; return; }
   if (r) { const v = versionsAfter(r, x); if (Object.keys(v).length < Object.values(r.versions).filter(Boolean).length) Object.assign(x, clean({...x, versions: v})); }
   // Asked once. Publishing again with the box still empty means they would rather not say.
   if (publish && share && !str(d.by ?? share.name()) && !jotted('noname', false)) { jot('noname', true); return stop('Who is adding this? Type your name, or tap Publish again to leave it off.', 'by'); }
