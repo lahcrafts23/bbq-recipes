@@ -103,6 +103,11 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
 - "grams": the weight of that amount. "gPerMl": for dry spices, salt and sugar. "group": the heading it sits under, or empty. "main": true only for the main meat.
 - "steps": the method in order, in clear plain sentences. "minutes": exactly one number for each step, the time from starting it to starting the next one, and for the last step until eating.
 - "coreTempC": the safe temperature in the middle of the meat.`;
+  // The free AI on the shared website reads up to four photos of one recipe, with nothing to copy or paste.
+  async function here() {
+    const l = []; for (const s of shots) { let u = s.urls[0]; if (u.length > 560000) { const im = await createImageBitmap(await (await fetch(u)).blob()), k = Math.sqrt(480000 / u.length), c = canvas(im.width * k, im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); u = c.toDataURL('image/jpeg', .8); } l.push(u); }
+    busy = `Reading ${l.length > 1 ? 'the photos' : 'the photo'}\u2026 This can take up to a minute.`; draw(true); const ok = await a.readWith(l.join('\n'), busy); busy = ''; if (ok) clear(); draw(true);
+  }
   async function send() {
     const p = plug(), text = question(); if (!pictures() && !talk) return;
     try {
@@ -152,7 +157,8 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
         : h('div', {class: 'row'}, h('button', {class: n ? null : 'main', id: 'fromfolders', onclick: () => open(folders)}, 'Pick from my folders'), h('button', {id: 'fromgallery', onclick: () => open(gallery)}, 'Google Photos')),
       shots.length || talk ? [h('ul', {class: 'shots'}, shots.map(s => h('li', {}, h('img', {src: s.urls[0], alt: s.name}), h('span', {class: 'sub'}, s.video ? `Video, ${count(s.urls.length, 'page')} of stills` : 'Photo'), h('button', {class: 'link', 'aria-label': `Remove ${s.name}`, onclick: () => { shots = shots.filter(x => x !== s); draw(); }}, 'Remove')))),
         h('label', {class: 'field'}, h('span', {}, talk === 'find' ? 'What Claude will look for. Add anything else you know' : talk || shots.some(s => s.heard) ? 'What they said in the video. Fix anything that is wrong, or add to it' : shots.some(s => s.video) ? 'Nothing was heard in the video. Paste its caption, or type anything they said, such as amounts' : 'Anything to add? You can leave this empty'), h('textarea', {id: 'photonotes', rows: talk || shots.some(s => s.heard) ? 8 : 3, value: notes, oninput: e => { notes = e.target.value; keep(); }})),
-        h('button', {class: 'main', id: 'photosend', style: 'width:100%', disabled: !!busy, onclick: send}, n ? `Send ${count(n, 'picture')} to Claude` : 'Send the words to Claude'), talk ? h('p', {style: 'margin-top:14px'}, again('Start again')) : null] : busy ? null : h('p', {style: 'margin-top:18px'}, h('button', {class: 'link', id: 'gotanswer', onclick: () => { stage = 'sent'; keep(); draw(true); }}, 'I already have Claude\u2019s answer'))];
+        n && n <= 4 && !talk && shots.every(s => !s.video) && a.hear() ? [h('button', {class: 'main', id: 'readhere', style: 'width:100%', disabled: !!busy, onclick: here}, n > 1 ? 'Read these photos' : 'Read this photo'), h('p', {class: 'sub', style: 'margin:8px 0 18px'}, 'For one recipe. The app reads it by itself. If it has trouble, or there are several recipes, send them to Claude instead.')] : null,
+        h('button', {class: n && n <= 4 && !talk && shots.every(s => !s.video) && a.hear() ? null : 'main', id: 'photosend', style: 'width:100%', disabled: !!busy, onclick: send}, n ? `Send ${count(n, 'picture')} to Claude` : 'Send the words to Claude'), talk ? h('p', {style: 'margin-top:14px'}, again('Start again')) : null] : busy ? null : h('p', {style: 'margin-top:18px'}, h('button', {class: 'link', id: 'gotanswer', onclick: () => { stage = 'sent'; keep(); draw(true); }}, 'I already have Claude\u2019s answer'))];
   }
   // Pictures and videos that were shared to the app from somewhere else.
   async function takeIn(files, words, long) {
