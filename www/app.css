@@ -165,3 +165,28 @@ ol li.parthead{counter-increment:none;display:block;padding:26px 0 6px;border-bo
 html:has(#cookbar){scroll-padding-bottom:110px}
 .quickrow button{padding-left:6px;padding-right:6px}@media(max-width:400px){.quickrow button{font-size:17px}}
 #msg:has(.undo){display:flex;justify-content:space-between;align-items:center;gap:14px;padding-top:4px;padding-bottom:4px}.undo{flex:none;background:none;border-color:var(--onmustard);color:var(--onmustard);min-height:46px}.undo:active{background:#0002}#heats{margin:10px 0 0}#stopread{margin-top:14px}
+/* Calmer: soft paper, one soft green for the main button, thin lines, and no coloured boxes except a safety warning. */
+:root{--bg:#faf8f3;--ink:#33322e;--soft:#67645c;--line:#e7e3d9;--rule:#aba699;--panel:#f0ede4;--slip:#f0ede4;--red:#5b6f5c;--redink:#33322e;--mustard:#7d8f7c;--warn:#a0543f;--gold:#86692f;--on:#dfe6da;--onmustard:#33322e}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1e1b;--ink:#dad8d0;--soft:#a5a398;--line:#33342f;--rule:#74756b;--panel:#282925;--slip:#282925;--red:#556957;--redink:#dad8d0;--mustard:#9fb09d;--warn:#d69a86;--gold:#c2a873;--on:#3a4639;--onmustard:#1d1e1b}}
+header{background:var(--bg);border-bottom:1px solid var(--line)}#menu,#back{color:var(--ink)}#menu:active,#back:active{background:var(--panel)}#find{background:var(--panel)}
+#msg{background:var(--panel);color:var(--ink);border-bottom:1px solid var(--rule)}.undo{border-color:var(--rule);color:inherit}.undo:active{background:var(--line)}
+button{font-weight:400}.main,#cookbar button,.cookbar button{font-weight:600}
+h1,h2{font-size:28px}h3{font-size:21px;margin-top:34px}
+.panel,.pickway,#alllists,h3+.list,h3+#tools,.headrow+.list{border-top:1px solid var(--line)}
+.ing .g,ol li.parthead,h4,.partname{color:var(--ink);font-size:20px}.ing .g,ol li.parthead{border-bottom-width:1px;border-color:var(--rule)}
+ol li::before{font:600 19px/1.5 "Source Sans 3",sans-serif;color:var(--soft)}
+dl{border:0;padding:0;margin:10px 0 18px;gap:8px 22px}dd{font:600 18px/1.3 "Source Sans 3",sans-serif}dt{font-size:14px}
+.chips button,.quickrow button,.step button{border-color:transparent;background:var(--panel)}.chips button:active,.quickrow button:active,.step button:active{background:var(--line)}.chips #tofilter{background:none}
+.step input{border-color:transparent;border-bottom-color:var(--rule);font:600 24px "Source Sans 3",sans-serif;background:none}
+[aria-pressed=true],[aria-checked=true],.chips [aria-pressed=true],.quickrow [aria-pressed=true]{background:var(--on);border-color:transparent;color:var(--ink);font-weight:600}
+.ing.two [aria-pressed=true],.tick[aria-checked=true],.sizeby [aria-pressed=true]{background:none;font-weight:400}.sizeby button[aria-pressed=true]{font-weight:600}.ing.two [aria-pressed=true]{color:var(--soft)}[aria-checked=true] .box{background:var(--red);border-color:var(--red);color:#fff}
+.menuitem[aria-current]{background:var(--panel);color:var(--ink)}#drawer>.menuitem,#menumore>summary{font-size:19px;min-height:54px}#drawer::backdrop{background:#0006}#drawer h3{font-size:18px}
+.item b{font-size:19px;font-weight:600}.section b{font-size:21px}.section{min-height:56px}
+.sizeby button[aria-pressed=true]{border-bottom:2px solid var(--rule)}
+.slip>details>summary{font-weight:400}#careful,.care{background:none;border-left:4px solid var(--warn);padding:2px 0 2px 14px}
+.apart{border:1px solid var(--rule);font-weight:600}.opts>details>summary,.opt1{font-weight:400;font-size:19px}.pickway>details>summary,.pickway>.opt1{font-size:22px}
+.time{font:600 20px/1.3 "Source Sans 3",sans-serif;color:var(--ink)}ol li.now,.buy.next{background:var(--panel)}
+.ing li,ol li{font-size:18px}.chips{gap:8px;margin-bottom:0}.cover{aspect-ratio:3/2}
+.timer.rang .count{color:var(--warn)}
+progress{appearance:none;-webkit-appearance:none;height:8px;border:0;border-radius:4px;overflow:hidden;background:var(--line)}progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--red)}progress::-moz-progress-bar{background:var(--red)}
+.wouldbe li,.slip .notice+.notice{border-top-color:var(--rule)}.wouldbe .now{border-left-color:var(--red)}

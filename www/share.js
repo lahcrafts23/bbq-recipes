@@ -125,5 +125,5 @@ window.Sharing = a => {
     return {status: Number(r.headers.get('x-page-status')) || 200, url: r.headers.get('x-page-url') || url, body: t};
   }
   return {KEY, guest, link, look, photos, page, read: async parts => str((await ask('/api/read', {method: 'POST', headers: {'content-type': 'text/plain'}, body: parts}, 90000)).text), hear: async sound => str((await ask('/api/hear', {method: 'POST', headers: {'content-type': 'text/plain'}, body: sound}, 60000)).text), work: async text => str((await post('/api/change', {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
-    shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
+    isOwner: () => s.owner, shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
 };

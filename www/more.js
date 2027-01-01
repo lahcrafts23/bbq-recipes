@@ -171,7 +171,7 @@ window.More = a => {
       a.mine.set(f.id, m); pics.keep(p); added.push(p.id); ok++;
     }
     draw(); say(ok === files.length ? (ok > 1 ? `${ok} photos added.` : 'Photo added.') : ok ? `${ok} of ${files.length} added. The rest could not be opened.` : 'That photo could not be opened. Try another one.');
-    if (ok && sharesPics() && a.share()?.shared(f.id)) await sharePics(f.id, added);
+    if (ok && a.share()?.shared(f.id)) await sharePics(f.id, added);
   });
   const photo = (r, take, step) => { photoFor = {id: r.id, step: step || ''}; camera.value = ''; camera.multiple = !take; if (take) camera.setAttribute('capture', 'environment'); else camera.removeAttribute('capture'); camera.click(); };
   // Photos taken while cooking wait in snaps until the cook is logged, then belong to that cook.
@@ -179,11 +179,10 @@ window.More = a => {
   const allPics = rid => [...snaps({id: rid}).map(x => x.id).reverse(), ...arr(my(rid).log).flatMap(x => [...picsOf(x)].reverse())];
   const coverOf = r => { const l = allPics(r.id), c = my(r.id).cover; return l.includes(c) ? c : l[0] || ''; };
   const strip = (r, ids) => ids.length ? h('div', {class: 'strip'}, ids.map((p, i) => h('button', {'aria-label': `Photo ${i + 1} of ${ids.length}`, onclick: () => go('pic-' + p)}, pics.img(p, {small: true, alt: ''})))) : null;
-  const photoRow = (r, step) => h('div', {class: 'photorow'}, h('div', {class: 'row'}, WEB ? null : h('button', {onclick: () => photo(r, true, step)}, 'Take a photo'), h('button', {class: WEB ? null : 'link', onclick: () => photo(r, false, step)}, WEB ? 'Add a photo' : 'Pick a photo')), a.share()?.shared(r.id) ? h('label', {class: 'tickline', style: 'margin:0'}, h('input', {type: 'checkbox', id: 'sharenew', checked: sharesPics(), onchange: e => { try { localStorage.setItem('sharepics', e.target.checked ? 'yes' : 'no'); } catch (x) { console.error(x); } }}), h('span', {}, 'Share new photos with everyone who has the app or the link')) : null, strip(r, snaps(r).map(x => x.id)));
+  const photoRow = (r, step) => h('div', {class: 'photorow'}, h('div', {class: 'row'}, WEB ? null : h('button', {onclick: () => photo(r, true, step)}, 'Take a photo'), h('button', {class: WEB ? null : 'link', onclick: () => photo(r, false, step)}, WEB ? 'Add a photo' : 'Pick a photo')), a.share()?.shared(r.id) ? h('p', {class: 'sub', id: 'publicpics', style: 'margin:6px 0 0'}, 'Everyone with the app or the link sees photos you add.') : null, strip(r, snaps(r).map(x => x.id)));
   // Photos everyone can see. They come from the shared recipes, so without internet they are left out.
   const theirs = r => a.share()?.photos.of(r.id) || [], shot = (sid, small, alt) => { const e = h('img', {class: small ? 'thumb' : 'pic', alt, loading: 'lazy'}); e.onerror = () => (e.closest('.cover, .strip button') || e).remove(); e.src = a.share().photos.url(sid, small); return e; };
-  // New photos are shared as they are added, unless the person has turned that off. Ones that could not go yet wait here for internet.
-  function sharesPics() { try { return localStorage.getItem('sharepics') !== 'no'; } catch { return true; } }
+  // New photos are shared as they are added. Ones that could not go yet wait here for internet.
   const list = k => { try { return arr(JSON.parse(localStorage.getItem(k) || '[]')).filter(x => typeof x === 'string'); } catch { return []; } }, keepList = (k, l) => { try { localStorage.setItem(k, JSON.stringify(l.slice(-300))); } catch (e) { console.error(e); } };
   let sharingPic = '';
   async function sharePics(rid, ids) { keepList('picwait', [...new Set([...list('picwait'), ...ids.map(p => rid + ' ' + p)])]); keepList('pickept', list('pickept').filter(p => !ids.includes(p))); await sendPics(true); }
@@ -197,7 +196,12 @@ window.More = a => {
     }
     sharingPic = ''; if (tell || n) draw(); if (n && !stop) say(n > 1 ? `Everyone can see those ${n} photos now.` : 'Everyone can see that photo now.');
   }
-  setTimeout(sendPics, 4000); addEventListener('online', () => sendPics());
+  // Photos from before this go up by themselves for the owner, who asked for that. Anyone else is asked once, as theirs were added as private.
+  const unsent = () => { const kept = list('pickept'); return a.share() ? [...a.mine.keys()].filter(k => recipes.has(k) && a.share().shared(k)).flatMap(k => allPics(k).filter(p => !a.share().photos.sent(p) && !kept.includes(p)).map(p => k + ' ' + p)) : []; };
+  const oldPics = () => { try { return !localStorage.getItem('oldpics'); } catch { return false; } }, oldDone = () => { try { localStorage.setItem('oldpics', 'done'); } catch (e) { console.error(e); } };
+  const addOld = () => { oldDone(); keepList('picwait', [...new Set([...list('picwait'), ...unsent()])]); return sendPics(true); };
+  const askOld = () => { const n = oldPics() && !a.share()?.isOwner() ? unsent().filter(x => !list('picwait').includes(x)).length : 0; return n ? h('div', {class: 'note', id: 'askold'}, h('p', {}, `Photos are now shared, so everyone can see how a recipe turns out. Share the ${n > 1 ? n + ' photos' : 'photo'} you already added?`), h('div', {class: 'row'}, h('button', {class: 'main', onclick: addOld}, n > 1 ? 'Share them' : 'Share it'), h('button', {class: 'link', onclick: () => { oldDone(); draw(); }}, n > 1 ? 'No, leave them' : 'No, leave it'))) : null; };
+  setTimeout(() => { if (oldPics() && a.share()?.isOwner()) { oldDone(); keepList('picwait', [...new Set([...list('picwait'), ...unsent()])]); } sendPics(); }, 4000); addEventListener('online', () => sendPics());
   const shareBtn = (r, ids, label) => h('button', {id: 'sharepic', disabled: !!sharingPic, onclick: () => sharePics(r.id, ids)}, sharingPic ? 'Sharing\u2026' : label);
   function photosOf(r) {
     const s = a.share(), all = theirs(r), can = s?.shared(r.id), kept = list('pickept'), next = can ? allPics(r.id).filter(p => !s.photos.sent(p) && !kept.includes(p)) : [];
@@ -542,7 +546,7 @@ window.More = a => {
     cover: r => { const c = coverOf(r); return c ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Your photo. Tap to change it.', onclick: () => go('pic-' + c)}, pics.img(c, {alt: `Your ${r.name}`})) : theirs(r).length ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Photo from someone who made it', onclick: () => go('shot-' + theirs(r)[0])}, shot(theirs(r)[0], false, r.name)) : null; },
     left: id => { if (cooking[id]) cooking[id].told = false; }, TOOLS, nudge, today, upTo, running, shopButton, lastTime, cooksOf, mealLink,
     toBuyCount: () => shop().filter(x => !x.done).length,
-    cookButton: r => a.stepsOf(r, a.chosen(r)).length ? h('button', {class: 'main', id: 'startcook', onclick: () => startCook(r)}, cooking[r.id]?.c === a.chosen(r) && cooking[r.id].n ? 'Carry on cooking' : r.type === 'Rubs' ? 'Make it step by step' : 'Start cooking') : null,
+    askOld, cookButton: r => a.stepsOf(r, a.chosen(r)).length ? h('button', {class: 'main', id: 'startcook', onclick: () => startCook(r)}, cooking[r.id]?.c === a.chosen(r) && cooking[r.id].n ? 'Carry on cooking' : r.type === 'Rubs' ? 'Make it step by step' : 'Start cooking') : null,
     view(hash) {
       if (hash !== was) { cameFrom = was; if (hash === 'meal-add' && was === 'meal') mealFind = ''; if (/^cook-/.test(hash)) beforeCook = was; if (/^log-/.test(hash)) lastBeforeLog = /^cook-/.test(was) ? beforeCook : was; was = hash; editing = removing = ''; sending = null; }
       const m = /^(cook|log)-(.+)$/.exec(hash), r = m && recipes.get(m[2]);
