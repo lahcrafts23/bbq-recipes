@@ -1191,7 +1191,8 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Recipes have a place for Notes and tips, such as how much meat a marinade is for. It is under the steps when you add or edit a recipe, and everyone can see it.', 'If you add a marinade, a sauce or a dressing with no steps, the app now only writes how to make it, and leaves out cooking the meat. Ones already saved that way are put right too.', 'Mixing a marinade is no longer under the title Heat the oven.']],
+  ['This version', ['Notes and tips now show near the top of a recipe, above the ingredients. Tap Add a note or tip under the steps to write one.']],
+  ['Build 111', ['Recipes have a place for Notes and tips, such as how much meat a marinade is for.', 'If you add a marinade, a sauce or a dressing with no steps, the app now only writes how to make it, and leaves out cooking the meat. Ones already saved that way are put right too.', 'Mixing a marinade is no longer under the title Heat the oven.']],
   ['Build 110', ['Cook it another way is now near the top of every recipe that can be cooked on something else, such as the charcoal BBQ, normal BBQ, oven or stovetop.', 'Recipes go in the right section more often. Toasting buns in the oven does not make it an oven recipe. You can see the section before you publish.']],
   ['Build 109', ['A line such as Serves: unclear is no longer taken as a cooking step, so the app now notices that the steps are missing and writes them.']],
   ['Build 108', ['If a photo only shows the ingredients, the app now writes the cooking steps for you and finds a proper name. You check both before you publish, and the recipe says an AI wrote the steps.', 'Some answers from the AI were being thrown away for food that is not BBQ. Changing recipes, sorting them out and working out amounts should all work more often now.']],
@@ -1328,10 +1329,10 @@ function viewRecipe(r) {
     jumpBar([r.ingredients.length && ['ingredients', 'Ingredients'], steps.length && ['method', 'Method'], ['morebox', 'More options']]),
     didBox(r), noticeLine(r), more.lastTime(r),
     v ? h('p', {class: 'note', id: 'showing'}, `This is ${WAYS[c]}, written by AI, so check the temperatures. `, h('button', {class: 'link', onclick: () => openUp('wayopt')}, 'Change')) : null,
-    noIng(r), noAmountBox(r),
+    tipsBox(r, 'h3'), noIng(r), noAmountBox(r),
     r.ingredients.length ? [heading('Ingredients', {id: 'ingredients', 'data-jump': ''}, 'Change the number to make more or less. Tap an ingredient when you have it ready, to tick it off.'), sizer(r), h('ul', {class: 'ing two', id: 'ing'}), more.shopButton(r)] : null,
     v?.setup ? [h('h3', {}, 'Set up'), h('p', {}, v.setup)] : null,
-    steps.length ? [h('h3', {id: 'method', 'data-jump': ''}, 'Method'), h('p', {class: 'note stepnote', hidden: true}, ''), h('div', {id: 'steplist'}, stepList(r, c))] : null, v ? null : methodPanel(r), tipsBox(r, 'h3'),
+    steps.length ? [h('h3', {id: 'method', 'data-jump': ''}, 'Method'), h('p', {class: 'note stepnote', hidden: true}, ''), h('div', {id: 'steplist'}, stepList(r, c))] : null, v ? null : methodPanel(r), !r.tips && !locked(r.id) ? h('p', {class: 'sub', style: 'margin:20px 0 0'}, h('button', {class: 'link', id: 'addtip', onclick: () => { toTips = true; location.hash = 'edit-' + r.id; }}, 'Add a note or tip')) : null,
     h('h3', {id: 'morebox', 'data-jump': ''}, 'More options'),
     h('div', {class: 'opts'}, h('div', {class: 'even'}, mark('cooked'), mark('want')),
       hasPlan ? fold('planbox', 'Work out when to start', planned, planPanel(r), more.mealLink(r)) : steps.length ? more.mealLink(r) : null, more.weekLink(r),
@@ -1523,7 +1524,7 @@ function viewAdd(r) {
     h('p', {class: 'sub', id: 'needs'}, 'It needs a name, and some ingredients or steps. Everything else can be left empty.'), box('name', 'Name (needed)', 'Such as Mum\u2019s meatloaf', {maxlength: 120}),
     area('ing', 'Ingredients, one on each line', '1.5 kg pork shoulder\nRub:\n2 tbsp brown sugar\n1 tsp salt', 7, keepOpen(read, showIng)), h('p', {class: 'sub'}, 'For a heading, put a colon at the end of the line, like Rub: or Sauce:'), read,
     area('steps', 'Steps, one on each line', 'Rub the pork all over.\nCook for 5 hours.\nRest for 30 minutes.', 7, keepOpen(times, showTimes)), times,
-    area('tips', 'Notes and tips (optional)', 'Such as: this marinade is enough for 500 g of chicken', 2, () => {}), h('p', {class: 'sub'}, share && !r ? 'Shown under the steps. Everyone who opens the recipe sees them.' : 'Shown under the steps.'),
+    area('tips', 'Notes and tips (optional)', 'Such as: this marinade is enough for 500 g of chicken', 2, () => {}), h('p', {class: 'sub'}, share && !r ? 'Shows near the top of the recipe, above the ingredients, and everyone can see it.' : 'Shows near the top of the recipe, above the ingredients.'),
     r || !db ? null : more.newPics(d),
     h('details', {id: 'optional', class: 'optional', ...(r ? {open: ''} : {})}, h('summary', {}, 'People, times, heat and section (optional)'), h('div', {}, pick('section', 'Section', [r ? ['keep', 'Leave it where it is'] : ['auto', 'Choose for me'], ...sections().map(s => [s.id, s.name])]), pick('type', 'Type', TYPES.map(t => [t, t === 'Bread and sweets' ? 'Baking and sweets' : t]), () => { d.chose = true; }),
     h('div', {class: 'pair'}, box('serves', 'How many people', 'Such as 6', {inputmode: 'decimal'}), box('prep', 'Prep time', 'Such as 20 min'), box('cook', 'Cook time', 'Such as 2 h 30'), box('heat', 'Heat in \u00b0C', 'Such as 120', {inputmode: 'decimal'}), box('core', 'Meat temperature in \u00b0C', 'Such as 95', {inputmode: 'decimal'})))),
@@ -1645,7 +1646,8 @@ function doubleOf(x) {
   return [...recipes.values()].find(r => bare(r.name) === bare(x.name)) || (mineOf.size < 5 ? null : [...recipes.values()].find(r => { const k = keys(r), n = [...mineOf].filter(i => k.has(i)).length; return r.type === x.type && n / Math.max(k.size, mineOf.size) >= .8; })) || null;
 }
 // Tips from whoever added it, which everyone sees. "My notes" are only for the person who writes them.
-const tipsBox = (r, tag) => r.tips ? h('section', {id: 'tips'}, h(tag, {}, 'Notes and tips'), r.tips.split(/\n+/).map(t => h('p', {}, t))) : null;
+const tipsBox = (r, tag) => r.tips ? h('section', {id: 'notestips', class: 'note'}, h(tag, {}, 'Notes and tips'), r.tips.split(/\n+/).map(t => h('p', {}, t)), tag === 'h3' && !locked(r.id) ? h('button', {class: 'link', onclick: () => { toTips = true; location.hash = 'edit-' + r.id; }}, 'Change it') : null) : null;
+let toTips = false;      // opens the form at the notes
 function viewReview() {
   const d = draftOf(), x = toReview; if (!x || x.name !== str(d.name) || str(d.ing) !== x.raw.ing || str(d.steps) !== x.raw.steps) return [h('h2', {}, 'Check your recipe'), h('p', {class: 'late'}, str(d.name) ? 'Your recipe is still in the form.' : 'There is no recipe to check.'), h('button', {class: 'main', onclick: () => location.replace('#add')}, str(d.name) ? 'Back to the form' : 'Add a recipe')];
   const facts = [['Goes in', d.section === 'keep' ? '' : sections().find(s => s.id === (d.section === 'auto' ? guess(x) : d.section))?.name], ['Serves', servesText(x)], ['Prep', x.prepMin && aboutTime(x, 'p') + mins(x.prepMin)], ['Cook', x.cookMin && aboutTime(x, 'c') + mins(x.cookMin)], ['Heat', x.cookTempC && x.cookTempC + ' \u00b0C'], ['Meat temp', x.coreTempC && x.coreTempC + ' \u00b0C']].filter(f => f[1]), back = () => fromForm ? history.back() : location.replace('#add');
@@ -1655,7 +1657,7 @@ function viewReview() {
   return [h('h2', {}, 'Check your recipe'), h('p', {id: 'notyet'}, share ? 'Nobody else can see it yet. This is how it will look.' : 'It is not saved yet. This is how it will look.'), twin ? h('div', {class: 'note', id: 'double'}, h('strong', {}, 'This may already be here'), h('p', {style: 'margin:4px 0 0'}, `It looks a lot like ${twin.name}. You can still publish yours if it is different.`), h('button', {class: 'link', onclick: () => { location.hash = twin.id; }}, 'See that one')) : null, check.length ? h('ul', {class: 'todo', id: 'tocheck'}, check.map(t => h('li', {}, t))) : null,
     share ? h('label', {class: 'field', id: 'whoadds', style: 'margin:0 0 20px'}, h('span', {}, 'Who is adding this?'), hint(h('input', {id: 'add-by', maxlength: 30, autocomplete: 'given-name', placeholder: 'Your first name, such as Sam', value: d.by ?? share.name(), oninput: e => { d.by = e.target.value; keepDraft(); const n = share.nameOf(d.by); $('byline').textContent = n ? `Added by ${n}` : ''; }}), share.badName), h('span', {class: 'sub'}, 'Shows on the recipe, so people know who it came from. The app remembers it for next time.')) : null,
     h('section', {id: 'preview'}, h('h3', {class: 'big'}, x.name), h('p', {class: 'sub', id: 'byline'}, by ? `Added by ${by}` : ''), arr(d.food).length ? more.photoOf(d.food[0], x.name) : null, facts.length ? h('dl', {}, facts.map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b)))) : null,
-      x.ingredients.length ? [h('h4', {}, 'Ingredients'), h('ul', {class: 'ing'}, ingredientRows(x, 1))] : null, x.steps.length ? [h('h4', {}, 'Method'), stepList(x, 'photo')] : null, tipsBox(x, 'h4')),
+      tipsBox(x, 'h4'), x.ingredients.length ? [h('h4', {}, 'Ingredients'), h('ul', {class: 'ing'}, ingredientRows(x, 1))] : null, x.steps.length ? [h('h4', {}, 'Method'), stepList(x, 'photo')] : null),
     h('div', {class: 'cookbar', id: 'reviewbar'}, h('button', {id: 'changeit2', onclick: back}, 'Change it'), h('button', {class: 'main', id: 'publish', disabled: saving, onclick: () => saveTyped(null, true)}, share ? 'Publish' : 'Save recipe'))];
 }
 async function saveTyped(r, publish) {
@@ -1828,6 +1830,7 @@ function draw() {
   lastHash = hash; wasRecipe = !!r;
   const lit = app.screen !== false && (!!r || !!extra && /^(cook-|meal$)/.test(hash) || hash === 'thermo' || hash === 'long'); stayOn(lit);
   plug()?.ScreenOn?.set({on: lit}).catch(() => {});      // the Android side keeps the screen lit while a recipe is open
+  if (toTips && $('add-tips')) { toTips = false; setTimeout(() => { $('add-tips')?.scrollIntoView({block: 'center'}); $('add-tips')?.focus({preventScroll: true}); }, 60); }
 }
 addEventListener('hashchange', draw);
 history.scrollRestoration = 'manual';

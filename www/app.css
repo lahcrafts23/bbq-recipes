@@ -221,4 +221,4 @@ progress{appearance:none;-webkit-appearance:none;height:8px;border:0;border-radi
 #foundit a{color:inherit;font-weight:600}
 #whoadds .sub{font-weight:400;margin-top:6px}
 #waytop>details>summary{padding:11px 0}#waytop>details{border-bottom:0}
-#tips{margin-top:26px}#tips p{margin:6px 0 0}#preview h4{margin-top:24px}
+#notestips{margin-top:18px}#notestips h3,#notestips h4{margin:0}#notestips p{margin:6px 0 0}#preview h4{margin-top:24px}
