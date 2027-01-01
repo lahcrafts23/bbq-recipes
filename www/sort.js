@@ -453,11 +453,29 @@
     if (ml < 30) return null; const raw = ml * 4, step = raw < 1250 ? 250 : 500, g = raw >= 280 && raw < 625 ? 500 : Math.max(250, Math.round(raw / step) * step);
     return {grams: g, text: `${size(g)} of ${kind}`, guess: true};
   }
+  // A plain name made from what is in it, for when nobody gave one and the AI is used up or there is no internet: "Korean chicken marinade", "Beef mince with mushrooms and cream".
+  const COMMON = /^(?:(?:sea |table |kosher |flaky )?salt|(?:black |white |ground )*pepper|salt (?:and|&|\+) (?:\w+ )?pepper|.*\boil|water|(?:\w+ )?sugar|(?:plain |self.raising )?flour|cornflour|butter|msg|baking (?:powder|soda)|cooking spray|ice|stock|baking|.*\bvinegar|.*\bskewers.*|.*\brub|(?:\w+ )?(?:stock|broth))$/;
+  function nameFor(ing, words = '') {
+    const list = Calc.ingredients(Calc.spell(ing)), K = get('Kitchen'); if (!list.length) return '';
+    const heads = [...new Set(list.map(i => i.group).filter(Boolean))], all = list.map(i => i.item.toLowerCase()).join('\n'), has = (...w) => w.every(x => new RegExp(`\\b(?:${x})`).test(all));
+    const line = String(words).split('\n').map(l => strip(l).toLowerCase()).filter(l => l.length < 60), KIND = /\b(marinade|dressing|glaze|brine|sauce|(?:dry )?rub|salsa|dip)\b/;
+    const kind = heads.length < 2 ? (KIND.exec(heads[0]?.toLowerCase() || '') || KIND.exec(line.find(l => KIND.test(l) && !isAmount(l) && !acts(l)) || '') || [])[1] || '' : '';
+    const clean = i => (K?.plainName ? K.plainName(i.item) : i.item).toLowerCase().replace(/\(.*?\)|,.*$/g, '').replace(/^[\W\d]+/, '').replace(/\s+(?:or|and|plus|with)\s.*$/, '').replace(/ (?=['\u2019]s\b)/g, '').replace(/\b(?:whole|handful|pieces?|rind|lightly|beaten|unsalted|salted|natural|leftover|optional|fresh|dried|ground|minced|grated|chopped|sliced|diced|crushed|toasted|large|small|medium|boneless|skinless|skin.on|bone.in|extra virgin|plain|cloves?|powder|flakes|juice|zest|of)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    const meat = (/\b(?:chicken|beef|pork|lamb|steaks?|ribs|brisket|salmon|fish|prawns?|venison|turkey)\b/.exec([line.filter(l => !acts(l)).join('\n'), list.filter(i => FLESH.test(i.item)).map(i => i.item.toLowerCase()).join('\n')].join('\n')) || [''])[0].replace(/^steaks$/, 'steak');
+    const style = has('gochujang') ? 'Korean' : has('garam masala|tandoori', 'yogh?urt|turmeric') ? 'Tandoori' : has('cajun') ? 'Cajun' : has('jerk') ? 'Jerk' : has('peri') ? 'Peri peri' : has('teriyaki') ? 'Teriyaki' : has('satay') ? 'Satay' : '';
+    const cap1 = t => t.charAt(0).toUpperCase() + t.slice(1), join = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0] || '';
+    const body = list.find(i => i.main) || list.find(i => FLESH.test(i.item)), rest = [...new Set(list.filter(i => i !== body && !(kind && FLESH.test(i.item))).map(clean).filter(x => x && x.length < 24 && !/\d/.test(x) && !COMMON.test(x)))].sort((x, y) => /^(?:garlic|onion|egg|milk|paprika|oregano)s?$/.test(x) - /^(?:garlic|onion|egg|milk|paprika|oregano)s?$/.test(y));
+    if (kind) return cap1([style || join(rest.slice(0, 2)), meat, kind].filter(Boolean).join(' '));
+    if (body) return cap1([style && style + ' ', clean(body) || meat].join('')) + (!style && rest.length ? ' with ' + join(rest.slice(0, 2)) : '');
+    return cap1(join((rest.length ? rest : list.map(clean).filter(Boolean)).slice(0, 3)));
+  }
+  // The same for how to make something that is only mixed. Anything that gets cooked is left for the AI or whoever added it.
+  const mixOnly = name => ({marinade: ['Mix everything together in a bowl.', 'Coat the meat in it, cover, and leave in the fridge for at least 2 hours.'], rub: ['Mix everything together well.', 'Rub it all over the meat before cooking.'], dressing: ['Put everything in a jar, put the lid on and shake until it comes together.']}[makes(name)] || []);
   const forLine = (name, m, text) => `This ${makes(name) || 'marinade'} is for ${m.guess && text === m.text ? 'about ' : ''}${text}.`;
   // "Written for 500 g chicken thighs", for a marinade or a sauce with the meat in its list.
   function enoughFor(name, ing) {
     const l = makes(name) ? meatIn(ing).filter(i => i.amount) : []; return l.length === 1 ? `Written for ${Calc.amount(l[0], 1)} ${l[0].item}.` : '';
   }
-  const api = {meatFor, forLine, FLESH, spam, amounts, acts, onlyFood, settle, makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
+  const api = {nameFor, mixOnly, meatFor, forLine, FLESH, spam, amounts, acts, onlyFood, settle, makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);
