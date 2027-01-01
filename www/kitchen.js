@@ -189,7 +189,7 @@
     else n = charcoal(!tempC || tempC >= 200 ? 'high' : tempC >= 175 ? 'mid' : tempC >= 150 ? 'midlow' : 'low', h).total[1];
     return Math.ceil(n * 30 / 500) * 500;
   }
-  // steps: for the way it is being cooked. how: photo, kettle, gas or oven.
+  // steps: for the way it is being cooked. how: photo, kettle, gas, oven or stove.
   function gear(r, steps, how, tempC, minutes) {
     const lines = steps.flatMap(s => String(s || '').split(/(?<=[.;])\s+/)), all = lines.join(' '), mine = r.ingredients.filter(i => { const n = plainName(i.item); return !i.main && !NOTHING_TO_BUY.test(n) && /\b(?:wood|charcoal|briquettes?|chunks?|foil|trays?|skewers?|toothpicks?|string|twine|paper|wrap|cling|zip-?lock|muslin|fire ?(?:lighters?|starters?))\b/i.test(n); }), has = p => mine.some(i => p.test(i.item)), out = [];
     const add = (name, x = {}, bbq = true) => out.push({name, key: keyOf(name), aisle: bbq ? 'BBQ gear' : 'Other things', ...x});
@@ -199,7 +199,7 @@
       if (!has(/\bfire ?(?:lighters?|starters?)\b/i)) add('firelighters');
     }
     const smoke = lines.find(s => /\bchunks?\b/i.test(s) && /\b(?:wood|smok\w*|cherry|apple|oak|manuka|hickory|coals?|smoker box)\b/i.test(s) ), plain = lines.some(s => /\b(?:wood|smoke)\b[^.]*\bnot (?:needed|necessary|required)\b|\b(?:no|skip|without|do not (?:use|add)) (?:the |any )?(?:smoking )?(?:wood|smoke)\b/i.test(s));
-    if (bbq && how !== 'oven' && !plain && !has(/\bwood\b|\bchunks? of (?:cherry|oak|apple|manuka)/i)) {
+    if (bbq && how !== 'oven' && how !== 'stove' && !plain && !has(/\bwood\b|\bchunks? of (?:cherry|oak|apple|manuka)/i)) {
       if (smoke && how !== 'gas') { const m = /\b(\d+|an?|one|two|three|four|five|six)(?:\s*(?:to|-|–|or)\s*(\d+|two|three|four))?\s+(?:[a-z-]+ ){0,5}?chunks?\b/i.exec(smoke), v = x => COUNT[String(x).toLowerCase()] || Number(x) || 0; add('smoking wood', {unit: 'chunk', n: Math.min(m ? Math.max(v(m[1]), v(m[2] || 0)) : 3, 12) * (/\b(?:each|both) sides?\b/i.test(smoke) ? 2 : 1) || 3}); }
       else if (smoke || /\bwood chips\b|\b(?:cherry|oak|apple|manuka|smoking) chips\b|\bsmoker box\b/i.test(all)) add(how === 'gas' ? 'smoking wood chips' : 'smoking wood');
       else if (fire && /\b(?:smoking wood|(?:cherry|oak|apple|manuka|hickory) wood|wood (?:chunks?|splits)|chosen wood)\b/i.test(all)) add('smoking wood', {unit: 'chunk', n: 3});

@@ -57,10 +57,11 @@ window.Sharing = a => {
   const picsFor = id => s.pics.filter(x => x.recipe === id && !s.shy.includes(x.id)).sort((x, y) => x.at - y.at).map(x => x.id), picUrl = (id, small) => `${HOME}/api/photos/${id}${small ? '/s' : ''}`;
   const PICWHY = {slow: 'You have shared a lot of photos today. Try again tomorrow.', full: 'There is no room for more photos on this recipe.', gone: 'This recipe is not shared any more, so its photos cannot be.'};
   // pid is this phone's own name for the photo. It is made smaller first, and nothing but the picture goes with it.
+  // Gives back true, or a word for why not.
   async function sendPic(recipe, pid, pack) {
     const sid = 'h' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
     try { const d = await post('/api/photos', {key: s.key, id: sid, recipe, ...pack}, 60000); s.sent = {...s.sent, [pid]: sid}; s.pics = [...s.pics.filter(x => x.id !== sid), {id: sid, recipe, at: Number(d.at) || Date.now()}]; await keep(); return true; }
-    catch (e) { console.error(e); say(PICWHY[e.code] || 'The photo was not shared. Check your internet, then try again.', true); return false; }
+    catch (e) { console.error(e); say(PICWHY[e.code] || 'The photo is saved on your phone. It will be shared when you have internet.', true); return PICWHY[e.code] ? e.code : 'later'; }
   }
   async function dropPic(sid) {
     try { await ask('/api/photos/' + sid, {method: 'DELETE', headers: {'x-key': s.key}}); } catch (e) { if (e.code !== 'gone') { console.error(e); say('Could not take the photo down. Check your internet, then try again.', true); return false; } }

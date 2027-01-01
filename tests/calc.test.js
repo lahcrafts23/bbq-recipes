@@ -62,4 +62,5 @@ for (const [name, type, want] of [['Brisket', 'Beef', ['Beef', 'Main meals']], [
 for (const [was, now] of [['Cook for 2.5 hours to set the bark.', 'Cook for 5 hours to set the bark.'], ['Spritz at the 1.5 hour and 3 hour marks.', 'Spritz at the 3 hour and 6 hour marks.'], ['Smoke for 45 to 60 minutes at 230 °C.', 'Smoke for 90 to 120 minutes at 230 °C.'], ['Expect around 1 hour 30 minutes.', 'Expect around 3 hours.'], ['Cook for about 1 hour.', 'Cook for about 2 hours.'],
   ...['Rest it for 2 hours.', 'Cover and refrigerate. At least 8 hours is preferred.', 'Cook for 30 minutes.', 'It takes about 1.5 hours for a leg over 2 kg.', 'Cook to 97 °C.', 'Spritz every 1.5 hours while it cooks.', 'Vent after 1 hour.'].map(x => [x, x])]) a.equal(c.retime(was, 2), now);
 a.equal(c.retime('Cook for 4 hours.', 1), 'Cook for 4 hours.');
+for (const [steps, on] of [[['Heat a frying pan.', 'Fry the dumplings.'], true], [['Simmer it in a pot.'], true], [['Brown in a pan.', 'Put it in the oven.'], false], [['Smoke it over charcoal.'], false], [['Toss it together.'], false]]) a.equal(c.onStove({name: 'Dinner', type: 'Pork', steps}), on, steps[0]);
 console.log('calc ok');

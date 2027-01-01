@@ -144,6 +144,8 @@
     if (/\b(barbecue|bbq|grill(ed|ing)?|hot ?plate)\b/.test(t)) return 'gas';
     return 'dinner';
   }
+  // Written for a pan or pot already, with no oven or BBQ in it
+  const onStove = r => section(r) === 'dinner' && /\b(?:stove\w*|hob|wok|saucepan|skillet|(?:frying|fry|cast.iron) ?pan|stock ?pot|pot|pan|simmer\w*|fry|fried|boil\w*)\b/i.test((r.steps || []).join(' ')) && !/\bair ?fryer\b/i.test((r.steps || []).join(' '));
   // Typical weights in grams per ml, for typed recipes. The first match wins, so the exact ones come first.
   const WEIGHTS = [[/\b(celery|garlic|onion) salt\b|\bmsg\b|monosodium/, 1.1], [/\bsalt flakes|flaky|flaked salt/, .6], [/\bsalt\b/, 1.2], [/\bbrown sugar\b/, .8], [/\bicing sugar\b/, .5], [/\bsugar\b(?! snap)|\bstevia\b/, .85],
     [/\b(black|white|ground|cracked|coarse) pepper\b(?!s)|^pepper\b|peppercorns?/, .47], [/garlic (powder|granules)/, .6], [/onion (powder|granules)/, .48], [/mustard seeds?/, .65], [/mustard powder|dry mustard/, .47], [/chill?i flakes/, .33],
@@ -256,7 +258,7 @@
     const keep = r.steps.map(s => !/^(cook|roast|grill|smoke|once cooked|when cooked|serve)\b/i.test(s)), g = r.gaps?.photo;
     r.steps = r.steps.filter((_, n) => keep[n]);
     r.gaps = g?.length === keep.length ? {photo: g.filter((_, n) => keep[n])} : {};
-    r.versions = {kettle: null, oven: null, gas: null};
+    r.versions = {kettle: null, oven: null, gas: null, stove: null};
     r.serves = r.meatGrams = r.cookMin = r.cookTempC = r.coreTempC = null;
     return r;
   }
@@ -309,6 +311,6 @@
       return `${lo}${b && hi !== lo ? to + hi : ''}${gap}${hours ? 'hour' : 'minute'}${plural ? 's' : ''}`;
     })).join('');
   }
-  const api = {retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
+  const api = {onStove, retime, GAME, inTotal, noPrice, isPart, regroup, MEATS, kindOf, dry, justRub, inRub, withMsg, withServes, rawEach, noBrand, noKettle, ingredient, ingredients, lines, duration, stepTime, SECTIONS, section, readAnswer, readRecipes, change, schedule, fraction, grams, millilitres, spoons, amount, rubParts, fill};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -32,7 +32,7 @@ const cases = [
     // the person: listens, and taps what they hear
     const hear = () => d.beeping() && (d.sound || !d.ringer), saved = () => p.evaluate(() => JSON.parse(localStorage.thermo)), tap = t => p.click(`#hunt >> text="${t}"`); let end = '';
     for (let i = 0; i < 400 && !end; i++) {
-      const t = await p.innerText('#hunt'), up = await p.locator('#hunt button').count();
+      const [t, up] = await p.evaluate(() => { const e = document.querySelector('#hunt'); return [e.innerText, e.querySelectorAll('button').length]; });
       if (/It works|None of those|will not let/.test(t)) end = t; else if (!up) await p.waitForTimeout(8);
       else if (/Listen/.test(t)) { if (hear()) { if (n === 0) await p.screenshot({path: path.join(__dirname, 'shots/47-hunt.png')}); await tap('It beeped'); } else await p.clock.runFor(15100); }
       else if (/go quiet/.test(t)) await tap(hear() ? 'It keeps beeping' : 'It is quiet'); else if (/One more time/.test(t)) await tap(hear() ? 'Yes, it beeped' : 'No, wait 20 seconds first'); else if (/hear it/.test(t)) await tap(hear() ? 'Yes' : 'No');
