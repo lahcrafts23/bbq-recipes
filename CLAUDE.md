@@ -1,0 +1,22 @@
+# What's Cooking
+
+Plain HTML, CSS and JavaScript in `www/`, wrapped as an Android app in `android/`, and served as a website by `site/worker.js`. Tests are in `tests/`. Everything must stay free to run. This project is public: no recipes, photos, keys or personal details in it.
+
+## Check every new or changed feature against this list
+
+The owner asked for this standing rule. Go through it before writing the feature, and again on screenshots (light and dark, a 320 px and a 390 px phone, biggest text) before releasing. Do not remove features to meet it: move, merge or fold them.
+
+1. **Simple.** Each page has one clear purpose and one main button. The most used thing comes first. Anything used now and then is folded away, with a heading that says what is inside. If it can be done in fewer taps, do that.
+2. **Everyday words.** Short names, the same name for the same thing everywhere, buttons that say what they do. Explain unusual terms. No internal wording.
+3. **Easy to find.** In the menu or on the page where people would look, one to three taps from home. No hidden gestures as the only way. No two pages that do the same job.
+4. **Familiar and consistent.** Same button styles, spacing, tabs and positions as the other pages. Things that look alike behave alike.
+5. **Shows what is happening.** Say when something is saved, loading, offline or failed. Show what is selected without relying on colour alone.
+6. **Hard to get wrong, easy to undo.** Sensible defaults, warnings before anything that cannot be undone, Undo where possible, Cancel and Back always work, and nothing typed is lost.
+7. **Nothing to remember.** Show the numbers, names and choices where they are needed. Keep people's choices between visits.
+8. **Empty pages help.** Say why it is empty and give the button for the next step. Loading, empty and failed look different.
+9. **Errors** say what went wrong and what to do next, in plain words.
+10. **Works for everyone.** Tap targets of 48 px, readable contrast, labels for screen readers, headings in order, keyboard focus kept, big text, no sideways scrolling.
+11. **Calm.** Few colours, few outlines, short text, plenty of space, no decoration for its own sake.
+12. **Reliable.** Works without internet where it can, on slow phones, and with data saved by older versions. Old features still pass their tests.
+13. **Private and honest.** Ask only for what is needed, say what is shared, no pressure and no tricks.
+14. **First-time test.** Could someone who has never seen the app do this without help? If they would have to guess, redesign it.
