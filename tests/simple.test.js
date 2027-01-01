@@ -1,0 +1,34 @@
+// Simple to look at: what shows first, what is folded away, and what someone else's copy leaves out.
+const Q = require('./quiet.js'); Q.folded = true;
+const fs = require('fs'), path = require('path'), a = require('assert'), www = path.join(__dirname, '../www');
+const R = (id, name, type, more) => ({id, name, type, serves: 4, cookMin: 30, versions: {}, ingredients: [{item: type === 'Rubs' ? 'salt' : 'meat', amount: 500, unit: 'g', grams: 500, main: type !== 'Rubs'}, {item: 'pepper', amount: 1, unit: 'tsp'}], steps: ['Cook it.', 'Eat it.'], ...more});
+const file = {format: 'bbq-recipes', version: 1, recipes: [R('rbrisket001', 'Brisket', 'Beef', {warning: 'The salt was a guess. The photo showed 74 °C, but chicken must reach 75 °C. It looks nice.', swaps: [{from: 'pepper', to: 'paprika', how: 'Same amount.'}]}), R('rchops00001', 'Pork chops', 'Pork'), R('rslaw000001', 'Slaw', 'Sides and salads'), R('rrub0000001', 'House rub', 'Rubs')]};
+(async () => {
+  const b = await Q.chromium.launch(), errs = [];
+  const open = async site => {
+    const c = await b.newContext({viewport: {width: 360, height: 780}}), p = await c.newPage(); p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message)); const sent = {recipes: file.recipes.map((recipe, i) => ({id: recipe.id, rev: i + 1, recipe})), rev: 4, more: false, claimed: true};
+    await p.route('http://phone.test/**', r => { const u = new URL(r.request().url()).pathname; if (u.startsWith('/api/')) return r.fulfill({json: u === '/api/recipes' ? sent : {}}); const f = path.join(www, u.replace(/^\/$/, '/index.html')); if (!fs.existsSync(f)) return r.fulfill({status: 404}); return site && f.endsWith('index.html') ? r.fulfill({contentType: 'text/html', body: fs.readFileSync(f, 'utf8').replace('<html ', '<html data-edition="web" data-share ')}) : r.fulfill({path: f}); });
+    if (!site) await p.addInitScript(() => { window.Capacitor = {isNativePlatform: () => true, Plugins: {ScreenOn: {set: async () => {}, build: async () => ({build: 0})}}}; });
+    await p.goto('http://phone.test/'); if (!site) await p.setInputFiles('#file', {name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file))}); await p.waitForSelector('.section'); return p;
+  }, shot = (p, n) => p.screenshot({path: path.join(__dirname, 'shots', n + '.png')}), shown = (p, s) => p.locator(s + ':visible').count();
+  const p = await open(), go = async (x, q = p) => { await q.evaluate(x => { location.hash = x; }, x); await q.waitForTimeout(120); };
+  // front screen: tips once, recipes straight away, one tap for a kind of food
+  await p.waitForSelector('#tips'); a.ok((await p.locator('.item').first().boundingBox()).y < 780); await p.click('#tips >> text=Got it'); await p.reload(); await p.waitForSelector('.section'); a.equal(await p.locator('#tips').count(), 0);
+  a.deepEqual(await p.locator('.chips button').allInnerTexts(), ['Beef', 'Pork', 'Sides', 'Rubs', 'Filter']); await p.click('.chips >> text=Rubs'); a.deepEqual(await p.locator('#picked b').allInnerTexts(), ['House rub']); await p.click('.chips >> text=Beef'); a.deepEqual(await p.locator('#picked b').allInnerTexts(), ['Brisket']); await p.click('#tofilter'); await p.waitForSelector('#by-meat:visible'); a.equal(await p.inputValue('#by-meat'), 'Beef'); await p.goBack(); await p.click('.chips >> text=Beef'); await p.waitForSelector('#ideas');
+  // the list: filters are folded until asked for
+  await p.click('.section >> text=All recipes'); await p.waitForSelector('h2 >> text=All recipes'); a.equal(await shown(p, '#by-meat'), 0);
+  // the menu: six lines, and the rest under More
+  await p.click('#menu'); await p.waitForTimeout(250); a.deepEqual((await p.locator('.menuitem:visible > span:first-child').allInnerTexts()), ['Recipes', 'Favourites', 'Add a recipe', 'Plan a meal', 'Shopping list', 'More']); await shot(p, '110-menu'); await p.click('#menumore > summary'); await p.click('#drawer >> text=Timers'); await p.waitForSelector('h2 >> text=Timers');
+  // a recipe: ingredients on the first screen, notices in one line with the warning in full, options folded, Start cooking always there
+  await go('rbrisket001'); await p.waitForSelector('#ing'); a.match(await p.innerText('#careful'), /must reach 75/); a.ok(!/looks nice/.test(await p.innerText('#careful'))); a.equal(await shown(p, '.notice'), 0); a.match(await p.innerText('#tocheck'), /^1 thing to check$/); await shot(p, '111-recipe');
+  a.deepEqual(await p.locator('.opts > details > summary').allInnerTexts(), ['Cook it another way', 'Work out when to start', 'Ask for a change', 'Ingredient swaps', 'Photos and my cooks', 'My notes', 'Section: Everyday dinners']); a.equal(await p.locator('.opts > details[open]').count(), 0);
+  await p.evaluate(() => scrollTo(0, 99999)); const s = await p.locator('#startcook').boundingBox(), last = await p.locator('#view > *:not(#cookbar)').last().boundingBox(); a.ok(s.y > 690 && s.y + s.height <= 780); a.ok(last.y + last.height <= s.y, 'the bar covers the end of the page');
+  await p.click('#morebox >> xpath=following-sibling::div >> text=My notes'); await p.fill('#note', 'Less salt'); await p.click('text=Save note'); await p.waitForSelector('summary >> text=My notes (1)'); await p.waitForSelector('.note:visible >> text=Less salt');
+  await p.click('.ask'); await p.waitForSelector('.tip:visible >> text=make more or less');
+  await p.click('summary >> text=Work out when to start'); await p.click('text=Plan my cook'); await p.waitForSelector('#eat:visible'); await p.click('#seeplan'); await p.waitForSelector('#plannedfor');
+  // adding: three ways, and only the boxes for the one picked
+  await go('add'); await p.waitForSelector('#tophotos'); a.equal(await shown(p, 'textarea'), 0); await shot(p, '112-add'); await p.click('text=Paste it, or use a link'); a.deepEqual([await shown(p, '#add-whole'), await shown(p, '#add-name')], [1, 0]); await p.click('text=Type it in'); await p.fill('#add-name', 'Toast'); await p.reload(); await p.waitForSelector('#add-name:visible'); a.equal(await p.inputValue('#add-name'), 'Toast');
+  // someone it was shared with: told what matters, with nothing to manage
+  if (process.argv[2] !== 'nosite') { const f = await open(true); await f.waitForSelector('.item >> text=Brisket'); await shot(f, '113-friend'); await go('rbrisket001', f); await f.waitForSelector('#careful'); await f.click('summary >> text=Good to know about this recipe'); await f.waitForSelector('text=It looks nice'); a.equal(await f.locator('.notice').count(), 0); await f.click('#menu'); await f.click('#menumore > summary'); a.equal(await f.locator('#drawer >> text=Things to check').count(), 0); }
+  a.deepEqual(errs, []); console.log('simple ok'); await b.close(); process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });

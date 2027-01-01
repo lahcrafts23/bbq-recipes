@@ -35,11 +35,11 @@ window.Long = a => {
     else if (why === 'gone') note = 'The sound is not on the phone any more. Use what it has so far, or share the video again.';
     else if (why === 'sound') note = 'The phone could not read the next part. Use what it has so far, or share the video again.';
     else if (why === 'room') note = 'There is no room left on the phone to keep the words.';
-    show(); if (job?.done && location.hash !== '#long') say('The long video has been written down. It is under Add from photos or a video.', true);
+    show(); if (job?.done && location.hash !== '#long') say('The long video has been written down. Tap Add, then Photo or video.', true);
   }
   const stop = () => { turn++; going = false; clearTimeout(wait); };
   async function finish() {
-    if (!job?.text.length) { say('No words were heard in it.', true); return; }
+    if (!job?.text.length) { say('No words were heard in it. Record it again with media sounds turned on.', true); return; }
     const words = job.text.join(' '), files = []; stop();
     for (const s of arr(job.stills)) try { files.push(new File([await (await fetch(window.Capacitor.convertFileSrc(s))).blob()], 'still.jpg', {type: 'image/jpeg'})); } catch (e) { console.warn(e?.message); }
     const was = job; job = null; if (!await give(files, `Said in the video: ${words}`)) { job = was; return; }
@@ -56,7 +56,7 @@ window.Long = a => {
   }
   function view() {
     if (taking) return [h('h2', {}, 'Getting the sound out'), h('p', {}, `The video is ${mins(taking.ms)} minutes long. The video itself is not sent anywhere, only its sound. Keep the app open.`), h('progress', {id: 'longbar', max: 100, value: taking.percent, 'aria-label': 'Getting the sound out'})];
-    if (!job) return [h('h2', {}, 'Long videos'), h('p', {}, 'Record your screen with media sounds on while the video plays, then share the recording to What\u2019s Cooking. The app writes down everything that is said.'), h('button', {onclick: () => { location.hash = 'photos'; }}, 'Add from photos or a video')];
+    if (!job) return [h('h2', {}, 'Long videos'), h('p', {}, 'Record your screen with media sounds on while the video plays, then share the recording to What\u2019s Cooking. The app writes down everything that is said.'), h('button', {onclick: () => { location.hash = 'photos'; }}, 'Photo or video')];
     const some = job.text.length > 0;
     return [h('h2', {}, job.done ? 'It is all written down' : 'Writing down the video'), h('p', {id: 'longat', class: 'big'}, where()), h('progress', {id: 'longbar', max: job.ms, value: job.at, 'aria-label': 'How far through'}),
       job.done ? h('p', {}, some ? 'Next, Claude turns the words into a recipe.' : 'No words were heard in it.') : h('p', {}, `Keep the app open. ${job.ms > 1200000 ? 'Use WiFi if you can, as a long video uses a lot of data. ' : ''}If you close it, it carries on from the same place when you come back to this page.`),

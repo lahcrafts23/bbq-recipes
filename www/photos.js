@@ -103,10 +103,11 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
 - "grams": the weight of that amount. "gPerMl": for dry spices, salt and sugar. "group": the heading it sits under, or empty. "main": true only for the main meat.
 - "steps": the method in order, in clear plain sentences. "minutes": exactly one number for each step, the time from starting it to starting the next one, and for the last step until eating.
 - "coreTempC": the safe temperature in the middle of the meat.`;
+  let reading = false;
   // The free AI on the shared website reads up to four photos of one recipe, with nothing to copy or paste.
   async function here() {
     const l = []; for (const s of shots) { let u = s.urls[0]; if (u.length > 560000) { const im = await createImageBitmap(await (await fetch(u)).blob()), k = Math.sqrt(480000 / u.length), c = canvas(im.width * k, im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); u = c.toDataURL('image/jpeg', .8); } l.push(u); }
-    busy = `Reading ${l.length > 1 ? 'the photos' : 'the photo'}\u2026 This can take up to a minute.`; draw(true); const ok = await a.readWith(l.join('\n'), busy); busy = ''; if (ok) clear(); draw(true);
+    busy = `Reading ${l.length > 1 ? 'the photos' : 'the photo'}\u2026 This can take up to a minute.`; draw(true); reading = true; const ok = await a.readWith(l.join('\n'), busy); reading = false; busy = ''; if (ok) clear(); draw(true);
   }
   async function send() {
     const p = plug(), text = question(); if (!pictures() && !talk) return;
@@ -139,7 +140,7 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
     clear(); location.replace(list.length === 1 ? '#' + list[0].id : '#recipes'); say(`Saved ${list.length === 1 ? list[0].name : count(list.length, 'recipe')}.`);
   }
   function view() {
-    const top = h('h2', {}, talk === 'find' ? 'Track down the recipe' : 'Add from photos or a video'), again = t => h('button', {class: 'link', onclick: () => { clear(); draw(true); scrollTo(0, 0); }}, t);
+    const top = h('h2', {}, talk === 'find' ? 'Track down the recipe' : 'Photo or video'), again = t => h('button', {class: 'link', onclick: () => { clear(); draw(true); scrollTo(0, 0); }}, t);
     if (stage === 'found' && found) return [top, h('p', {class: 'big'}, `Found ${count(found.length, 'recipe')}`), found.map((r, i) => h('section', {class: 'panel found1'}, h('h3', {}, r.name),
         h('p', {class: 'sub'}, [r.type, r.serves && `feeds ${r.serves}`, r.cookMin && `cook ${a.mins(r.cookMin)}`].filter(Boolean).join(', ')),
         h('details', {}, h('summary', {}, `Check the ${count(r.ingredients.length, 'ingredient')} and ${count(r.steps.length, 'step')}`), h('ul', {class: 'ing'}, a.ingredientRows(r, 1)), h('ol', {}, r.steps.map(s => h('li', {}, h('span', {}, s))))),
@@ -153,7 +154,7 @@ First, if an amount, a temperature, a step or a name is missing or unclear, ask 
     const n = pictures();
     const long = a.long()?.open();
     return [top, long ? h('button', {class: 'main', id: 'tolong', style: 'width:100%;margin-bottom:18px', onclick: () => { location.hash = 'long'; }}, long.done ? 'Your long video is written down' : 'Carry on with your long video') : null, h('p', {}, 'Claude reads the pictures and writes the recipe out. It uses your own Claude app, so it costs nothing extra, but it does count towards your Claude limit. For a video, the app also listens and writes down what they say.'),
-      busy ? h('section', {class: 'panel'}, h('p', {id: 'photobusy', role: 'status'}, busy), h('button', {class: 'link', onclick: () => { stopped++; busy = ''; draw(); }}, 'Stop'))
+      busy ? h('section', {class: 'panel'}, h('p', {id: 'photobusy', role: 'status'}, busy), h('button', {class: 'link', onclick: () => { stopped++; busy = ''; if (reading) a.stopRead(); else draw(); }}, 'Cancel'))
         : h('div', {class: 'row'}, h('button', {class: n ? null : 'main', id: 'fromfolders', onclick: () => open(folders)}, 'Pick from my folders'), h('button', {id: 'fromgallery', onclick: () => open(gallery)}, 'Google Photos')),
       shots.length || talk ? [h('ul', {class: 'shots'}, shots.map(s => h('li', {}, h('img', {src: s.urls[0], alt: s.name}), h('span', {class: 'sub'}, s.video ? `Video, ${count(s.urls.length, 'page')} of stills` : 'Photo'), h('button', {class: 'link', 'aria-label': `Remove ${s.name}`, onclick: () => { shots = shots.filter(x => x !== s); draw(); }}, 'Remove')))),
         h('label', {class: 'field'}, h('span', {}, talk === 'find' ? 'What Claude will look for. Add anything else you know' : talk || shots.some(s => s.heard) ? 'What they said in the video. Fix anything that is wrong, or add to it' : shots.some(s => s.video) ? 'Nothing was heard in the video. Paste its caption, or type anything they said, such as amounts' : 'Anything to add? You can leave this empty'), h('textarea', {id: 'photonotes', rows: talk || shots.some(s => s.heard) ? 8 : 3, value: notes, oninput: e => { notes = e.target.value; keep(); }})),

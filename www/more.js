@@ -99,6 +99,7 @@ window.More = a => {
     return h('div', {class: 'cook'}, a.temps(r), h('p', {class: 'sub'}, r.name + (s.c === 'photo' ? '' : `, ${COOKERS[s.c]}`)),
       h('div', {class: 'found'}, h('h2', {}, pre && !n ? 'Set up' : `Step ${at + 1} of ${steps.length - pre}`), job ? h('span', {class: 'time'}, when(job.at, Date.now())) : null),
       h('progress', {max: steps.length, value: n + 1, 'aria-label': 'How far through'}),
+      (t => t.length ? h('p', {class: 'sub', id: 'heats'}, t.join(', ')) : null)([[v ? v.tempC : r.cookTempC, 'Heat'], [r.coreTempC, 'Meat temp']].filter(x => x[0]).map(x => `${x[1]} ${x[0]} \u00b0C`)),
       head.t ? h('p', {class: 'partname'}, head.t) : null, a.apart(head.b), twice ? h('p', {class: 'huge'}, look.lead) : a.underTitle(steps[n], head.t, true), uses.length ? h('div', {class: 'need', id: 'need'}, h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {only: uses})), !twice && partOf(steps[n], steps, uses, r) ? h('p', {class: 'sub', id: 'partof'}, 'This is the full amount for the recipe. Check the step for how much goes in now.') : null) : null, job ? [a.jobNotes(job), a.jobHow(job)] : null,
       running ? timerBox(running) : h('div', {class: 'timer'}, box, h('button', {onclick: () => { const m = Calc.duration(box.value); if (!m || m > 7 * 1440) { say('Type a time such as 45 min or 2 h 30.'); box.focus(); return; } startTimer(r, key, label, m); }}, 'Start timer')),
       photoRow(r, pre && !n ? 'Set up' : `Step ${at + 1}`),
@@ -106,7 +107,7 @@ window.More = a => {
       last ? null : h('p', {class: 'sub upnext'}, `Next: ${steps[n + 1]}`),
       others.length ? [h('h3', {}, 'Other timers'), others.map(t => timerBox(t, true))] : null,
       r.ingredients.length ? h('details', {id: 'allings'}, h('summary', {}, 'All the ingredients'), h('ul', {class: 'ing two'}, a.ingredientRows(r, k, rk, {tick: true})), Math.abs(k - 1) > .005 || Math.abs(rk - 1) > .005 ? h('p', {class: 'note'}, 'These are for your size. Any amounts written in the steps are for the original size.') : null) : null,
-      h('button', {class: 'link', onclick: () => { delete cooking[r.id]; keepCooking(); history.back(); }}, 'Stop cooking mode'),
+      h('button', {class: 'link', onclick: () => { delete cooking[r.id]; keepCooking(); history.back(); }}, 'Stop cooking'),
       h('div', {class: 'cookbar'}, h('button', {disabled: !n, onclick: () => move(-1)}, 'Back'),
         h('button', {class: 'main', id: 'next', onclick: () => {
           if (!last) return move(1);
@@ -115,7 +116,7 @@ window.More = a => {
   }
 
   /* ---------- 2. shopping list ---------- */
-  let shopText = '', editing = '', editText = '', clearing = false;
+  let shopText = '', editing = '', editText = '';
   const shop = () => arr(app().shop), setShop = list => a.setApp({shop: list});
   // The food at the size being made, then the charcoal, wood, foil and so on for the way it is being cooked.
   const things = (r, c) => { const {k, rk} = a.scaleOf(r), v = r.versions[c]; return [...r.ingredients.map(i => K.toBuy(i, Calc.inRub(r, i) ? rk : k)), ...K.gear(r, v ? [v.setup, ...a.stepsOf(r, c)] : r.steps, c, v?.tempC || r.cookTempC, v?.minutes || r.cookMin)]; };
@@ -128,6 +129,7 @@ window.More = a => {
     const list = shop(), done = list.filter(x => x.done);
     const box = h('input', {id: 'shop-add', placeholder: 'Such as: paper towels', 'aria-label': 'Add something else', autocomplete: 'off', enterkeyhint: 'done', value: shopText, oninput: e => { shopText = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') add(); }});
     const add = () => { const t = box.value.trim(); if (!t) { box.focus(); return; } shopText = ''; setShop([...list, {id: id(), text: t.slice(0, 200), aisle: K.aisle(t) || 'Other things', from: [], done: false}]); };
+    const less = (next, t) => { const was = list; Promise.resolve(setShop(next)).then(() => say(t, false, () => setShop(was))); };
     const change = (x, patch) => setShop(list.map(y => y.id === x.id ? {...y, ...patch} : y));
     // "Pudding, 250 g" under anything more than one recipe needs
     const forWhat = x => { const p = K.shares(x); return p.length ? h('span', {class: 'sub for'}, p.length > 1 ? p.map(y => h('span', {}, y.much ? `${y.name}: ${y.much}` : y.name)) : `For ${p[0].name}`) : null; };
@@ -135,7 +137,7 @@ window.More = a => {
       if (editing === x.id) {
         const inp = h('input', {id: 'shop-edit', 'aria-label': 'Change this item', autocomplete: 'off', value: editText, oninput: e => { editText = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') keep(); }});
         const keep = () => { const t = inp.value.trim(); editing = ''; if (t && t !== K.line(x)) change(x, {text: t.slice(0, 200)}); else draw(); };
-        return h('li', {class: 'secrow'}, inp, h('div', {class: 'row'}, h('button', {class: 'link', onclick: keep}, 'Save'), h('button', {class: 'link', onclick: () => { editing = ''; setShop(list.filter(y => y.id !== x.id)); }}, 'Remove'), h('button', {class: 'link', onclick: () => { editing = ''; draw(); }}, 'Cancel')));
+        return h('li', {class: 'secrow'}, inp, h('div', {class: 'row'}, h('button', {class: 'link', onclick: keep}, 'Save'), h('button', {class: 'link', onclick: () => { editing = ''; less(list.filter(y => y.id !== x.id), `Removed ${K.line(x)}.`); }}, 'Remove'), h('button', {class: 'link', onclick: () => { editing = ''; draw(); }}, 'Cancel')));
       }
       return h('li', {class: 'buy'}, h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(!!x.done), onclick: () => change(x, {done: !x.done})}, h('span', {class: 'box', 'aria-hidden': 'true'}, x.done ? '\u2713' : ''), h('span', {}, K.line(x), forWhat(x))),
         h('button', {class: 'link', 'aria-label': `Edit ${K.line(x)}`, onclick: () => { editing = x.id; editText = K.line(x); draw(); $('shop-edit')?.focus(); }}, 'Edit'));
@@ -146,8 +148,8 @@ window.More = a => {
       K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, items]) => [h('h3', {}, n), h('ul', {class: 'list'}, items.map(rowOf))]),
       done.length ? [h('h3', {}, 'Got it'), h('ul', {class: 'list got'}, done.map(rowOf))] : null,
       list.length ? h('div', {class: 'row', style: 'margin-top:24px'}, h('button', {onclick: () => a.shareText('Shopping list', K.AISLES.map(n => [n, list.filter(x => !x.done && (x.aisle || 'Other things') === n)]).filter(x => x[1].length).map(([n, l]) => n + '\n' + l.map(x => '- ' + K.line(x) + (arr(x.from).length ? ` (${K.shares(x).map(y => y.much && x.from.length > 1 ? `${y.name} ${y.much}` : y.name).join(', ')})` : '')).join('\n')).join('\n\n') || 'Everything is ticked off.', 'Send list')}, WEB ? 'Copy list' : 'Send list'),
-        done.length ? h('button', {onclick: () => setShop(list.filter(x => !x.done))}, 'Remove ticked') : null,
-        clearing ? h('button', {class: 'main', onclick: () => { clearing = false; setShop([]); }}, 'Yes, clear it all') : h('button', {onclick: () => { clearing = true; draw(); }}, 'Clear list')) : null];
+        done.length ? h('button', {onclick: () => less(list.filter(x => !x.done), 'Removed what was ticked.')}, 'Remove ticked') : null,
+        h('button', {onclick: () => less([], 'The list is empty now.')}, 'Clear list')) : null];
   }
 
   /* ---------- 3. cook log ---------- */
@@ -364,7 +366,7 @@ window.More = a => {
     const m = meal(), l = line(m), d = l.d, cards = l.cards, now = Date.now(), todo = cards.filter(x => !isDone(m, x)), first = cards.length ? cards[cards.findIndex(x => !x.items[0].eve || x.at > now)] || cards[0] : undefined, eves = cards.filter(x => x.items[0].eve), eveDone = eves.length > 0 && eves.at(-1).at < now, whole = m.ahead ? line({...m, ahead: 0}).cards[0] : first, late = first && !first.items[0].eve && first && !m.done.length && first.at < now - MIN && m.eat > now;
     const soon = first ? Math.ceil((now + (m.eat - whole.at)) / (5 * MIN)) * 5 * MIN : 0, item = (x, patch) => setMeal({items: m.items.map(y => y.id === x.id ? {...y, ...patch} : y)});
     const mine = saved().find(x => x.id === m.saved), groups = headcount(d).all;
-    return [h('h2', {}, mine ? mine.name : 'Plan a whole meal'), d.length ? null : h('p', {}, 'Add your main, sides and sauces, and pick when you want to eat. You get one list that says when to start every step.'),
+    return [h('h2', {}, mine ? mine.name : 'Plan a meal'), d.length ? null : h('p', {}, 'Add your main, sides and sauces, and pick when you want to eat. You get one list that says when to start every step.'),
       a.temps(), d.length && cards.length ? a.jumpBar([['dishes', 'Dishes'], groups && ['people', 'People'], ['mealtime', 'Time'], ['jobs', 'Jobs']]) : null, d.length ? h('h3', {id: 'dishes', 'data-jump': ''}, 'Dishes') : null,
       d.map(x => h('details', {class: 'dish', id: 'dish-' + x.id}, h('summary', {}, h('b', {}, x.r.name), h('span', {class: 'sub'}, [groupOf(x.r) && `Feeds ${Math.max(1, Math.round(feeds(x)))}`, COOKERS[x.c], x.none ? 'no times known, so it is not in the list below' : mins(x.flow.total), (x.r.versions[x.c]?.tempC || x.r.cookTempC) && (x.r.versions[x.c]?.tempC || x.r.cookTempC) + ' °C'].filter(Boolean).join(', '))), h('div', {},
         Object.values(x.r.versions).some(Boolean) ? (() => { const s = h('select', {'aria-label': `How to cook ${x.r.name}`, onchange: e => item(x, {c: e.target.value})}, Object.keys(COOKERS).filter(k => k === 'photo' || x.r.versions[k]).map(k => h('option', {value: k}, COOKERS[k]))); s.value = x.c; return s; })() : null,
@@ -453,7 +455,7 @@ window.More = a => {
     return [h('h2', {}, 'My plans'), askSend(), all.length ? null : h('p', {}, 'Nothing planned yet. Open a recipe and tap Plan my cook, or plan a whole meal.'),
       next.length ? [h('h3', {}, 'Coming up'), h('ul', {class: 'list', id: 'nextplans'}, next.map(x => row(x)))] : null,
       past.length ? [h('h3', {}, 'Earlier plans'), h('p', {class: 'sub'}, 'Open one to use it again. Removing a plan never removes the recipe.'), h('ul', {class: 'list', id: 'pastplans'}, past.map(x => row(x, true)))] : null,
-      h('button', {style: 'width:100%;margin-top:18px', onclick: () => go('meal')}, dishes(meal()).length ? 'Go to the meal you have open' : 'Plan a whole meal'), linkBox()];
+      h('button', {style: 'width:100%;margin-top:18px', onclick: () => go('meal')}, dishes(meal()).length ? 'Go to the meal you have open' : 'Plan a meal'), linkBox()];
   }
   // Choosing the recipes: a search box and the same filters as everywhere else. Each one is added or taken out with a tap.
   let mealFind = '';
@@ -470,7 +472,7 @@ window.More = a => {
     return h('div', {class: 'cook'}, h('h2', {}, 'Choose recipes'), h('input', {id: 'meal-find', type: 'search', placeholder: 'Search by name or ingredient', 'aria-label': 'Search recipes for your meal', autocomplete: 'off', enterkeyhint: 'search', value: mealFind, oninput: e => { mealFind = e.target.value; show(); }, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); }}),
       f.panel(all), results, h('div', {class: 'cookbar one'}, h('button', {class: 'main', id: 'meal-done', onclick: () => { if (cameFrom === 'meal') history.back(); else location.replace('#meal'); }}, n ? `Done, ${count(n, 'recipe')}${headcount(dishes(meal())).all ? `, feeds about ${headcount(dishes(meal())).all}` : ''}` : 'Back to my meal')));
   }
-  const mealLink = r => meal().items.some(x => x.id === r.id) ? h('button', {class: 'link', onclick: () => go('meal')}, 'Part of your meal plan. Open it') : h('button', {class: 'link', onclick: async () => { await addDish(r); go('meal'); }}, 'Cooking other things too? Plan a whole meal');
+  const mealLink = r => meal().items.some(x => x.id === r.id) ? h('button', {class: 'link', onclick: () => go('meal')}, 'Part of your meal plan. Open it') : h('button', {class: 'link', onclick: async () => { await addDish(r); go('meal'); }}, 'Cooking other things too? Plan a meal');
 
   /* ---------- 5. charcoal guide ---------- */
   let fire = 'snake', hours = 5;
@@ -521,15 +523,15 @@ window.More = a => {
 
   let cameFrom = '', lastBeforeLog = '', beforeCook = '', was = '';
   const VIEWS = {timers: viewTimers, shop: viewShop, cooks: viewCooks, meal: viewMeal, plans: viewPlans, 'meal-add': viewMealAdd, coals: viewCoals, temps: viewTemps, have: viewHave};
-  const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a whole meal'], ['plans', 'My plans'], ['timers', 'Timers'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'Charcoal guide'], ['temps', 'Meat temperatures']];
+  const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a meal'], ['plans', 'My plans'], ['timers', 'Timers'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'Charcoal guide'], ['temps', 'Meat temperatures']];
   return {
     thumb: r => { const c = coverOf(r); return c ? pics.img(c, {small: true, alt: ''}) : theirs(r).length ? shot(theirs(r)[0], true, '') : null; }, picIds: allPics,
     cover: r => { const c = coverOf(r); return c ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Your photo. Tap to change it.', onclick: () => go('pic-' + c)}, pics.img(c, {alt: `Your ${r.name}`})) : theirs(r).length ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Photo from someone who made it', onclick: () => go('shot-' + theirs(r)[0])}, shot(theirs(r)[0], false, r.name)) : null; },
     left: id => { if (cooking[id]) cooking[id].told = false; }, TOOLS, nudge, today, running, shopButton, lastTime, cooksOf, mealLink,
     toBuyCount: () => shop().filter(x => !x.done).length,
-    cookButton: r => a.stepsOf(r, a.chosen(r)).length ? h('button', {class: 'main', id: 'startcook', style: 'width:100%;margin-top:14px', onclick: () => startCook(r)}, cooking[r.id]?.c === a.chosen(r) && cooking[r.id].n ? 'Carry on cooking' : r.type === 'Rubs' ? 'Make it step by step' : 'Start cooking') : null,
+    cookButton: r => a.stepsOf(r, a.chosen(r)).length ? h('button', {class: 'main', id: 'startcook', onclick: () => startCook(r)}, cooking[r.id]?.c === a.chosen(r) && cooking[r.id].n ? 'Carry on cooking' : r.type === 'Rubs' ? 'Make it step by step' : 'Start cooking') : null,
     view(hash) {
-      if (hash !== was) { cameFrom = was; if (hash === 'meal-add' && was === 'meal') mealFind = ''; if (/^cook-/.test(hash)) beforeCook = was; if (/^log-/.test(hash)) lastBeforeLog = /^cook-/.test(was) ? beforeCook : was; was = hash; clearing = false; editing = removing = ''; sending = null; }
+      if (hash !== was) { cameFrom = was; if (hash === 'meal-add' && was === 'meal') mealFind = ''; if (/^cook-/.test(hash)) beforeCook = was; if (/^log-/.test(hash)) lastBeforeLog = /^cook-/.test(was) ? beforeCook : was; was = hash; editing = removing = ''; sending = null; }
       const m = /^(cook|log)-(.+)$/.exec(hash), r = m && recipes.get(m[2]);
       if (r) return m[1] === 'log' ? viewLog(r) : a.stepsOf(r, a.chosen(r)).length ? viewCook(r) : null;
       const own = /^pic-(p[\w-]+)$/.exec(hash); if (own) return viewPic(own[1]); const all = /^shot-(h[0-9a-f]{24})$/.exec(hash); if (all) return viewShot(all[1]);

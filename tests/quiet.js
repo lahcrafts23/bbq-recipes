@@ -1,7 +1,9 @@
 // Playwright, with the shared recipe website answered here (empty), so that no test talks to the real one.
 const {chromium} = require('playwright'), calm = c => c.route('https://whats-cooking.*/**', r => r.fulfill({json: {recipes: [], rev: 0, more: false, claimed: true}}));
+// Most tests are about what is inside a folded row, so those are opened as they appear. ease.test.js sets folded, and checks that they start closed.
+const tapOpen = exports.tapOpen = () => new MutationObserver(() => document.querySelectorAll('.opts>details:not([data-seen]), .slip:not([data-seen]), #menumore:not([data-seen]), #filterbox:not([data-seen])').forEach(d => { d.dataset.seen = 1; d.open = true; })).observe(document, {childList: true, subtree: true});
 exports.chromium = {async launch(o) {
-  const b = await chromium.launch(o), make = b.newContext.bind(b); b.newContext = async x => { const c = await make(x); await calm(c); return c; };
+  const b = await chromium.launch(o), make = b.newContext.bind(b); b.newContext = async x => { const c = await make(x); await calm(c); if (!exports.folded) await c.addInitScript(tapOpen); return c; };
   b.newPage = async x => (await b.newContext(x)).newPage(); return b;
 }};
 // Opens everything that is folded up, the way a person would by tapping it.

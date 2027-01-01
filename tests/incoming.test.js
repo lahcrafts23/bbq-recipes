@@ -19,7 +19,7 @@ const pages = {
   }, pages);
   await p.route('http://phone.test/**', r => { const f = path.join(www, new URL(r.request().url()).pathname.replace(/^\/$/, '/index.html')); return fs.existsSync(f) ? r.fulfill({path: f}) : r.fulfill({status: 404}); });
   await p.route('**/api/**', r => r.abort());
-  const share = x => p.evaluate(x => { window.waiting = {text: '', title: '', files: [], missed: 0, ...x}; on.shared(); }, x), save = async () => { await p.click('#add-save'); await p.waitForFunction(() => /^#t/.test(location.hash)); };
+  const share = x => p.evaluate(x => { window.waiting = {text: '', title: '', files: [], missed: 0, ...x}; on.shared(); }, x), save = async () => { await p.click('#add-save'); await p.waitForTimeout(150); if (await p.locator('#msg >> text=already have a recipe called').isVisible()) await p.click('#add-save'); await p.waitForFunction(() => /^#t/.test(location.hash)); };
   await p.goto('http://phone.test/'); await p.waitForSelector('text=Bring in your recipes');
 
   // an Instagram reel whose caption can be read, without the part that says who shared it
@@ -83,7 +83,7 @@ const pages = {
   await p.click('#autoflip'); await p.waitForSelector('text=This is turned off.'); await p.click('#autoflip'); await p.waitForSelector('text=Turn it off'); await p.screenshot({path: path.join(shots, 'in4-backup.png'), fullPage: true});
 
   // fewer tools in front, and which ones is up to them. The rest stay in the menu.
-  await go('recipes'); await p.waitForSelector('#tools'); a.deepEqual(await p.locator('#tools button').allInnerTexts(), ['Thermometer', 'Shopping list', 'Plan a whole meal', 'My plans', 'Timers']); await p.locator('#tools').scrollIntoViewIfNeeded(); await p.screenshot({path: path.join(shots, 'in5-front.png')});
+  await go('recipes'); await p.waitForSelector('#tools'); a.deepEqual(await p.locator('#tools button').allInnerTexts(), ['Thermometer', 'Shopping list', 'Plan a meal', 'My plans', 'Timers']); await p.locator('#tools').scrollIntoViewIfNeeded(); await p.screenshot({path: path.join(shots, 'in5-front.png')});
   await p.click('#alltools'); await p.waitForSelector('#drawer >> text=Charcoal guide'); await p.goBack(); await p.click('#picktools'); await p.click('#fronts >> text=Charcoal guide'); await p.click('#fronts >> text=Timers'); await p.click('text=Done'); await p.waitForSelector('#tools >> text=Charcoal guide'); a.equal(await p.locator('#tools >> text=Timers').count(), 0);
   await p.reload(); await p.waitForSelector('text=Send 1 picture to Claude'); await go('recipes'); await p.waitForSelector('#tools >> text=Charcoal guide');
   a.deepEqual(errs, []); console.log('incoming ok'); await b.close(); process.exit(0);

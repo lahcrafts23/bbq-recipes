@@ -33,6 +33,8 @@ window.Sharing = a => {
   }
   // Recipes other people have added since last time, until they are opened or a week has gone by. Not everything on the first visit.
   const WEEK = 7 * 864e5, unseen = () => Object.entries(a.jotted('fresh', {})).filter(([id, at]) => recipes.has(id) && !has('mine', id) && Date.now() - at < WEEK);
+  // Someone the recipe book was shared with, not the person whose book it is.
+  const guest = () => !!SITE || !s.owner && claimed && s.rev > 0;
   const news = () => unseen().sort((x, y) => y[1] - x[1]).slice(0, 5).map(([id]) => recipes.get(id));
   const seen = id => { const l = unseen(); if (l.some(x => x[0] === id)) a.jot('fresh', Object.fromEntries(l.filter(x => x[0] !== id))); };
   async function push() {
@@ -83,7 +85,7 @@ window.Sharing = a => {
     catch (e) { console.error(e); say(e.code === 'gone' ? 'The original has been taken down, so only your copy is left.' : 'Could not get the original. Check your internet, then try again.', true); }
   }
   async function takeDown(id) { try { await ask('/api/recipes/' + id, {method: 'DELETE', headers: {'x-key': s.key}}); } catch (e) { if (e.code !== 'gone') { console.error(e); say('Could not take it down. Check your internet, then try again.', true); return false; } } drop('on', id); return true; }
-  async function hide(id) { put('hid', id); for (const k of ['wait', 'edited']) drop(k, id); await keep(); }
+  async function hide(id) { const was = ['wait', 'edited'].filter(k => has(k, id)); put('hid', id); for (const k of ['wait', 'edited']) drop(k, id); await keep(); return async () => { drop('hid', id); was.forEach(k => put(k, id)); await keep(); }; }
   const spare = () => [...recipes.keys()].filter(id => ID.test(id) && !has('on', id) && !has('wait', id));
   // The line about sharing near the bottom of a recipe.
   const about = r => has('edited', r.id) ? h('p', {class: 'sub', id: 'shared', style: 'margin-top:14px'}, 'You have changed your copy. Everyone else still sees the original.', h('button', {class: 'link', style: 'display:block', onclick: () => original(r.id)}, 'Go back to the original'))
@@ -121,6 +123,6 @@ window.Sharing = a => {
     for (;;) { const {done, value} = await read.read(); if (done) break; t += to.decode(value, {stream: true}); if (t.length > 3e6) { await read.cancel(); break; } }
     return {status: Number(r.headers.get('x-page-status')) || 200, url: r.headers.get('x-page-url') || url, body: t};
   }
-  return {KEY, link, look, photos, page, read: async parts => str((await ask('/api/read', {method: 'POST', headers: {'content-type': 'text/plain'}, body: parts}, 90000)).text), hear: async sound => str((await ask('/api/hear', {method: 'POST', headers: {'content-type': 'text/plain'}, body: sound}, 60000)).text), work: async text => str((await post('/api/change', {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
+  return {KEY, guest, link, look, photos, page, read: async parts => str((await ask('/api/read', {method: 'POST', headers: {'content-type': 'text/plain'}, body: parts}, 90000)).text), hear: async sound => str((await ask('/api/hear', {method: 'POST', headers: {'content-type': 'text/plain'}, body: sound}, 60000)).text), work: async text => str((await post('/api/change', {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
     shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
 };

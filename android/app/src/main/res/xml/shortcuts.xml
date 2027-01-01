@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown when the app's icon is held down. ShareInPlugin opens the page. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/go_add">
+        <intent android:action="nz.bbqrecipes.app.GO" android:targetPackage="nz.bbqrecipes.app" android:targetClass="nz.bbqrecipes.app.MainActivity">
+            <extra android:name="page" android:value="add" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="shop" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/go_shop">
+        <intent android:action="nz.bbqrecipes.app.GO" android:targetPackage="nz.bbqrecipes.app" android:targetClass="nz.bbqrecipes.app.MainActivity">
+            <extra android:name="page" android:value="shop" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="timers" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/go_timers">
+        <intent android:action="nz.bbqrecipes.app.GO" android:targetPackage="nz.bbqrecipes.app" android:targetClass="nz.bbqrecipes.app.MainActivity">
+            <extra android:name="page" android:value="timers" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="s_fav" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/go_s_fav">
+        <intent android:action="nz.bbqrecipes.app.GO" android:targetPackage="nz.bbqrecipes.app" android:targetClass="nz.bbqrecipes.app.MainActivity">
+            <extra android:name="page" android:value="s-fav" />
+        </intent>
+    </shortcut>
+</shortcuts>

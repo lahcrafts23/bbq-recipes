@@ -18,6 +18,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <!-- What's Cooking in the share list of other apps: a link or words, pictures, or a video -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

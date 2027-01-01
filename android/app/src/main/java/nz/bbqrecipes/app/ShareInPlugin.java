@@ -56,6 +56,14 @@ public class ShareInPlugin extends Plugin {
 
     private void receive(Intent i) {
         String action = i.getAction();
+        if ("nz.bbqrecipes.app.GO".equals(action)) {      // a shortcut on the app's icon; the page checks the name
+            getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+            synchronized (this) {
+                waiting = new JSObject().put("page", i.getStringExtra("page"));
+            }
+            notifyListeners("shared", new JSObject(), true);
+            return;
+        }
         if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
         CharSequence words = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
         String text = words == null ? "" : words.toString(), title = i.getStringExtra(Intent.EXTRA_SUBJECT);

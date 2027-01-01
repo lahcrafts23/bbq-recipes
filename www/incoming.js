@@ -100,6 +100,8 @@ window.Incoming = a => {
   }
   async function take() {
     let x; try { x = await plug()?.ShareIn?.take(); } catch (e) { console.error(e); return; }
+    // A shortcut on the app's icon
+    if (['add', 'shop', 'timers', 's-fav'].includes(x?.page)) { document.getElementById('drawer')?.close?.(); location.hash = x.page; return; }
     if (!x || !str(x.text) && !arr(x.files).length && !x.missed && !x.talk) return;
     document.getElementById('drawer')?.close?.();
     if (x.talk) { a.long.begin(x.talk); return; }
@@ -133,7 +135,7 @@ window.Incoming = a => {
       h('div', {class: 'panel', id: 'otherway'}, h('h3', {}, 'Other ways'), h('ul', {class: 'todo'},
         h('li', {}, 'If the recipe is in the words under it: open them out in full, take screenshots, then share the screenshots to What\u2019s Cooking.'),
         h('li', {}, 'If it is in the video: record your screen with the sound on while it plays, then share that video to What\u2019s Cooking. It reads the words on the screen and listens to what they say. Long videos work too.'),
-        h('li', {}, 'If you have the words, such as from a website that writes down videos, paste them in below. It can be everything they said.')), h('button', {id: 'copylink', style: 'margin-top:6px', onclick: async () => { try { await plug().Clipboard.write({string: tidyLink(now.url) || now.url}); say('Link copied.'); } catch { say('Could not copy the link.', true); } }}, 'Copy the link')),
+        h('li', {}, 'If you have the words, such as from a website that writes down videos, paste them in below. It can be everything they said.')), h('button', {id: 'copylink', style: 'margin-top:6px', onclick: async () => { try { await plug().Clipboard.write({string: tidyLink(now.url) || now.url}); say('Link copied.'); } catch { say('Could not copy the link. Hold your finger on it to copy it instead.', true); } }}, 'Copy the link')),
       h('label', {class: 'field'}, h('span', {}, 'The words with it'), h('textarea', {id: 'inwords', rows: 6, value: now.draft ?? start, oninput: e => { now.draft = e.target.value; }})),
       h('button', {id: 'inuse', style: 'width:100%', onclick: () => { const t = str(now.draft ?? start); if (!t) { say('Paste the words in the box first.', true); return; } const link = tidyLink(now.url); now = null; if (isTalk(t)) said(t); else a.put(t, link, true); }}, 'Sort it out for me'),
       h('div', {class: 'row', style: 'margin-top:14px'}, h('button', {onclick: () => open(now.url, now.words, now.title)}, 'Try the link again'), h('button', {onclick: () => { location.hash = 'photos'; }}, 'Pick screenshots or a video')), h('button', {class: 'link', onclick: done}, 'Leave it')];

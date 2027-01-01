@@ -4,4 +4,8 @@
     <string name="title_activity_main">What\'s Cooking</string>
     <string name="package_name">nz.bbqrecipes.app</string>
     <string name="custom_url_scheme">nz.bbqrecipes.app</string>
+    <string name="go_add">Add a recipe</string>
+    <string name="go_shop">Shopping list</string>
+    <string name="go_timers">Timers</string>
+    <string name="go_s_fav">Favourites</string>
 </resources>
