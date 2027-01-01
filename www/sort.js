@@ -250,6 +250,8 @@
     return {title, lead, text: cap(t), list};
   }
 
+  // "Top sirloin steak" and "Roast beef" name a food. "Chop onion" and "Heat oil" are things to do.
+  const plainFood = t => /^(?:top|roast(?:ed)?|seasoning|dressing|dipping|rubbed|smoked|toasted|sliced|diced|chopped|crushed|cooked|whipp(?:ed|ing)|frying|steak|cutlets?|stir.fry|baking|cooking|rub|chilled|drained|beaten|boiled|baked|fried|grilled|mashed|glazed|coating|warmed|steamed|peeled|blended|wrappers?|toast)\s+(?!(?:the|it|them|all|until|for|in|on|over|with|to|up|into)\b)\S/i.test(t);
   function sort(text) {
     const out = {name: '', ing: '', steps: '', serves: null, prep: null, cook: null, total: null, heat: null, core: null, type: 'Other', left: []};
     const rows = []; let gap = false;
@@ -300,7 +302,7 @@
       const t = strip(r.l), next = live[i + 1], look = looks(r.l);
       const title = (Calc.isPart(t) && where !== 'steps' && next && !next.head && looks(next.l) === 'ing') || !isAmount(t) && t.length < 45 && t.split(' ').length <= 6 && !/[.!,]$/.test(t) && (/:$/.test(t) || (/^for (?:the |a )?\w/i.test(t) || PART.test(t)) && (r.gap || /^for the/i.test(t)) && !bullet(r.l) && next && !next.head && looks(next.l) === 'ing' && !next.gap);
       let to = where; const lone = where === 'ing' && r.gap && !bullet(r.l) && next && !next.head && bullet(next.l) && !isAmount(t) && t.length < 60;       // a plain line above a bulleted list
-      if (where === 'ing' && !hasSteps && (look === 'step' || look === 'prose')) { to = where = 'steps'; }
+      if (where === 'ing' && !hasSteps && (look === 'step' || look === 'prose') && !(t.split(/\s+/).length < 6 && !/[.!]$|\d/.test(t) && !numbered(t) && plainFood(t))) { to = where = 'steps'; }
       else if (where === 'steps' && !hasIng && look === 'ing' && !steps.length) to = 'ing';
       else if (!where) to = title ? 'ing' : hasIng && hasSteps ? 'left' : hasIng ? 'left' : look === 'ing' ? 'ing' : hasSteps ? 'left' : look === 'step' ? 'steps' : look === 'prose' ? (steps.length || ing.length ? 'steps' : 'left') : ing.length && !steps.length ? 'ing' : steps.length ? 'steps' : 'left';
       if (to === 'junk') { if (t.length > 70) out.left.push(t); return; }

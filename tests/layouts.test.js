@@ -54,4 +54,9 @@ a.equal(S.settle('1 tsp cumin', 'Mix the cumin in.\nSalt + pepper.\nServe.').ste
 for (const t of ['Whisk together:\n2 eggs\n50 g cream\nBake it.', 'Mix it.\nChocolate Ganache Frosting\nBeat it.', 'Rub pork\nSmoke for 5 hours']) a.equal(S.settle('1 kg pork\n1 egg', t).moved, 0, t);
 a.equal(S.makes('Chicken in black bean sauce'), ''); a.equal(S.makes('Steak with pepper sauce'), ''); a.equal(S.makes('Marinade for chicken'), 'marinade');
 a.ok(!/oven/i.test(S.titles({name: 'Korean chicken', type: 'Chicken', ingredients: C.ingredients(king)}, korean.slice(1))?.[0] || ''));
+// a bare list under its heading, even when a food starts with a cooking word. Real steps still go to the steps
+const bare = ['top sirloin steak', 'high-protein pasta', 'cottage cheese', 'roast beef', 'smoked paprika', 'baking powder', 'garlic', 'red pepper flakes'];
+for (const h of ['Ingredients\n', 'Creamy steak pasta\n\nIngredients\n']) { const x = S.sort(h + bare.join('\n')); a.equal(x.ing, bare.join('\n')); a.equal(x.steps, ''); }
+for (const b of bare) { const l = [b, ...bare.filter(x => x !== b)]; a.equal(S.sort('Ingredients\n' + l.join('\n')).ing.split('\n').length, 8, b); }
+{ const x = S.sort('Steak\nIngredients\n500 g steak\n1 onion\nChop the onion\nCook the steak in a hot pan'); a.equal(x.ing.split('\n').length, 2); a.match(x.steps, /Chop the onion/); }
 console.log('layouts ok');

@@ -138,6 +138,8 @@ const file = {format: 'bbq-recipes', version: 1, recipes: [
   { const say = (n, body) => fetch(U + '/api/hear', {method: 'POST', headers: {'content-type': 'text/plain'}, body: body ?? Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(40 + n * 32000)]).toString('base64')}).then(async r => [r.status, await r.json()]);
     a.deepEqual(await say(20), [200, {text: ' two tablespoons of honey 20. '}]); a.equal((await say(0, 'nonsense'))[0], 400); a.equal((await say(0, 'x'.repeat(5000)))[0], 400); a.equal((await say(60))[0], 413); }
   // a link pasted on the website: the server gets the page, and only for the website itself
+  // a photo that only shows food with a name under each: the first look sees no recipe, so the names are read on their own, by the second reader if it has to be
+  { const r = await fetch(U + '/api/read', {method: 'POST', headers: {'cf-connecting-ip': '7.7.7.9'}, body: 'data:image/jpeg;base64,/9j/bGFiZWxz'}), d = await r.json(); a.equal(r.status, 200); a.equal(d.text, 'Ingredients\ntop sirloin steak\nhigh-protein pasta\ncottage cheese\nevaporated milk\ngarlic\nlemon'); }
   { const page = (url, origin = U, ip = '7.7.7.7') => fetch(U + '/api/page', {method: 'POST', headers: {...(origin ? {origin} : {}), 'cf-connecting-ip': ip}, body: JSON.stringify({url})});
     a.equal((await page('https://hop.example.com/', 'https://evil.example')).status, 403); a.equal((await page('https://hop.example.com/', '')).status, 403);
     for (const u of ['ftp://x.example.com/', 'https://127.0.0.1/', 'https://2130706433/', 'https://[::1]/', 'https://localhost/', 'https://a.internal/', 'https://x.example.com:8080/', 'https://a:b@x.example.com/', 'nonsense']) a.equal((await page(u)).status, 400, u);
