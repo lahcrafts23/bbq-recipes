@@ -1265,10 +1265,12 @@ function sortPaste() {
 // Photos of a recipe, or a muddle of words, read by the free AI on the shared website. What comes back goes through the same sorting as anything pasted.
 let reading = '';
 const WHY = {spent: 'The free reading for today is used up. It starts again at about 1 pm.', slow: 'That is a lot of photos for one day. Try again tomorrow.', 'not found': OLD_SITE, off: OLD_SITE, big: 'Those photos are too big. Try fewer at a time.'};
+// "[unclear] paprika" reads better as "paprika [amount unclear]", and a name does not need how many it feeds.
+const tidyRead = t => t.replace(/^\s*[-*•]?\s*\[unclear\]\s+(\S.*)$/gim, '$1 [amount unclear]').replace(/^(.*\S)\s*\((?:for |serves |feeds )?\d+(?:\s*[-–]\s*\d+)?\s*(?:people|persons?|servings?|serves)\)?\s*(?=\n|$)/i, '$1');
 async function readWith(parts, said, use) {
   if (reading) return false; reading = said; draw(true); const from = location.hash;
   try {
-    const t = await share.read(parts); reading = '';
+    const t = tidyRead(await share.read(parts)); reading = '';
     if (/^\W*NO RECIPE/i.test(t)) { draw(true); say('There was no recipe to read in that. Try a clearer, closer photo.', true); return false; }
     if (use) return use(t.replace(/\n\W*MORE RECIPES\W*$/i, '')); const more = /\n\W*MORE RECIPES\W*$/i.test(t); if (location.hash !== from) { draw(true); }
     putText(t.replace(/\n\W*MORE RECIPES\W*$/i, ''), drafts.new?.link || '', location.hash !== '#add'); if (drafts.new) { drafts.new.read = true; keepDraft(); draw(true); }
@@ -1304,7 +1306,7 @@ function pasteBox(d) {
     s.facts.length ? h('p', {}, `Also filled in: ${s.facts.join(', ')}.`) : null,
     !str(d.name) ? h('p', {}, h('strong', {}, 'It could not find a name'), ', so type one in.') : null, !s.n ? h('p', {}, h('strong', {}, 'It could not find any ingredients.')) : null, !s.m ? h('p', {}, h('strong', {}, 'It could not find any steps.'), d.link ? ' They may only be in the video. Type them in, or record your screen while it plays and share that to the app.' : '') : null,
     left.length ? h('details', {id: 'leftout'}, h('summary', {}, `See what was not used (${left.length})`), h('div', {}, h('p', {class: 'sub'}, 'These did not look like an ingredient or a step. Leave them out, or add them.'), left.map((t, i) => h('div', {class: 'leftline'}, h('p', {}, t), h('div', {class: 'row'}, h('button', {onclick: () => move(i, 'ing')}, 'Add to ingredients'), h('button', {onclick: () => move(i, 'steps')}, 'Add to steps')))))) : null,
-    d.read ? h('p', {id: 'wasread'}, h('strong', {}, 'An AI read this, so it may have made mistakes. '), 'Check the amounts against the original. Anything it could not read says [unclear].') : share?.read && str(d.whole).length < 12000 ? h('p', {id: 'wrong'}, 'Did it come out muddled? ', h('button', {class: 'link', id: 'reread', onclick: () => readWith(str(d.whole), 'Sorting it out again\u2026 This can take up to a minute.')}, 'Let the AI sort it out')) : null,
+    d.read ? h('p', {id: 'wasread'}, h('strong', {}, 'An AI read this, so it may have made mistakes. '), 'Check the amounts against the original. Anything it could not read says unclear.') : share?.read && str(d.whole).length < 12000 ? h('p', {id: 'wrong'}, 'Did it come out muddled? ', h('button', {class: 'link', id: 'reread', onclick: () => readWith(str(d.whole), 'Sorting it out again\u2026 This can take up to a minute.')}, 'Let the AI sort it out')) : null,
     h('button', {class: 'link', id: 'unsort', onclick: () => { drafts.new = {...d.before, whole: d.whole}; keepDraft(); draw(true); scrollTo(0, 0); }}, 'Undo the sorting'))];
 }
 function viewAdd(r) {
