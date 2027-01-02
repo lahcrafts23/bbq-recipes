@@ -103,7 +103,7 @@ Answer with only this JSON code block:
     if (opening || busy) return; opening = g.id; draw(true); const my = ++run;
     if (!g.text && !g.draft) {
       const l = g.has.map(piece).filter(p => p && p.text), all = l.map(p => p.text).join('\n\n'); let t = all;
-      if (l.length > 1 && a.canRead()) try { const x = await a.read(`All of this is one recipe, split over ${l.length} photos, so leave nothing out:\n\n${all}`.slice(0, 11900)); if (!/^\W*NO RECIPE/i.test(x) && x.length > 20) t = x.replace(/\n\W*MORE RECIPES\W*$/i, ''); } catch (e) { console.warn('pile', e?.message); }
+      if (l.length > 1 && a.canRead()) try { const x = await a.read(`All of this is one recipe, split over ${l.length} photos, so leave nothing out:\n\n${g.name}\n\n${all}`.slice(0, 11900)); if (!/^\W*NO RECIPE/i.test(x) && x.length > 20) t = x.replace(/\n\W*MORE RECIPES\W*$/i, ''); } catch (e) { console.warn('pile', e?.message); }
       if (my !== run) { opening = ''; return; } g.text = t; keep();
     }
     const gone = !here(); opening = ''; if (gone) return; await a.open({id: g.id, name: g.name, text: g.text || '', draft: g.draft, from: photosOf(g)});
@@ -118,7 +118,7 @@ Answer with only this JSON code block:
   function view() {
     const top = h('h2', {}, 'Lots of photos at once');
     if (busy || job.stage === 'read') { const n = job.photos.filter(p => p.read || p.bad).length;
-      return [top, busy ? [h('p', {class: 'big', id: 'pilebusy', role: 'status'}, busy), h('progress', {id: 'pilebar', max: job.photos.length || 1, value: n, 'aria-label': 'How far it is'}), h('p', {class: 'sub'}, 'About 5 to 10 seconds for each photo. Keep the app open. If it gets closed, you can carry on from here.'), startAgain('Cancel')]
+      return [top, busy ? [h('p', {class: 'big', id: 'pilebusy', role: 'status'}, busy), h('progress', {id: 'pilebar', max: job.photos.length || 1, value: n, 'aria-label': 'How far it is'}), h('p', {class: 'sub'}, 'A few seconds for each photo. Keep the app open. If it gets closed, you can carry on from here.'), startAgain('Cancel')]
         : [h('p', {class: 'late', id: 'pilestop'}, n ? `${n} of ${count(job.photos.length, 'photo')} read. ` : `${count(job.photos.length, 'photo')} waiting to be read. `, WHY[job.stop] || (job.stop ? 'The app could not read photos just now. Try again in a while.' : 'Tap Carry on to go on reading.')), h('div', {class: 'row'}, h('button', {class: 'main', id: 'pilego', onclick: read}, 'Carry on'), startAgain())]]; }
     if (job.stage === 'sort') return sortView(top); if (job.stage === 'check') return checkView(top);
     return [top, h('p', {}, 'Pick photos of as many recipes as you like, all mixed up. The app reads them and works out which ones go together.'),

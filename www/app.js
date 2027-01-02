@@ -1893,7 +1893,7 @@ async function openPiled({id, name, text, draft, from}) {
   const d = drafts.new ||= {section: 'auto', type: 'Other', times: {}, from, tell: false, pile: id, whole: text, read: true}; keepDraft(); location.hash = 'add'; if (draft) { if (str(d.name) && (str(d.ing) || str(d.steps))) saveTyped(); return; }
   let x = Sorter.sort(text); if (share?.work && navigator.onLine && Sorter.lost(x.ing, x.steps, text, x.left)) { reading = SORTING; const turn = ++readTurn; draw(true); try { x = await sortWords(text) || x; } catch (e) { console.warn(e?.message); } if (turn !== readTurn) return; reading = ''; }
   if (drafts.new !== d || location.hash !== '#add') return; putSorted(d, text, x, {read: true, pile: id}); const n = drafts.new; if (n === d) { d.name = name; keepDraft(); draw(true); return; }
-  if (name && (!str(n.name) || n.name.length > 60)) { n.name = name; n.nameRead = name; } keepDraft(); draw(true); saveTyped();
+  if (name) { n.name = name; n.nameRead = name; } keepDraft(); draw(true); saveTyped();
 }
 const pile = SITE || !WEB ? window.Pile({h, say, draw, str, arr, count, SPACE, phone: !WEB, smaller: async f => smaller(typeof f === 'string' ? await (await fetch(f)).blob() : f), pic, canKeep: () => !!db, keepPages: l => more.keepPages(l), img: (...x) => more.img(...x), has: id => recipes.has(id), canRead: () => !!share?.pile, shares: () => !!share, read: async t => tidyRead(await share.pile(t)), work: t => share.work(t), answer: t => Calc.readAnswer(t, x => Array.isArray(x.groups)), open: openPiled,
   dropDraft: id => { if (drafts.new?.pile === id) { delete drafts.new; bringBack(); } }, takeDraft: () => { const d = drafts.new?.pile ? drafts.new : null; if (d) { delete drafts.new; bringBack(); } return d; }}) : null;

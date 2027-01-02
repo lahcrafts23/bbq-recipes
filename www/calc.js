@@ -314,11 +314,13 @@
   const timesIn = step => { const t = String(step).replace(/(\d+)?\s*(?:(\d)\s*[\/\u2044]\s*(\d)(?!\d)|([\u00bd\u00bc\u00be]))/g, (_, n, a, b, u) => ' ' + (+(n || 0) + (u ? {'\u00bd': .5, '\u00bc': .25, '\u00be': .75}[u] : a / b)));
     return [...t.matchAll(/(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|min)\b/gi)].map(m => m[1] * (/^h/i.test(m[2]) ? 60 : 1) * (/\b(?:each|per|both) sides?\b|\ba side\b/i.test(t) ? 2 : 1)); };
   // The cooking time the steps add up to: the longest time in the oven or smoker, plus each time in a pan. 0 means it cooks but does not say how long, and null that nothing is cooked.
+  // Goes back in after something was done to it, so the times add up.
+  const AGAIN = /\bback (?:on|in|into|onto|to|under)(?: the)? (?:smoker|oven|grill|bbq|barbecue|cooker|heat|coals)\b/i;
   function cookIn(r) {
     if (['Rubs', 'Sauces and marinades'].includes(r.type) || kindOf(r).dish === 'Drinks and preserves') return null;
     let oven = 0, pan = 0, kind = '', quick = false; for (const s of r.steps) {
       if (IDLE.test(s) && !/\b(?:bake|roast|fry|simmer|cook) (?:for|it|at|@|the|until)\b/i.test(s)) continue; const long = Math.max(0, ...timesIn(s)), hot = OVENS.test(s) && (long > 0 || !/^\W*(?:pre)?heat\b/i.test(s));
-      if (hot) { kind = 'oven'; oven = Math.max(oven, long); } else if (PANS.test(s)) { if (kind !== 'oven') kind = 'pan'; pan += long; quick = true; } else if (/\bat \d+(?:-\d+)? ?\u00b0/i.test(s)) oven = Math.max(oven, long);
+      if (oven && long && AGAIN.test(s)) oven += long; else if (hot) { kind = 'oven'; oven = Math.max(oven, long); } else if (PANS.test(s)) { if (kind !== 'oven') kind = 'pan'; pan += long; quick = true; } else if (/\bat \d+(?:-\d+)? ?\u00b0/i.test(s)) oven = Math.max(oven, long);
     }
     const all = oven + pan; return all && !(r.meatGrams > 1500 && all < 45) ? Math.round(all) : r.meatGrams > 1500 && all ? 0 : kind === 'pan' && quick && !(r.meatGrams > 1500) ? 15 : kind ? 0 : null;
   }

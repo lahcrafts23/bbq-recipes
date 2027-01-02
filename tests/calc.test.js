@@ -81,4 +81,5 @@ a.equal(c.readAnswer('```json\n{"bbq": 0, "works": "yes", "name": "Burger"}\n```
 a.equal(c.section({name: 'Fried chicken sliders', type: 'Chicken', steps: ['Preheat oil to 175 °C.', 'Fry in batches for 5-7 min.', 'Brush butter on the buns and toast in the oven for 10 mins.']}), 'dinner'); a.equal(c.section({name: 'Stew', type: 'Beef', steps: ['Fry the beef for 10 min.', 'Cook in the oven for 2 hours.']}), 'oven');
 a.equal(c.section({name: 'Satay sauce', type: 'Sauces and marinades', typed: true, steps: ['Simmer for 5 min.']}), 'dinner'); a.equal(c.section({name: 'Rib Glaze', type: 'Sauces and marinades', steps: ['Mix.']}), 'charcoal');
 a.equal(c.cookedOn({name: 'Roast', type: 'Beef', steps: ['Roast in the oven for 1 hour.']}), 'oven'); a.equal(c.cookedOn({name: 'Dumplings', type: 'Pork', steps: ['Fry in a pan.']}), 'stove');
+a.equal(c.cookIn({name: 'Belly bites', type: 'Pork', steps: ['Smoke at 120 °C for 3 hours.', 'Toss in the honey.', 'Back on the smoker for 1 hour until sticky.', 'Rest for 10 minutes.']}), 240);
 console.log('calc ok');
