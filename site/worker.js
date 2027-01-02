@@ -261,7 +261,7 @@ async function read(req, env, bill, pile) {
   let used = 0;
   try {
     const photo = typeof content !== 'string', look = async ([model, inn, out, more], system, c) => {
-      const a = await env.AI.run(model, {messages: [{role: 'system', content: system}, {role: 'user', content: c}], max_tokens: 3000, temperature: 0, ...more}), w = words(a).trim(), u = a?.usage || {}; used += Math.ceil((u.prompt_tokens ?? u.input_tokens ?? 5000) * inn + (u.completion_tokens ?? u.output_tokens ?? 1500) * out);
+      const a = await env.AI.run(model, {messages: [{role: 'system', content: system}, {role: 'user', content: c}], max_tokens: pile && photo ? 7000 : 3000, temperature: 0, ...more}), w = words(a).trim(), u = a?.usage || {}; used += Math.ceil((u.prompt_tokens ?? u.input_tokens ?? 5000) * inn + (u.completion_tokens ?? u.output_tokens ?? 1500) * out);
       if (w.length < 4) console.error(model, 'gave no answer', JSON.stringify(a).slice(0, 300)); return w; };
     let none = false;
     for (const r of READERS) {

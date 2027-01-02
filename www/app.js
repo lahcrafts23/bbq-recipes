@@ -1209,7 +1209,8 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Hashtags and chat from a post, such as "Save this one for later!", no longer end up in the steps. They are taken out of recipes already added too.']],
+  ['This version', ['A photo with several recipes on it now gives you all of them, not only the first. You check and publish each one.']],
+  ['Build 126', ['Hashtags and chat from a post, such as "Save this one for later!", no longer end up in the steps. They are taken out of recipes already added too.']],
   ['Build 125', ['Add a whole lot of recipe photos in one go. In Add a recipe, tap Lots of photos at once. The app reads them and works out which ones go together, then you check each recipe.']],
   ['Build 123', ['Ingredients that start with a cooking word, such as brown sugar or roast beef, stay in the ingredients. They are no longer taken for steps.']],
   ['Build 122', ['A photo that only shows the ingredients, each with its name under it, is now read as a recipe. The app then works out the name, amounts and steps.']],
@@ -1489,7 +1490,10 @@ async function readWith(parts, said) {
   try {
     const t = tidyRead(await share.read(parts)); if (turn !== readTurn) return false; reading = '';
     if (/^\W*NO RECIPE/i.test(t)) { draw(true); say('There was no recipe to read in that. Try a clearer, closer photo.', true); return false; }
-    const many = /\n\W*MORE RECIPES\W*$/i.test(t), kept = parts.startsWith('data:') ? await more.keepPages(parts.split('\n')) : null; if (location.hash !== from) { draw(true); }
+    const many = /\n\W*MORE RECIPES\W*$/i.test(t);
+    // More than one recipe in the photos: they are split up on the page for lots of photos, and each is checked by itself.
+    if (many && parts.startsWith('data:') && pile?.free() && share.pile) { const l = parts.split('\n'); draw(true); pile.take(l.map(u => ({at: 0, url: async () => u})), 'There is more than one recipe here, so the app is splitting them up.'); return true; }
+    const kept = parts.startsWith('data:') ? await more.keepPages(parts.split('\n')) : null; if (location.hash !== from) { draw(true); }
     putText(t.replace(/\n\W*MORE RECIPES\W*$/i, ''), drafts.new?.link || '', location.hash !== '#add', {how: 'words'}); if (drafts.new) { drafts.new.read = true; if (kept) Object.assign(drafts.new, {from: kept, tell: false}); keepDraft(); draw(true); }
     if (many) say('There was more than one recipe. This is the first. Add the others one at a time.', true); return true;
   } catch (e) { if (turn !== readTurn) return false; console.error(e); reading = ''; draw(true); say(WHY[e.code] || 'That could not be read. Check your internet, then try again.', true); return false; }
@@ -1522,7 +1526,7 @@ async function readFiles(files) {
 }
 function photoBox() {
   const b = h('input', {type: 'file', accept: 'image/*', id: 'readfiles', style: 'display:none', onchange: e => readFiles([...e.target.files])}); b.multiple = true;
-  return [h('button', {class: 'opt1', id: 'readpick', onclick: () => { b.value = ''; b.click(); }}, 'Photo', h('span', {class: 'sub'}, 'One recipe: a page, a screenshot or handwriting. Up to 4 photos.')), b];
+  return [h('button', {class: 'opt1', id: 'readpick', onclick: () => { b.value = ''; b.click(); }}, 'Photo', h('span', {class: 'sub'}, 'A page, a screenshot or handwriting. Up to 4 photos.')), b];
 }
 const foundNote = d => h('div', {id: 'foundit'}, h('p', {}, h('strong', {}, d.found.how === 'same' ? `Found it on ${d.found.host}. ` : d.found.how === 'close' ? `This is a close match from ${d.found.host}. ` : d.found.busy ? 'The search was busy, so an AI wrote this one. ' : 'The app could not find this one written down, so an AI wrote it. '),
   d.found.how === 'same' ? 'An AI matched it to the post and copied it out, so check the amounts.' : d.found.how === 'close' ? 'It is the same dish, but it may not be the same cook\u2019s recipe.' : 'It went by the words under the post. The amounts and times are its best guess, so check them.'), d.link ? h('p', {}, h('a', {href: d.link, target: '_blank', rel: 'noopener noreferrer'}, d.found.how === 'made' ? 'Open the post' : 'Open the page')) : null);
@@ -1568,7 +1572,7 @@ function viewAdd(r) {
   // Three ways in, and only the boxes for the one that is picked.
   return [head, h('div', {class: 'opts pickway'},
     WEB ? SITE ? photoBox() : null : h('button', {class: 'opt1', id: 'tophotos', onclick: () => { location.hash = 'photos'; }}, 'Photo or video'),
-    pile ? h('button', {class: 'opt1', id: 'topile', onclick: () => { location.hash = 'pile'; }}, 'Lots of photos at once', h('span', {class: 'sub'}, pile.waiting() || 'Several recipes, all mixed up. The app works out which photos go together.')) : null,
+    pile ? h('button', {class: 'opt1', id: 'topile', onclick: () => { location.hash = 'pile'; }}, 'Lots of photos at once', h('span', {class: 'sub'}, pile.waiting() || 'Any number of recipes, all mixed up. The app works out which photos go together.')) : null,
     h('details', {id: 'bypaste', ...(str(d.whole) ? {open: ''} : {})}, h('summary', {}, ONLY_CLAUDE ? 'Paste it' : 'Paste it, or use a link'), h('div', {}, pasteBox(d))),
     h('details', {id: 'bytype', ...(begun ? {open: ''} : {})}, h('summary', {}, 'Type it in'), h('div', {}, form))),
     WEB ? null : [h('p', {class: 'sub', style: 'margin-top:20px'}, 'You can also tap Share in Facebook or Instagram and choose What\u2019s Cooking.'), h('button', {class: 'link', onclick: pickFile}, 'Open recipe file')]];

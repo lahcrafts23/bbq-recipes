@@ -15,11 +15,11 @@ window.Pile = a => {
   // When it was saved: in the name of a screenshot, or else from the file.
   const when = f => { const m = /(20\d\d)[-_]?(\d\d)[-_]?(\d\d)[-_ T]*(\d\d)[-_.:]?(\d\d)[-_.:]?(\d\d)/.exec(f.name || ''), t = m && new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime(); return t || f.lastModified || 0; };
   // l: {at, url() gives a jpeg}. Put in the order they were saved, as pages of one recipe are mostly saved one after the other.
-  async function take(l) {
+  async function take(l, why) {
     if (!l.length || busy) return;
     if (job.stage && !finished()) { if (!here()) location.hash = 'pile'; say('Finish these photos first, or tap Start again.', true); return; }
     const over = Math.max(0, l.length - MOST), my = ++run; l = l.slice(0, MOST).map((x, i) => ({...x, i})); if (l.every(x => x.at)) l.sort((x, y) => x.at - y.at || x.i - y.i);
-    job = {...none(), stage: 'read'}; busy = 'Adding your photos'; if (here()) draw(true); else location.hash = 'pile'; scrollTo(0, 0); let bad = 0;
+    job = {...none(), stage: 'read', ...(why ? {why} : {})}; busy = 'Adding your photos'; if (here()) draw(true); else location.hash = 'pile'; scrollTo(0, 0); let bad = 0;
     for (const [i, x] of l.entries()) {
       tell(`Adding photo ${i + 1} of ${l.length}`); let url = ''; try { url = await x.url(); } catch (e) { console.warn(e?.message); bad++; continue; }
       const [p] = await a.keepPages([url]); if (my !== run) return;
@@ -118,7 +118,7 @@ Answer with only this JSON code block:
   function view() {
     const top = h('h2', {}, 'Lots of photos at once');
     if (busy || job.stage === 'read') { const n = job.photos.filter(p => p.read || p.bad).length;
-      return [top, busy ? [h('p', {class: 'big', id: 'pilebusy', role: 'status'}, busy), h('progress', {id: 'pilebar', max: job.photos.length || 1, value: n, 'aria-label': 'How far it is'}), h('p', {class: 'sub'}, 'A few seconds for each photo. Keep the app open. If it gets closed, you can carry on from here.'), startAgain('Cancel')]
+      return [top, job.why ? h('p', {id: 'pilewhy'}, job.why) : null, busy ? [h('p', {class: 'big', id: 'pilebusy', role: 'status'}, busy), h('progress', {id: 'pilebar', max: job.photos.length || 1, value: n, 'aria-label': 'How far it is'}), h('p', {class: 'sub'}, 'A few seconds for each photo. Keep the app open. If it gets closed, you can carry on from here.'), startAgain('Cancel')]
         : [h('p', {class: 'late', id: 'pilestop'}, n ? `${n} of ${count(job.photos.length, 'photo')} read. ` : `${count(job.photos.length, 'photo')} waiting to be read. `, WHY[job.stop] || (job.stop ? 'The app could not read photos just now. Try again in a while.' : 'Tap Carry on to go on reading.')), h('div', {class: 'row'}, h('button', {class: 'main', id: 'pilego', onclick: read}, 'Carry on'), startAgain())]]; }
     if (job.stage === 'sort') return sortView(top); if (job.stage === 'check') return checkView(top);
     return [top, h('p', {}, 'Pick photos of as many recipes as you like, all mixed up. The app reads them and works out which ones go together.'),
@@ -132,7 +132,7 @@ Answer with only this JSON code block:
     const l = todo(), loose = job.pieces.filter(p => !job.groups.some(g => g.has.includes(p.id))), empty = job.photos.filter(p => p.read && !job.pieces.some(x => x.photo === p.id)), bad = job.photos.filter(p => p.bad), called = g => g.name || 'No name yet';
     const card = (p, g) => { const s = h('select', {id: 'goes-' + p.id, onchange: e => move(p.id, e.target.value)}, l.map(x => h('option', {value: x.id}, called(x))), !g || g.has.length > 1 ? h('option', {value: 'new'}, 'A recipe of its own') : null, h('option', {value: ''}, 'Leave it out')); s.value = g ? g.id : ''; return h('li', {class: big === p.id ? 'wide' : null}, pic(p), h('label', {class: 'field'}, h('span', {}, 'Goes with'), s)); };
     return [top, h('p', {class: 'big', id: 'pilefound'}, l.length ? `Found ${count(l.length, 'recipe')}` : 'No recipes found'),
-      l.length ? h('p', {}, job.guessed ? 'The AI could not work out which photos go together, so this is only a guess. Check each one.' : 'Check that the right photos are together. If one is in the wrong place, change what it goes with.') : h('p', {class: 'late'}, 'There was nothing to read in those photos. Try clearer, closer ones.'),
+      l.length ? h('p', {}, job.guessed ? 'The AI could not work out which photos go together, so this is only a guess. Check each one.' : new Set(l.flatMap(photosOf)).size < 2 ? 'They were all in the same photo. Open What the app read to see each one.' : 'Check that the right photos are together. If one is in the wrong place, change what it goes with.') : h('p', {class: 'late'}, 'There was nothing to read in those photos. Try clearer, closer ones.'),
       l.map(g => h('section', {class: 'panel pile1'}, h('h3', {}, called(g)), h('ul', {class: 'shots two'}, g.has.map(x => piece(x)).filter(Boolean).map(p => card(p, g))), h('details', {}, h('summary', {}, 'What the app read'), g.has.map(x => h('p', {class: 'readout'}, piece(x)?.text || piece(x)?.dish || ''))))),
       loose.length ? h('section', {class: 'panel', id: 'pileloose'}, h('h3', {}, 'Left out'), h('ul', {class: 'shots two'}, loose.map(p => card(p, null)))) : null,
       empty.length ? h('section', {class: 'panel', id: 'pileempty'}, h('h3', {}, `No recipe in ${empty.length === 1 ? 'this one' : 'these'}`), h('ul', {class: 'shots'}, empty.map(p => h('li', {}, a.img(p.id, {small: true, alt: 'Photo with no recipe in it'}))))) : null,
@@ -149,5 +149,5 @@ Answer with only this JSON code block:
   }
   // A line for the Add a recipe page, when there is something to come back to.
   const waiting = () => !job.stage || finished() ? '' : busy ? busy : job.stage === 'read' ? 'Your photos are still being read' : `${count(todo().length, 'recipe')} still to check`;
-  return {view, take, fromFiles, waiting, done, putOff, clearDraft, place, ids: () => job.photos.map(p => p.id)};
+  return {view, free: () => !busy && (!job.stage || finished()), take, fromFiles, waiting, done, putOff, clearDraft, place, ids: () => job.photos.map(p => p.id)};
 };

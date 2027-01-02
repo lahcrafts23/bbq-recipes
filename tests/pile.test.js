@@ -41,5 +41,7 @@ const SAYS = {
   await p.goto('http://localhost:8163/#pile'); await p.click('#pilemore'); mode = 'one bad'; await (await choose('#pilepick')).setFiles(all); await p.waitForSelector('#pilebad'); await shot('166-bad'); mode = 'no group'; await p.click('#pilebad button'); await p.waitForSelector('text=this is only a guess'); a.equal(await p.locator('#pilebad').count(), 0); a.equal(await p.locator('.pile1').count(), 4);
   await p.click('#pileagain'); await p.waitForSelector('#pilefrom'); await p.click('.undo'); await p.waitForSelector('.pile1'); await p.click('#pileagain');
   // five or more picked on the photo page can be sorted there too
-  mode = ''; await p.goto('http://localhost:8163/#photos'); await (await choose('#fromgallery')).setFiles(all); await p.click('#sortpile'); await p.waitForSelector('#pilefound'); a.deepEqual(errs, []); console.log('pile ok'); await b.close(); srv.close();
+  mode = ''; await p.goto('http://localhost:8163/#photos'); await (await choose('#fromgallery')).setFiles(all); await p.click('#sortpile'); await p.waitForSelector('#pilefound'); // the ordinary photo button, with two recipes on the one photo: both come out
+  await p.click('#pileagain'); await c.route('**/api/read', r => r.fulfill({json: {text: 'Garlic butter\n\nIngredients\n100 g butter\n\nMethod\n1. Mash it.\nMORE RECIPES'}})); await p.goto('http://localhost:8163/#photos'); await (await choose('#fromgallery')).setFiles([all[1]]); await p.click('#readhere'); await p.waitForSelector('#pilefound >> text=Found 2 recipes'); await p.waitForSelector('text=all in the same photo'); await shot('167-two');
+  a.deepEqual(errs, []); console.log('pile ok'); await b.close(); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });
