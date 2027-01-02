@@ -223,3 +223,7 @@ progress{appearance:none;-webkit-appearance:none;height:8px;border:0;border-radi
 #waytop>details>summary{padding:11px 0}#waytop>details{border-bottom:0}
 #notestips{margin-top:18px}#notestips h3,#notestips h4{margin:0}#notestips p{margin:6px 0 0}#preview h4{margin-top:24px}
 #meatfor .sub{font-weight:400;margin-top:6px}
+.shots.two{grid-template-columns:repeat(2,minmax(0,1fr))}.shots.two .wide{grid-column:1/-1}.shots.two .field{margin:8px 0 0}.shots.two select{width:100%;min-width:0;text-overflow:ellipsis}.shots img.thumb{width:100%;height:130px}
+.pilepic{display:block;width:100%;padding:0;border:0;border-radius:0;background:none}.wide .pilepic img{height:auto;max-height:none;object-fit:contain}.readout{white-space:pre-wrap;overflow-wrap:anywhere}
+.pilerow{display:flex;align-items:center;gap:12px}.pilerow>.link:first-of-type{flex:1;text-align:left;overflow-wrap:anywhere}.pilerow img{flex:none;width:52px;height:52px;object-fit:cover}
+.pilepic img.thumb{object-position:top}

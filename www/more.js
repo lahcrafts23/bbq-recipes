@@ -215,7 +215,7 @@ window.More = a => {
   }
   // A photo added with a recipe that was then never saved is cleared away the next time the app opens.
   async function tidyPics() {
-    try { const used = new Set([...a.mine.keys()].flatMap(everyPic)); for (const d of Object.values(a.drafts())) [...arr(d?.food), ...arr(d?.from)].forEach(p => used.add(p));
+    try { const used = new Set([...a.mine.keys()].flatMap(everyPic)); for (const d of Object.values(a.drafts())) [...arr(d?.food), ...arr(d?.from)].forEach(p => used.add(p)); a.piled().forEach(p => used.add(p));
       const lost = (await a.allPicIds()).filter(p => p.startsWith('pd-') && !used.has(p)); if (lost.length) await a.save((_, s, k) => lost.forEach(p => k.delete(p))); } catch (e) { console.warn(e.message); }
   }
   // Photos everyone can see. They come from the shared recipes, so without internet they are left out.
@@ -706,7 +706,7 @@ window.More = a => {
   const VIEWS = {prices: prices.view, receipt: prices.viewReceipt, timers: viewTimers, shop: viewShop, cooks: viewCooks, meal: viewMeal, week: viewWeek, calendar: viewCalendar, plans: viewPlans, 'meal-add': viewMealAdd, coals: viewCoals, temps: viewTemps, have: viewHave};
   const TOOLS = [['shop', 'Shopping list'], ['meal', 'Plan a meal'], ['week', 'Planner'], ['timers', 'Timers'], ['have', 'What can I make?'], ['cooks', 'My cooks'], ['coals', 'BBQ guides']];
   return {weekLink, glance, photoOf: (pid, name) => pics.img(pid, {alt: `Your ${name}`}), meal, setMeal, timerTap, rearm, TWINS, tabs,
-    thumb: r => { const c = coverOf(r); return c ? pics.img(c, {small: true, alt: ''}) : theirs(r).length ? shot(theirs(r)[0], true, '') : null; }, picIds: everyPic, keepPages, newPics, pagesOf, tidyPics, tellBox, queue, sendPics,
+    img: (...x) => pics.img(...x), thumb: r => { const c = coverOf(r); return c ? pics.img(c, {small: true, alt: ''}) : theirs(r).length ? shot(theirs(r)[0], true, '') : null; }, picIds: everyPic, keepPages, newPics, pagesOf, tidyPics, tellBox, queue, sendPics,
     cover: r => { const c = coverOf(r); return c ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Your photo. Tap to change it.', onclick: () => go('pic-' + c)}, pics.img(c, {alt: `Your ${r.name}`})) : theirs(r).length ? h('button', {class: 'cover', id: 'cover', 'aria-label': 'Photo from someone who made it', onclick: () => go('shot-' + theirs(r)[0])}, shot(theirs(r)[0], false, r.name)) : null; },
     left: id => { if (cooking[id]) cooking[id].told = false; }, TOOLS, nudge, today, upTo, running, shopButton, lastTime, cooksOf, mealLink,
     toBuyCount: () => shop().filter(x => !x.done).length,
