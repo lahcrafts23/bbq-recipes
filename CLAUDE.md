@@ -24,3 +24,5 @@ The owner asked for this standing rule. Go through it before writing the feature
 Ingredients: every path that adds a recipe ends in `putSorted` or `saveTyped`, and both use `Sorter.lost` to notice ingredients that are missing or in the steps. Keep it that way for any new path, and add new layouts that fail to `tests/layouts.test.js`.
 
 Steps: a line only counts as a step if `Sorter.acts` says it tells you to do something. Lines that are taken the wrong way go in `tests/steps.txt`; fix the rule, not the one line.
+
+Chat: hashtags and lines such as "Save this one for later!" are taken out by `Sorter.noChat`, one sentence at a time. Anything missed, or wrongly taken out, goes in `tests/chat.txt`.

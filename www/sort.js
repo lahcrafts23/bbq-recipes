@@ -258,7 +258,7 @@
   function sort(text) {
     const out = {name: '', ing: '', steps: '', serves: null, prep: null, cook: null, total: null, heat: null, core: null, type: 'Other', left: []};
     const rows = []; let gap = false;
-    for (const raw of relax(String(text || '')).split('\n')) {
+    for (const raw of relax(noChat(text || '')).split('\n')) {
       let l = tidy(raw); if (!l) { gap = true; continue; } if (/\$/.test(l) && !/^\$/.test(l)) l = Calc.noPrice(l) || l;
       if (JUNK.test(strip(l)) || JUNK.test(l)) continue;
       // "Ingredients: 2 onions, salt" has its first line stuck to the heading
@@ -413,6 +413,20 @@
   // Words that describe a food are not something to do: "minced garlic", "toasted sesame oil", "chopped parsley", "salt to taste", "juice of 1 lemon".
   const SPAM = /\b(?:subscribe|follow (?:me|for|us)|link in|bio|dm me|website|www\.|full recipe|recipe by|save this|like and|comment (?:below|recipe|"|\u201c)|comment [A-Z]{3,})/i;
   const spam = t => SPAM.test(t) || /^\W*[#@]\w/.test(t);
+  // What a post says to its followers: hashtags, and sentences such as "Save this one for your next pasta night!". Each sentence is looked at by itself,
+  // so "Serve hot. Follow for more!" keeps its first half. Nothing that holds an amount, a time or a heat is taken out.
+  const CHAT = new RegExp('^(?:so |and |now |then |but |please |ps:? |(?:do not|don.?t) forget to |make sure (?:to|you) |be sure to |remember to )*(?:' + [
+    'save this(?: (?:one|recipe|post|video|reel|dish|meal|idea))(?: (?:for|to|now|so|and)\\b.*)?$', 'save this(?: (?:for|to) your\\b.*)?$', 'save (?:and|&|,) ?(?:share|follow|try|like).*', '(?:like|hit like|double tap)(?:,|,? and| &| this (?:one|recipe|post|video|reel)| for more| if you)\\b.*', 'share (?:this|it) (?:with (?:a|your|someone|anyone)|to your|recipe|post|video|reel)\\b.*', 'share with (?:a friend|friends|someone|your (?:friends|mates|family))\\b.*',
+    'follow$', 'follow (?:(?:me|us|for|along|my|our|and|if)\\b|@|&).*', 'subscribe\\b.*', 'tag (?:a|an|me|us|your|someone|somebody|the (?:person|friend))\\b.*', '(?:leave (?:a|me a) )?comments?\\b(?! on).*', 'drop (?:a|me a|your) (?:comment|like|heart|follow|emoji)\\b.*', 'dm (?:me|us|for)\\b.*', 'let (?:me|us) know\\b.*', 'tell (?:me|us) (?:in|what|if|how|below)\\b.*', 'turn on (?:post )?notifications\\b.*', 'check out (?:my|our|the (?:link|full|video|recipe))\\b.*', 'click (?:the )?link\\b.*', '(?:the )?link (?:is )?in\\b.*', '(?:the )?(?:full |whole |written )?recipe (?:is )?(?:below|down below|in (?:the |my |our )?(?:caption|comments?|bio|description|link)|on (?:the|my|our) (?:website|blog|page|channel))\\b.*', '(?:the )?full recipe\\b.*', 'see how we calculate\\b.*',
+    'would you (?:try|eat|make|smash|cook|like)\\b.*\\?', 'who(?:.s|se| is| else| wants| would| loves)\\b.*\\?', 'have you (?:ever |tried ).*\\?', 'what (?:are|do|would|should) (?:you|i|we)\\b.*(?:think|make|making|cook|cooking|next|try|eat|eating|rate).*\\?', 'which (?:one )?(?:would|do|are|is) you.*\\?', 'you(?:.ll| will|.re going to| are going to) (?:love|thank|want to save)\\b.*', 'you (?:need|have|got) to (?:try|make) this\\b.*', 'thank me later\\b.*', '(?:try|make) this (?:one )?(?:tonight|this week(?:end)?|and (?:let|tell|tag|thank))\\b.*', 'this (?:one|recipe) is (?:a (?:must|keeper|winner|banger)|so good|unreal|insane|next level)\\b.*', '(?:paid )?(?:ad|advert|partnership|sponsored|gifted)(?: with\\b.*)?$', '(?:credit|via|\ud83d\udcf8|\ud83c\udfa5)\\W*@.*', '(?:@[\\w.]+\\s*(?:and|&|,)?\\s*)+$'].join('|') + ')', 'iu');
+  const PICT = '[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\u{1F1E6}-\\u{1F1FF}\\uFE0F\\u200D\\u20E3]';
+  const noChat = t => String(t ?? '').split('\n').map(line => {
+    if (!/[#@!?]|\p{Extended_Pictographic}|\b(?:save|follow|subscribe|comment|tag|share|link|recipe|like|love|know|calculate|ad|sponsored|gifted|thank|dm|try)\b/iu.test(line)) return line;
+    const l = line.replace(/(?:(?:^|(?<=[\s\p{P}\p{S}])|(?<=#[\p{L}\d_]{2,40}))#(?=[\p{L}\d_]*\p{L}{2})[\p{L}\d_]+[\s,.]*)+$/u, '').replace(/(^|[\s(])#(?=\p{L}{2})/gu, '$1'), parts = l.split(new RegExp(`(?<=[.!?\u2026]["\u201d)]?|${PICT})\\s+(?=\\S)`, 'u'));
+    const ends = new RegExp(`^(?:${PICT}|\\s|[-*\u2022\u00b7>]|\\d{1,2}[.)]\\s)+|(?:${PICT}|\\s)+$`, 'gu'), talk = s => { const c = s.replace(ends, '').replace(/[.!\u2026\s]+$/, '').replace(new RegExp(`(?:${PICT}|\\s)+$`, 'u'), ''); return !c || CHAT.test(c) && !/\d\s?(?:\u00b0|[cf]\b|g\b|kg\b|ml\b|l\b|min|hour|tsp|tbsp|cups?\b)/i.test(c); };
+    const keep = parts.filter(s => !talk(s)); if (keep.length === parts.length && l === line) return line;
+    return keep.join(' ').replace(new RegExp(`(?:${PICT}|\\s)+$`, 'u'), '');
+  }).filter((x, n, all) => x.trim() || all.length === 1 || !String(t).split('\n')[n].trim()).join('\n');
   const plain = t => strip(t).replace(/[.!]+$/, '').replace(/\([^)]*\)/g, ' ').replace(/^((?:\S+\s*){1,6}),\s*(?:(?:very |finely|thinly|roughly|coarsely|lightly|freshly) ?)*(?:cut|torn|\w+ed|skin(?:less)?|bone(?:less)?|at room)\b.*$/i, '$1').replace(/\b(?:a |one )?(?:big |small |good |generous )?(?:pinch(?:es)?|dash|splash|drizzle|squeeze|sprinkle|knob|handful) of\b|\b(?:on|for the) top\b|\bto season\b|^(?:cooking|frying|baking|rolling|whipping|serving)(?= \p{L})|^(?:low|medium|high|medium[- ]high|medium[- ]low) heat$/giu, ' ').replace(/\b(?:to taste|for (?:serving|garnish|frying)|to (?:serve|garnish)|juice of|zest of|half an?|a pinch of)\b/gi, ' ').replace(/\b(?:\w+ed|ground|fresh|dry|minced|dried|rub|zest|juice|mince|half|stock)\b(?=\s+\p{L})/giu, ' ').replace(/\b(?:rub|zest|juice|mince|glaze|seasoning)\s*$/i, 'sauce');
   const acts = t => { const l = plain(t); return !scrap(t) && !spam(t) && !foodName(t) && (DOING.test(l) || /^(?:zest|glaze|(?:dry )?rub|juice|mince|butter|salt|oil|flour|pepper)\s+(?:the|it|your|both|all|each)\b/i.test(strip(t)) || /^(?:(?:dry )?rub|juice)\s+(?!(?:of|and|or|from|mix|ingredients)\b)\p{L}/iu.test(strip(t)) || /\d\s?\u00b0?\s?[cf]?\b.*\d\s?(?:min|h(?:ou)?r)/i.test(t) || LINKS.test(l) && l.split(/\s+/).length > 4 || /^(?:bbq|barbecue|air ?fry|slow cooker|oven|fridge)\b.*\d|^(?:in(?:to)?|on(?:to)?) the \w+/i.test(l)); };
   const amounts = t => (String(t).replace(/\([^)]*\)/g, '').match(/(?:^|\s)\d[\d.,\/]*(?:\s\d\/\d)?\s?\p{L}/gu) || []).length;
@@ -490,6 +504,6 @@
   function enoughFor(name, ing) {
     const l = makes(name) ? meatIn(ing).filter(i => i.amount) : []; return l.length === 1 ? `Written for ${Calc.amount(l[0], 1)} ${l[0].item}.` : '';
   }
-  const api = {nameFor, mixOnly, meatFor, forLine, FLESH, spam, amounts, acts, onlyFood, settle, makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
+  const api = {noChat, nameFor, mixOnly, meatFor, forLine, FLESH, spam, amounts, acts, onlyFood, settle, makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);
