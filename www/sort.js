@@ -33,11 +33,16 @@
   const numbered = t => /^(?:step\s*)?\d{1,2}\s*(?:[.):]\s+|[.)](?=[A-Z]))\S/i.test(t) || /^step\s*\d{1,2}\b/i.test(t);
   const isAmount = t => (new RegExp(`^${Q}`).test(t) && !numbered(t) && !/^\d+\s*(?:hours?|hrs?|minutes?|mins?|°)/i.test(t)) || /^(?:a |an |one |two |three |half )(?:\w+ )?(?:pinch|handful|splash|drizzle|dash|knob|bunch|few|couple|squeeze|sprinkle|cup|clove)/i.test(t) || amountLast.test(t);
   const sentence = t => t.length > 90 || (/[.!]$/.test(t) && t.split(' ').length > 4);
+  // "Brown sugar substitute", "Top sirloin steak" and "Sprinkle of salt" name a food, though they start with a cooking word. "Chop onion" is something to do.
+  const NAMED = 'beef|pork|lamb|chicken|turkey|duck|ham|salmon|fish|veges?|vegetables|potato(?:es)?|kumara|peanuts|almonds|garlic|capsicums?|peppers';
+  const NAMES = new RegExp('^(?:' + ['brown\\s+(?:sugar|rice|onions?|lentils|butter|bread|mustard|vinegar|mushrooms|flour|eggs?|gravy|sauce|basmati)', 'top\\s*(?:sirloin|side|round|rump|loin)', `roast\\s+(?:${NAMED})`, `smoke\\s+powder`, `stir[- ]fry\\s+(?:sauce|mix|noodles|kit|strips|${NAMED})`, 'cool\\s*whip', 'warm\\s+(?:water|milk)', 'cold\\s+water', 'set\\s+yogh?urt', 'freeze[- ]dried', '(?:cut|slice|sliced)\\s+(?:green\\s+beans|beans|corn|bread|cheese|ham)', '(?:season|grill|dip|rub|mash|toast|wrap|coat|spread|marinade|bake)\\s+(?:all|salt|seasoning|mix|bread)',
+    '(?:drizzle|sprinkle|blend|mix|dash|pinch|squeeze|splash|knob|handful|spread|drop|grind|layer|slice)s?\\s+of', '(?:(?:nut|cheese|sandwich|chocolate)\\s+)?(?:spread|mash|toast|wraps?|rolls?|sprinkles|stuffing|filling|garnish|dressing|glaze|(?:dry\\s+)?rub)$', '(?:boiling|cooking|frying|baking|melting|whipping|coating|dipping|dressing|seasoning|stuffing|stewing|roasting|smoking|finishing|pickling|grilling)(?=\\s|$)', '(?:roasted|smoked|toasted|sliced|diced|chopped|crushed|cooked|whipped|chilled|drained|beaten|boiled|baked|fried|grilled|mashed|glazed|steamed|peeled|blended|melted|mixed|seasoned|shredded|pulled|dried|rolled|creamed|stuffed|rubbed|cured|poached|scrambled|pressed|marinated|wrapped)(?=\\s)'].join('|') + ')', 'i');
+  const foodName = t => { const l = bare(t); return l.split(/\s+/).length < 10 && !/[.!]\s*$/.test(t) && !/\d/.test(l) && NAMES.test(l) && !/\b(?:the|it|them|until|in|on|into|onto|over|with|to|for|and|then|minutes?|well|both|sides|together|gently|aside|off|up)\b/i.test(l); };
   function looks(raw) {
     const t = strip(raw);
     if (numbered(t)) return 'step';
     if (isAmount(t)) return t.length > 130 ? 'step' : 'ing';
-    if (VERB.test(t) && t.split(' ').length > 2) return 'step';
+    if (VERB.test(t) && t.split(' ').length > 2 && !foodName(t)) return 'step';
     if (/\b(?:to taste|for (?:serving|garnish|frying|greasing|dusting)|to serve|optional\)?)$/i.test(t) && t.length < 80) return 'ing';
     return sentence(t) ? 'prose' : bullet(raw) && t.length < 60 ? 'ing' : '';
   }
@@ -250,8 +255,6 @@
     return {title, lead, text: cap(t), list};
   }
 
-  // "Top sirloin steak" and "Roast beef" name a food. "Chop onion" and "Heat oil" are things to do.
-  const plainFood = t => /^(?:top|roast(?:ed)?|seasoning|dressing|dipping|rubbed|smoked|toasted|sliced|diced|chopped|crushed|cooked|whipp(?:ed|ing)|frying|steak|cutlets?|stir.fry|baking|cooking|rub|chilled|drained|beaten|boiled|baked|fried|grilled|mashed|glazed|coating|warmed|steamed|peeled|blended|wrappers?|toast)\s+(?!(?:the|it|them|all|until|for|in|on|over|with|to|up|into)\b)\S/i.test(t);
   function sort(text) {
     const out = {name: '', ing: '', steps: '', serves: null, prep: null, cook: null, total: null, heat: null, core: null, type: 'Other', left: []};
     const rows = []; let gap = false;
@@ -302,7 +305,9 @@
       const t = strip(r.l), next = live[i + 1], look = looks(r.l);
       const title = (Calc.isPart(t) && where !== 'steps' && next && !next.head && looks(next.l) === 'ing') || !isAmount(t) && t.length < 45 && t.split(' ').length <= 6 && !/[.!,]$/.test(t) && (/:$/.test(t) || (/^for (?:the |a )?\w/i.test(t) || PART.test(t)) && (r.gap || /^for the/i.test(t)) && !bullet(r.l) && next && !next.head && looks(next.l) === 'ing' && !next.gap);
       let to = where; const lone = where === 'ing' && r.gap && !bullet(r.l) && next && !next.head && bullet(next.l) && !isAmount(t) && t.length < 60;       // a plain line above a bulleted list
-      if (where === 'ing' && !hasSteps && (look === 'step' || look === 'prose') && !(t.split(/\s+/).length < 6 && !/[.!]$|\d/.test(t) && !numbered(t) && plainFood(t))) { to = where = 'steps'; }
+      // A short line with more food listed after it is still part of the list, whatever word it starts with.
+      const among = look === 'step' && !numbered(t) && t.split(/\s+/).length < 6 && !/[.!,:]$|\d|\b(?:the|it|them|until|in|on|into|over|with|to|for)\b/i.test(t) && live.slice(i + 1).some((x, k, rest) => !rest.slice(0, k + 1).some(y => y.head) && !looks(x.l) && !VERB.test(strip(x.l)) && !/[.!:]$/.test(x.l) && strip(x.l).split(/\s+/).length < 5 && EDIBLE.test(x.l));
+      if (where === 'ing' && !hasSteps && !among && (look === 'step' || look === 'prose')) { to = where = 'steps'; }
       else if (where === 'steps' && !hasIng && look === 'ing' && !steps.length) to = 'ing';
       else if (!where) to = title ? 'ing' : hasIng && hasSteps ? 'left' : hasIng ? 'left' : look === 'ing' ? 'ing' : hasSteps ? 'left' : look === 'step' ? 'steps' : look === 'prose' ? (steps.length || ing.length ? 'steps' : 'left') : ing.length && !steps.length ? 'ing' : steps.length ? 'steps' : 'left';
       if (to === 'junk') { if (t.length > 70) out.left.push(t); return; }
@@ -381,13 +386,14 @@
   function lost(ing, steps, whole = '', left = []) {
     const list = Calc.ingredients(ing), n = list.length, said = Calc.lines(steps).filter(s => !/^(?:notes?|tips?)\b/i.test(s)), lines = [...said, ...left], have = String(ing).toLowerCase();
     if (!n) return said.length > 0 || (String(whole).match(/\p{L}/gu) || []).length > 30;
+    if (n > 2 && said.length && !said.some(acts) && said.some(s => s.split(/\s+/).length > 5 && EDIBLE.test(s))) return true;      // steps that only name food, run together
     if (n === 1 && said.length && whole && !/^\W*ingredients\b/im.test(whole)) return true;
     const known = t => (t.toLowerCase().match(/[a-z]{3,}/g) || []).some(w => have.includes(w.length > 4 ? w.replace(/(?:es|s)$/, '') : w));
     const loose = lines.map(strip).filter(s => s.length < 70 && !VERB.test(s) && !/[.!]$/.test(s) && !known(s));
     if (loose.filter(s => isAmount(s) && EDIBLE.test(s)).length > 1 || loose.filter(s => EDIBLE.test(s) && s.split(' ').length < 4).length > 1) return true;
     for (const s of lines.flatMap(sentences)) { if (SERVING.test(s)) continue; const l = items(s).slice(VERB.test(strip(s)) ? 1 : 0).filter(x => x.split(' ').length < 4 && !VERB.test(x)), miss = l.filter(x => EDIBLE.test(x) && !known(x)).length; if (miss > 3 || miss > 2 && n < 3) return true; }
-    const acts = Calc.lines(ing).map(strip).filter(t => VERB.test(t) && t.split(' ').length > 2 && !isAmount(t)).length;
-    return acts > 1 || !said.length && String(whole).length > String(ing).length + 60;
+    const doing = Calc.lines(ing).map(strip).filter(t => VERB.test(t) && t.split(' ').length > 2 && !isAmount(t) && !foodName(t)).length;
+    return doing > 1 || !said.length && String(whole).length > String(ing).length + 60;
   }
   // The best that can be done without internet: things named in a row, or with an amount, are ingredients.
   function listed(text) {
@@ -408,7 +414,7 @@
   const SPAM = /\b(?:subscribe|follow (?:me|for|us)|link in|bio|dm me|website|www\.|full recipe|recipe by|save this|like and|comment (?:below|recipe|"|\u201c)|comment [A-Z]{3,})/i;
   const spam = t => SPAM.test(t) || /^\W*[#@]\w/.test(t);
   const plain = t => strip(t).replace(/[.!]+$/, '').replace(/\([^)]*\)/g, ' ').replace(/^((?:\S+\s*){1,6}),\s*(?:(?:very |finely|thinly|roughly|coarsely|lightly|freshly) ?)*(?:cut|torn|\w+ed|skin(?:less)?|bone(?:less)?|at room)\b.*$/i, '$1').replace(/\b(?:a |one )?(?:big |small |good |generous )?(?:pinch(?:es)?|dash|splash|drizzle|squeeze|sprinkle|knob|handful) of\b|\b(?:on|for the) top\b|\bto season\b|^(?:cooking|frying|baking|rolling|whipping|serving)(?= \p{L})|^(?:low|medium|high|medium[- ]high|medium[- ]low) heat$/giu, ' ').replace(/\b(?:to taste|for (?:serving|garnish|frying)|to (?:serve|garnish)|juice of|zest of|half an?|a pinch of)\b/gi, ' ').replace(/\b(?:\w+ed|ground|fresh|dry|minced|dried|rub|zest|juice|mince|half|stock)\b(?=\s+\p{L})/giu, ' ').replace(/\b(?:rub|zest|juice|mince|glaze|seasoning)\s*$/i, 'sauce');
-  const acts = t => { const l = plain(t); return !scrap(t) && !spam(t) && (DOING.test(l) || /^(?:zest|glaze|(?:dry )?rub|juice|mince|butter|salt|oil|flour|pepper)\s+(?:the|it|your|both|all|each)\b/i.test(strip(t)) || /^(?:(?:dry )?rub|juice)\s+(?!(?:of|and|or|from|mix|ingredients)\b)\p{L}/iu.test(strip(t)) || /\d\s?\u00b0?\s?[cf]?\b.*\d\s?(?:min|h(?:ou)?r)/i.test(t) || LINKS.test(l) && l.split(/\s+/).length > 4 || /^(?:bbq|barbecue|air ?fry|slow cooker|oven|fridge)\b.*\d|^(?:in(?:to)?|on(?:to)?) the \w+/i.test(l)); };
+  const acts = t => { const l = plain(t); return !scrap(t) && !spam(t) && !foodName(t) && (DOING.test(l) || /^(?:zest|glaze|(?:dry )?rub|juice|mince|butter|salt|oil|flour|pepper)\s+(?:the|it|your|both|all|each)\b/i.test(strip(t)) || /^(?:(?:dry )?rub|juice)\s+(?!(?:of|and|or|from|mix|ingredients)\b)\p{L}/iu.test(strip(t)) || /\d\s?\u00b0?\s?[cf]?\b.*\d\s?(?:min|h(?:ou)?r)/i.test(t) || LINKS.test(l) && l.split(/\s+/).length > 4 || /^(?:bbq|barbecue|air ?fry|slow cooker|oven|fridge)\b.*\d|^(?:in(?:to)?|on(?:to)?) the \w+/i.test(l)); };
   const amounts = t => (String(t).replace(/\([^)]*\)/g, '').match(/(?:^|\s)\d[\d.,\/]*(?:\s\d\/\d)?\s?\p{L}/gu) || []).length;
   function onlyFood(t) {
     const s = strip(t); if (spam(t) || /\b(?:marinade|recipe|ingredients?)\W*$/i.test(s)) return false; if (/^(?:notes?|tips?|optional)\b/i.test(s) || acts(t) || LINKS.test(plain(t)) || /^(?:salt|butter|flour|oil|pepper|water)\s+(?!(?:and|or|&)\b)\w+/i.test(s) && FLESH.test(s)) return false;
@@ -419,7 +425,7 @@
   function settle(ing, steps) {
     const all = Calc.lines(steps), has = new Set(Calc.ingredients(ing).map(i => i.item.toLowerCase())), method = all.some(acts);
     // In a real method, food on a line of its own may be part of it: a list under "Whisk together:", or a title. Only something the ingredients do not have is moved.
-    const stray = (t, n) => onlyFood(t) && (!method || !/[:,]$/.test(all[n - 1] || '') && !onlyFood(all[n - 1] || '') && !(/^(?:\p{Lu}[\p{L}'-]*\s*){2,}$/u.test(t)) && !Calc.ingredients(t).some(i => has.has(i.item.toLowerCase())));
+    const stray = (t, n) => onlyFood(t) && !(method && foodName(t)) && (!method || !/[:,]$/.test(all[n - 1] || '') && !onlyFood(all[n - 1] || '') && !(/^(?:\p{Lu}[\p{L}'-]*\s*){2,}$/u.test(t)) && !Calc.ingredients(t).some(i => has.has(i.item.toLowerCase())));
     // Several in a row are sorted into headings by the AI when a lot is missing. Otherwise each goes on its own line.
     const gone = lost(ing, steps), food = all.filter(stray).filter(t => !gone || items(t).length < 3); if (!food.length) return {ing, steps, moved: 0};
     const add = food.flatMap(t => items(t).length > 2 ? items(t) : [strip(t).replace(/[.!]+$/, '').trim()]).filter(t => !Calc.ingredients(t).every(i => has.has(i.item.toLowerCase())));

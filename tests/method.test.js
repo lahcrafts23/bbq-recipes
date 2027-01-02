@@ -42,4 +42,5 @@ const way = (n, i) => { const m = plan(n, i); a(m, n); return {...m, text: m.ste
   m = way('Sticky pork ribs', ['2 racks pork ribs', '3 tbsp pork rub', 'Glaze:', '100 ml bbq sauce']); a.match(m.text, /Wrap the ribs tightly/); a.match(m.text, /Brush the barbecue sauce/); }
 // whatever it writes, chicken and mince are never left under 74
 for (const [n, i] of [['Smoked chicken breasts', ['1 kg chicken breasts', '1 tsp salt']], ['Chicken nibbles', ['1 kg chicken nibbles', '2 tbsp chicken rub']], ['Roast chicken', ['1.6 kg whole chicken', '1 tsp salt']], ['Turkey', ['5 kg whole turkey', '100 g butter']], ['Jerk chicken on charcoal', ['1.6 kg whole chicken', '2 tbsp jerk seasoning']], ['Beef burgers', ['500 g beef mince', '4 buns']]]) a(way(n, i).core >= 74, n);
+{ const m = way('Korean fried chicken', ['600 g chicken thighs', '20 g plain flour', '30 g whey protein', '30 g corn flakes', '1 egg', '45 ml soy sauce', '1 tbsp sesame seeds']); a.match(m.text, /coat well in the plain flour, the whey protein and the corn flakes/); a(!/Cook the corn flakes/.test(m.text)); }
 console.log('method ok');

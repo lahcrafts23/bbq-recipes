@@ -1203,7 +1203,8 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['A photo that only shows the ingredients, each with its name under it, is now read as a recipe. The app then works out the name, amounts and steps.']],
+  ['This version', ['Ingredients that start with a cooking word, such as brown sugar or roast beef, stay in the ingredients. They are no longer taken for steps.']],
+  ['Build 122', ['A photo that only shows the ingredients, each with its name under it, is now read as a recipe. The app then works out the name, amounts and steps.']],
   ['Build 120', ['Simple methods written without the AI are much better. They now know how to cook brisket, pulled meat, ribs, pork belly, steak, wings, souvla, kebabs, roasts, pies and corned beef, on the barbecue or in the oven.']],
   ['Build 119', ['Simple methods written without the AI always have something to simmer, and food served on bread is no longer taken for baking.']],
   ['Build 118', ['When the free AI is used up you can still add a recipe. The app writes a simple method itself, then the AI checks it again when it is back and everyone gets the better version. You can go back to your first one.']],
