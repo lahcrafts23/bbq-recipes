@@ -112,6 +112,7 @@ function mended(r) {
       raw: r.raw ? {ing: str(r.raw.ing).split('\n').map(Calc.noPrice).join('\n'), steps: str(r.raw.steps).split('\n').filter(s => !/^see how we calculate/i.test(s)).join('\n')} : r.raw};
   }
   if (r.id === 'tmy83e3qeeoft00') r = {...r, name: r.name === 'Go Back' ? 'Creamy Garlic Chicken' : r.name, type: r.type === 'Other' ? 'Chicken' : r.type};      // the site's button was taken for the name
+  if (r.typed === true && Calc.MEATS.includes(r.type) && Sorter.makes(str(r.name))) r = {...r, type: Sorter.type(str(r.name), str(r.raw?.ing))};      // a chicken marinade is a marinade, not a chicken dinner
   if (r.typed === true) {       // titles such as "Make the sauce" go with the step they are for
     const st = arr(r.steps).map(str).filter(Boolean), p = Sorter.parts(st);
     if (p.length < st.length) { const g = arr(r.gaps?.photo), full = g.length === st.length, steps = p.map(x => x.t); r = {...r, steps, raw: r.raw ? {...r.raw, steps: steps.join('\n')} : r.raw, gaps: {...r.gaps, photo: full ? p.map(x => x.at.every(n => g[n] != null) ? x.at.reduce((s, n) => s + g[n], 0) : null) : null}}; }
@@ -141,6 +142,12 @@ function noChat(r) {
   if (r.typed !== true || !now.some(Boolean) || now.every((s, n) => s === st[n]) && (!raw || raw.ing === str(r.raw.ing))) return r;
   const g = arr(r.gaps?.photo), ok = g.length === st.length; return {...r, steps: now.filter(Boolean), raw: raw && {ing: raw.ing, steps: now.filter(Boolean).join('\n')}, ingredients: arr(r.ingredients).map(i => i && str(i.item) ? {...i, item: f(i.item) || str(i.item)} : i), gaps: {...r.gaps, photo: ok ? g.filter((_, n) => now[n]) : null}};
 }
+// A marinade, rub or dressing is not cooked, so it has no heat or meat temperature. A sauce only has them if its own steps do.
+const UNCOOKED = /^(?:marinade|rub|brine|dressing|mayo|aioli|seasoning)$/, uncooked = name => UNCOOKED.test(Sorter.makes(str(name)));
+function noHeat(r) {
+  if (r.typed !== true || !['Rubs', 'Sauces and marinades'].includes(r.type)) return r; const raw = uncooked(r.name);
+  return {...r, ...(raw || !arr(r.steps).some(s => /\d\s?°|\boven\b|\bsmoke/i.test(str(s))) ? {cookTempC: null} : {}), ...(raw || !arr(r.ingredients).some(i => Sorter.FLESH.test(str(i?.item))) ? {coreTempC: null} : {}), ...(raw ? {cookMin: null, timesGuess: str(r.timesGuess).replace('c', '')} : {})};
+}
 function foodFromSteps(r) {
   if (r.typed !== true || !r.raw || arr(r.steps).some(s => Sorter.acts(str(s)))) return r; const x = Sorter.settle(str(r.raw.ing), arr(r.steps).map(str).join('\n')); if (!x.moved) return r;
   return {...r, ingredients: [...arr(r.ingredients), ...Calc.ingredients(x.add.join('\n')).map(i => ({...i, main: false}))], steps: Calc.lines(x.steps), raw: {ing: x.ing, steps: x.steps}, gaps: {...r.gaps, photo: null}};
@@ -152,7 +159,7 @@ function justSauce(r) {
 }
 function clean(r) {
   if (!r || typeof r !== 'object' || !str(r.id) || !/^[\w-]{1,80}$/.test(r.id) || !str(r.name)) return null;
-  r = foodFromSteps(justSauce(spelled(noChat(mended(r)))));
+  r = noHeat(foodFromSteps(justSauce(spelled(noChat(mended(r))))));
   const ver = v => v && (str(v.setup) || arr(v.steps).length) ? {setup: str(v.setup), steps: arr(v.steps).map(str).filter(Boolean), tempC: num(v.tempC), minutes: num(v.minutes), note: str(v.note)} : null;
   return Calc.withServes(Calc.withMsg(Calc.justRub(reword({id: r.id, msg: r.msg === true, name: str(r.name), nameSuggested: !!r.nameSuggested, type: TYPES.includes(r.type) ? r.type : 'Other',
     serves: num(r.serves), servesGuess: r.servesGuess === true && !!num(r.serves), meatGrams: num(r.meatGrams), timesGuess: /^(?:c|p|cp)$/.test(r.timesGuess) ? r.timesGuess : '', prepMin: num(r.prepMin), cookMin: num(r.cookMin), cookTempC: num(r.cookTempC), coreTempC: num(r.coreTempC), timedGrams: num(r.timedGrams),
@@ -1209,7 +1216,8 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Pictures, links and pasted words with a set of recipes, such as "6 steak dinners", are split into separate recipes. If the app misses one, tap This is more than one recipe.']],
+  ['This version', ['Marinades, sauces and drinks each have their own choice under What do you feel like?', 'Marinades, rubs and sauces no longer show a cooking heat or a meat temperature.']],
+  ['Build 129', ['Pictures, links and pasted words with a set of recipes, such as "6 steak dinners", are split into separate recipes. If the app misses one, tap This is more than one recipe.']],
   ['Build 128', ['A photo with several recipes on it now gives you all of them, not only the first. You check and publish each one.']],
   ['Build 126', ['Hashtags and chat from a post, such as "Save this one for later!", no longer end up in the steps. They are taken out of recipes already added too.']],
   ['Build 125', ['Add a whole lot of recipe photos in one go. In Add a recipe, tap Lots of photos at once. The app reads them and works out which ones go together, then you check each recipe.']],
@@ -1575,7 +1583,7 @@ function viewAdd(r) {
     area('tips', 'Notes and tips (optional)', 'Such as: this marinade is enough for 500 g of chicken', 2, () => {}), h('p', {class: 'sub'}, share && !r ? 'Shows near the top of the recipe, above the ingredients, and everyone can see it.' : 'Shows near the top of the recipe, above the ingredients.'),
     r || !db ? null : more.newPics(d),
     h('details', {id: 'optional', class: 'optional', ...(r ? {open: ''} : {})}, h('summary', {}, 'People, times, heat and section (optional)'), h('div', {}, pick('section', 'Section', [r ? ['keep', 'Leave it where it is'] : ['auto', 'Choose for me'], ...sections().map(s => [s.id, s.name])]), pick('type', 'Type', TYPES.map(t => [t, t === 'Bread and sweets' ? 'Baking and sweets' : t]), () => { d.chose = true; }),
-    h('div', {class: 'pair'}, box('serves', 'How many people', 'Such as 6', {inputmode: 'decimal'}), box('prep', 'Prep time', 'Such as 20 min'), box('cook', 'Cook time', 'Such as 2 h 30'), box('heat', 'Heat in \u00b0C', 'Such as 120', {inputmode: 'decimal'}), box('core', 'Meat temperature in \u00b0C', 'Such as 95', {inputmode: 'decimal'})))),
+    h('div', {class: 'pair'}, box('serves', 'How many people', 'Such as 6', {inputmode: 'decimal'}), box('prep', 'Prep time', 'Such as 20 min'), box('cook', 'Cook time', 'Such as 2 h 30'), ...(uncooked(d.name) ? [] : [box('heat', 'Heat in \u00b0C', 'Such as 120', {inputmode: 'decimal'}), box('core', 'Meat temperature in \u00b0C', 'Such as 95', {inputmode: 'decimal'})])))),
     h('div', {class: 'row', style: 'margin-top:18px'}, h('button', {class: 'main', id: 'add-save', onclick: () => saveTyped(r)}, r ? 'Save recipe' : 'Next: check it'), h('button', {class: 'link', onclick: () => { const was = drafts[key]; delete drafts[key]; keepDraft(); if (r) history.back(); else { draw(true); scrollTo(0, 0); } say(r ? 'Your changes were not saved.' : 'Cleared.', false, () => { drafts[key] = was; keepDraft(); if (r) location.hash = 'edit-' + r.id; else draw(true); }); }}, r ? 'Cancel' : 'Clear it')),
   ];
   const head = [h('h2', {}, r ? 'Edit recipe' : 'Add a recipe'), WEB && !db ? h('p', {class: 'panel', id: 'nosave'}, 'This browser is blocking saved data, so your recipe will be lost when you close the page. Try a normal tab, not a private one.') : who ? h('p', {}, who) : null];
@@ -2023,7 +2031,7 @@ opened.then(async () => {
   const broken = [];      // one recipe saved badly must never stop the others opening. It is left as it is in storage
   for (const r of await all('recipes')) try {
     if (locked(r.id)) continue;
-    const was = r.steps.length; recipes.set(r.id, Calc.withServes(my(r.id).ask ? reword(r) : Calc.withMsg(Calc.justRub(reword(noChat(mended(r)))))));
+    const was = r.steps.length; recipes.set(r.id, Calc.withServes(my(r.id).ask ? reword(r) : Calc.withMsg(Calc.justRub(reword(noHeat(noChat(mended(r))))))));
     recipes.set(r.id, withLost(recipes.get(r.id)));
     if (r.steps.length !== was && my(r.id).plan) mine.set(r.id, {...my(r.id), plan: null});      // a plan made for steps that are gone
   } catch (e) { console.warn('recipe', r?.id, e.message); let x = null; try { x = clean(r); } catch {} if (x) recipes.set(x.id, x); else { recipes.delete(r.id); broken.push(r); } }

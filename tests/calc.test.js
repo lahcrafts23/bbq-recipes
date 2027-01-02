@@ -82,4 +82,6 @@ a.equal(c.section({name: 'Fried chicken sliders', type: 'Chicken', steps: ['Preh
 a.equal(c.section({name: 'Satay sauce', type: 'Sauces and marinades', typed: true, steps: ['Simmer for 5 min.']}), 'dinner'); a.equal(c.section({name: 'Rib Glaze', type: 'Sauces and marinades', steps: ['Mix.']}), 'charcoal');
 a.equal(c.cookedOn({name: 'Roast', type: 'Beef', steps: ['Roast in the oven for 1 hour.']}), 'oven'); a.equal(c.cookedOn({name: 'Dumplings', type: 'Pork', steps: ['Fry in a pan.']}), 'stove');
 a.equal(c.cookIn({name: 'Belly bites', type: 'Pork', steps: ['Smoke at 120 °C for 3 hours.', 'Toss in the honey.', 'Back on the smoker for 1 hour until sticky.', 'Rest for 10 minutes.']}), 240);
+{ const f = (name, type) => c.foodsOf({name, type, ingredients: [], steps: []}); a.deepEqual(f('Jerk Chicken Marinade', 'Sauces and marinades'), ['Marinades']); a.deepEqual(f('Chimichurri', 'Sauces and marinades'), ['Sauces']); a.deepEqual(f('Party Punch', 'Other'), ['Drinks']); }
+a.equal(c.withServes({name: 'Tandoori marinade', type: 'Sauces and marinades', tips: 'This marinade is for 500g of chicken', ingredients: [{item: 'yoghurt', amount: 200, unit: 'g', grams: 200}], steps: []}).serves, 3);
 console.log('calc ok');

@@ -300,11 +300,13 @@
     return i.amount * (ONE.find(([re]) => re.test(t))?.[1] || 0);
   }
   function withServes(r) { return withTimes(feeds(r)); }
+  // The meat a marinade is for, as its note says: "This marinade is for 500 g of chicken".
+  const forMeat = r => { const m = /(\d+(?:[.,]\d+)?)\s?(k?g)\b[^.\n]{0,40}?\b(?:chicken|beef|pork|lamb|steaks?|ribs|wings|thighs?|breasts?|fish|salmon|prawns?|meat|venison)\b/i.exec(r.tips || ''); return m ? parseFloat(m[1].replace(',', '.')) * (/k/i.test(m[2]) ? 1000 : 1) : 0; };
   function feeds(r) {
     if (r.serves && !r.servesGuess || r.type === 'Rubs' || /\b(rub|seasoning|tallow|lard|dripping|stock|broth|brine)\b/i.test(r.name)) return r;
     const list = r.ingredients || [], main = list.filter(i => i.main).reduce((s, i) => s + (i.grams || 0), 0), known = list.reduce((s, i) => s + (i.grams || 0), 0), all = list.reduce((s, i) => s + weighs(i), 0), {dish} = kindOf(r);
     const n = dish === 'Main meals' && (r.meatGrams || main) ? Math.max((r.meatGrams || main) / rawEach(r), all / 400) : !all ? 0 : dish === 'Drinks and preserves' ? list.filter(i => unitOf(i.unit) === 'ml' || unitOf(i.unit) === 'l').reduce((s, i) => s + i.amount * (unitOf(i.unit) === 'l' ? 1000 : 1), 0) / (/wine/i.test(r.name) ? 150 : 250)
-      : r.type === 'Sauces and marinades' ? (known || all) / 60 : r.type === 'Bread and sweets' ? (known || all) / 100 : r.type === 'Sides and salads' ? all / 200 : all / 350;
+      : r.type === 'Sauces and marinades' ? forMeat(r) / 180 || (known || all) / 60 : r.type === 'Bread and sweets' ? (known || all) / 100 : r.type === 'Sides and salads' ? all / 200 : all / 350;
     if (list.length) { r.serves = Math.min(500, Math.max(1, Math.round(n > 0 && all >= 100 ? n : 4))); r.servesGuess = true; }      // nothing to go by: most recipes feed four
     return r;
   }
@@ -375,12 +377,13 @@
     const t = totalMin(r); if (!t || ['Rubs', 'Sauces and marinades'].includes(r.type) || kindOf(r).dish === 'Drinks and preserves') return '';
     return SPANS[t < 15 ? 0 : t <= 30 ? 1 : t <= 60 ? 2 : t <= 180 ? 3 : 4];
   }
-  const FOODS = ['Beef', 'Pork', 'Chicken', 'Lamb', 'Seafood', 'Mince', 'Wild game', 'Vegetarian', 'Sides', 'Baking', 'Rubs'];
+  const FOODS = ['Beef', 'Pork', 'Chicken', 'Lamb', 'Seafood', 'Mince', 'Wild game', 'Vegetarian', 'Sides', 'Marinades', 'Sauces', 'Rubs', 'Baking', 'Drinks'];
   const MINCE = /\b(?:beef|pork|lamb|chicken|venison|turkey|veal|wagyu|lean|premium) minced?\b|\bminced? (?:beef|pork|lamb|chicken|venison|turkey|veal|meat)\b|\bground (?:beef|pork|lamb|chicken|venison|turkey|veal|chuck|meat)\b|^\W*mince\b|^\W*(?:\d+\s*k?g )?mince\b(?! pie)/i;
   const MEATY = /\b(?:beef|steaks?|scotch fillet|bavette|sirloin|rump|ribs|brisket|veal|pork|ham|bacon|lardons?|pancetta|prosciutto|salami|pepperoni|chorizo|sausages?|lamb|mutton|chicken|turkey|ducks?|goose|venison|rabbit|meat|mince|fish|salmon|tuna|snapper|prawns?|shrimps?|crabs?|mussels?|oysters?|squid|scallops?|crayfish|anchov\w*|seafood|worcester\w*|oyster sauce|gelatine?|lard|tallow|dripping|suet|bone broth|(?:beef|chicken|fish) (?:stock|broth))\b/i;
   function foodsOf(r) {
     const {meat, dish} = kindOf(r), items = (r.ingredients || []).map(i => i.item), out = [];
     if (dish === 'Main meals' && FOODS.includes(meat)) out.push(meat);
+    if (dish === 'Sauces and marinades') out.push(/\bmarinades?\b/i.test(r.name) ? 'Marinades' : 'Sauces'); if (dish === 'Drinks and preserves') out.push('Drinks');
     if (!['Rubs', 'Sauces and marinades'].includes(r.type) && (items.some(i => MINCE.test(i)) || /\bmince\b/i.test(r.name))) out.push('Mince');
     if (['Sides and salads', 'Other'].includes(dish) && items.length && !items.concat(r.name).some(i => MEATY.test(i.replace(/\b(?:vegetarian|vegan|plant.based|meat.free|mock|coconut|nut|jack)\W+\w+/gi, '')))) out.push('Vegetarian');
     return [...out, ...({'Sides and salads': ['Sides'], 'Baking and sweets': ['Baking'], Rubs: ['Rubs']}[dish] || [])];
