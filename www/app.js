@@ -1490,7 +1490,7 @@ async function readWith(parts, said) {
   try {
     const t = tidyRead(await share.read(parts)); if (turn !== readTurn) return false; reading = '';
     if (/^\W*NO RECIPE/i.test(t)) { draw(true); say('There was no recipe to read in that. Try a clearer, closer photo.', true); return false; }
-    const many = /\n\W*MORE RECIPES\W*$/i.test(t);
+    const many = /\n\W*MORE RECIPES\W*$/i.test(t) || [/^\W*ingredients\W*$/gim, /^\W*(?:method|directions|instructions)\W*$/gim].every(x => (t.match(x) || []).length > 1);
     // More than one recipe in the photos: they are split up on the page for lots of photos, and each is checked by itself.
     if (many && parts.startsWith('data:') && pile?.free() && share.pile) { const l = parts.split('\n'); draw(true); pile.take(l.map(u => ({at: 0, url: async () => u})), 'There is more than one recipe here, so the app is splitting them up.'); return true; }
     const kept = parts.startsWith('data:') ? await more.keepPages(parts.split('\n')) : null; if (location.hash !== from) { draw(true); }
