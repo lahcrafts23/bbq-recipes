@@ -1209,7 +1209,8 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['A photo with several recipes on it now gives you all of them, not only the first. You check and publish each one.']],
+  ['This version', ['Pictures, links and pasted words with a set of recipes, such as "6 steak dinners", are split into separate recipes. If the app misses one, tap This is more than one recipe.']],
+  ['Build 128', ['A photo with several recipes on it now gives you all of them, not only the first. You check and publish each one.']],
   ['Build 126', ['Hashtags and chat from a post, such as "Save this one for later!", no longer end up in the steps. They are taken out of recipes already added too.']],
   ['Build 125', ['Add a whole lot of recipe photos in one go. In Add a recipe, tap Lots of photos at once. The app reads them and works out which ones go together, then you check each recipe.']],
   ['Build 123', ['Ingredients that start with a cooking word, such as brown sugar or roast beef, stay in the ingredients. They are no longer taken for steps.']],
@@ -1432,9 +1433,19 @@ function sortPaste(plain) {
   if (photos && incoming.isTalk(text)) { drafts.new = {...d.before, section: d.section, ...withPics(d)}; keepDraft(); incoming.said(text); return; }
   if (incoming.linkOnly(text)) { drafts.new = {...d.before, section: d.section, ...withPics(d)}; keepDraft(); incoming.openLink(text); return; }
   const x = Sorter.sort(text);
+  if (plain !== true && !d.pile && pile && navigator.onLine && d.single !== text && pile.free() && share?.pile && Sorter.several(text, x)) { splitUp(d, text); return; }
   // Every recipe is checked for ingredients that went missing or ended up in the steps. If any did, the AI sorts the words out instead.
   if (plain !== true && text.length > 30 && share?.work && navigator.onLine && Sorter.lost(x.ing, x.steps, text, x.left)) { rescue(d, text); return; }
   putSorted(d, text, x);
+}
+// Several recipes that came in as one. They are split up on the page for lots of photos, and this one is put back if it turns out to be one after all.
+async function splitUp(d, text) {
+  if (!pile.free()) { say('The app is still reading your other photos. Try again when it has finished.', true); return; }
+  const urls = []; for (const p of arr(d.from)) { const u = (await pic(p))?.data; if (u) urls.push(u); }
+  delete drafts.new; keepDraft(); const why = 'There is more than one recipe here, so the app is splitting them up.';
+  if (urls.length) { pile.take(urls.map(u => ({at: 0, url: async () => u})), why); return; }
+  if (await pile.takeWords(text, why)) return;
+  drafts.new = {...d, single: text, whole: text}; keepDraft(); if (location.hash === '#pile') location.replace('#add'); setTimeout(() => { draw(true); if (!d.sorted) sortPaste(); else say('The app could only find one recipe in that.', true); }, 60);
 }
 function putSorted(d, text, x, more = {}) {
   x = {...x, name: Sorter.noChat(x.name), ing: Sorter.noChat(x.ing), steps: Sorter.noChat(x.steps)};
@@ -1490,7 +1501,7 @@ async function readWith(parts, said) {
   try {
     const t = tidyRead(await share.read(parts)); if (turn !== readTurn) return false; reading = '';
     if (/^\W*NO RECIPE/i.test(t)) { draw(true); say('There was no recipe to read in that. Try a clearer, closer photo.', true); return false; }
-    const many = /\n\W*MORE RECIPES\W*$/i.test(t) || [/^\W*ingredients\W*$/gim, /^\W*(?:method|directions|instructions)\W*$/gim].every(x => (t.match(x) || []).length > 1);
+    const many = /\n\W*MORE RECIPES\W*$/i.test(t) || [/^\W*ingredients\W*$/gim, /^\W*(?:method|directions|instructions)\W*$/gim].every(x => (t.match(x) || []).length > 1) || Sorter.several(t);
     // More than one recipe in the photos: they are split up on the page for lots of photos, and each is checked by itself.
     if (many && parts.startsWith('data:') && pile?.free() && share.pile) { const l = parts.split('\n'); draw(true); pile.take(l.map(u => ({at: 0, url: async () => u})), 'There is more than one recipe here, so the app is splitting them up.'); return true; }
     const kept = parts.startsWith('data:') ? await more.keepPages(parts.split('\n')) : null; if (location.hash !== from) { draw(true); }
@@ -1539,7 +1550,7 @@ function pasteBox(d) {
     !str(d.name) ? h('p', {}, h('strong', {}, 'It could not find a name'), ', so type one in.') : null, !s.n ? h('p', {}, h('strong', {}, 'It could not find any ingredients.')) : null, !s.m ? h('p', {}, h('strong', {}, 'It could not find any steps.'), d.link ? ' They may only be in the video. Type them in, or record your screen while it plays and share that to the app.' : '') : null,
     left.length ? h('details', {id: 'leftout'}, h('summary', {}, `See what was not used (${left.length})`), h('div', {}, h('p', {class: 'sub'}, 'These did not look like an ingredient or a step. Leave them out, or add them.'), left.map((t, i) => h('div', {class: 'leftline'}, h('p', {}, t), h('div', {class: 'row'}, h('button', {onclick: () => move(i, 'ing')}, 'Add to ingredients'), h('button', {onclick: () => move(i, 'steps')}, 'Add to steps')))))) : null,
     d.found && d.found.how !== 'words' ? foundNote(d) : d.read ? h('p', {id: 'wasread'}, h('strong', {}, 'An AI read this, so it may have made mistakes. '), 'Check the amounts against the original. Anything it could not read says unclear.') : share?.read && str(d.whole).length < 12000 ? h('p', {id: 'wrong'}, 'Did it come out muddled? ', h('button', {class: 'link', id: 'reread', onclick: () => readWith(str(d.whole), 'Sorting it out again\u2026 This can take up to a minute.')}, 'Let the AI sort it out')) : null,
-    h('button', {class: 'link', id: 'unsort', onclick: () => { drafts.new = {...d.before, whole: d.whole, ...withPics(d)}; keepDraft(); draw(true); scrollTo(0, 0); }}, 'Undo the sorting'), noAmount(d.ing).length > 2 && share?.find && !d.found?.host && d.found?.how !== 'made' ? h('p', {id: 'huntfull'}, 'Most of it has no amounts. ', h('button', {class: 'link', onclick: () => incoming.hunt([d.name, d.before?.whole || d.whole].map(str).filter(Boolean).join('\n'))}, 'Look for the full recipe')) : null)];
+    h('button', {class: 'link', id: 'unsort', onclick: () => { drafts.new = {...d.before, whole: d.whole, ...withPics(d)}; keepDraft(); draw(true); scrollTo(0, 0); }}, 'Undo the sorting'), pile && share?.pile && !d.pile && str(d.whole) ? h('p', {id: 'severalbox', style: 'margin:12px 0'}, h('button', {class: 'link', id: 'several', onclick: () => splitUp(d, str(d.whole))}, 'This is more than one recipe')) : null, noAmount(d.ing).length > 2 && share?.find && !d.found?.host && d.found?.how !== 'made' ? h('p', {id: 'huntfull'}, 'Most of it has no amounts. ', h('button', {class: 'link', onclick: () => incoming.hunt([d.name, d.before?.whole || d.whole].map(str).filter(Boolean).join('\n'))}, 'Look for the full recipe')) : null)];
 }
 function viewAdd(r) {
   const d = draftOf(r), key = r ? r.id : 'new';
@@ -1909,7 +1920,7 @@ async function openPiled({id, name, text, draft, from}) {
   if (name) { n.name = name; n.nameRead = name; } keepDraft(); draw(true); saveTyped();
 }
 const pile = SITE || !WEB ? window.Pile({h, say, draw, str, arr, count, SPACE, phone: !WEB, smaller: async f => smaller(typeof f === 'string' ? await (await fetch(f)).blob() : f), pic, canKeep: () => !!db, keepPages: l => more.keepPages(l), img: (...x) => more.img(...x), has: id => recipes.has(id), canRead: () => !!share?.pile, shares: () => !!share, read: async t => tidyRead(await share.pile(t)), work: t => share.work(t), answer: t => Calc.readAnswer(t, x => Array.isArray(x.groups)), open: openPiled,
-  dropDraft: id => { if (drafts.new?.pile === id) { delete drafts.new; bringBack(); } }, takeDraft: () => { const d = drafts.new?.pile ? drafts.new : null; if (d) { delete drafts.new; bringBack(); } return d; }}) : null;
+  isSet: t => Sorter.isSet(t), several: t => Sorter.several(t), dropDraft: id => { if (drafts.new?.pile === id) { delete drafts.new; bringBack(); } }, takeDraft: () => { const d = drafts.new?.pile ? drafts.new : null; if (d) { delete drafts.new; bringBack(); } return d; }}) : null;
 const voice = window.Voice({plug, say, draw, jot, jotted});
 // Words that came from another app go in the Add a recipe page, sorted, ready to check and save.
 const long = WEB ? null : window.Long({h, plug, draw, say, str, arr, num, count, hear: () => share?.hear || (async () => { throw new Error('off'); }), give: (files, words) => photos.take(files, words, true)});

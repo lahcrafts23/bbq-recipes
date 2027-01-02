@@ -427,6 +427,13 @@
     const keep = parts.filter(s => !talk(s)); if (keep.length === parts.length && l === line) return line;
     return keep.join(' ').replace(new RegExp(`(?:${PICT}|\\s)+$`, 'u'), '');
   }).filter((x, n, all) => x.trim() || all.length === 1 || !String(t).split('\n')[n].trim()).join('\n');
+  // Is this a set of recipes, such as "6 incredible steak dinners", and not one? Either the title says so, or three or more parts each have meat of their own.
+  const SET = /^\W*(?:my |our |the |top |these |here are )*(?:[2-9]|[1-9]\d|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?!(?:min|minutes?|hours?|hrs?|days?|people|servings?|serves|ingredients?|ingredient|steps?|g|kg|ml|cups?|tbsp|tsp|lbs?|oz|x)\b)(?:[\p{L}'\u2019&+-]+\s+){0,6}?(?:recipes|dinners|suppers|lunches|breakfasts|brunches|meals|dishes|ideas|ways|sauces|rubs|marinades|glazes|dips|dressings|salads|sides|soups|desserts|drinks|snacks|bakes|cocktails|smoothies|curries|stir[- ]fries)\b(?!\s+(?:cubed|sliced|diced))/iu;
+  const isSet = t => { const l = String(t || '').trim(); return l.length < 90 && SET.test(l) && !/[,;]/.test(l); };
+  function several(text, x) {
+    const l = String(text || '').split('\n').map(strip).filter(Boolean); if (l.length < 4) return false; if (l.slice(0, 3).some(isSet) || x && isSet(x.name)) return true;
+    const meat = new Set(); for (const i of Calc.ingredients((x || sort(text)).ing)) if (i.group && i.amount && FLESH.test(i.item) && !/\b(?:stock|broth|seasoning|sauce)\b/i.test(i.item)) meat.add(i.group); return meat.size > 2;
+  }
   const plain = t => strip(t).replace(/[.!]+$/, '').replace(/\([^)]*\)/g, ' ').replace(/^((?:\S+\s*){1,6}),\s*(?:(?:very |finely|thinly|roughly|coarsely|lightly|freshly) ?)*(?:cut|torn|\w+ed|skin(?:less)?|bone(?:less)?|at room)\b.*$/i, '$1').replace(/\b(?:a |one )?(?:big |small |good |generous )?(?:pinch(?:es)?|dash|splash|drizzle|squeeze|sprinkle|knob|handful) of\b|\b(?:on|for the) top\b|\bto season\b|^(?:cooking|frying|baking|rolling|whipping|serving)(?= \p{L})|^(?:low|medium|high|medium[- ]high|medium[- ]low) heat$/giu, ' ').replace(/\b(?:to taste|for (?:serving|garnish|frying)|to (?:serve|garnish)|juice of|zest of|half an?|a pinch of)\b/gi, ' ').replace(/\b(?:\w+ed|ground|fresh|dry|minced|dried|rub|zest|juice|mince|half|stock)\b(?=\s+\p{L})/giu, ' ').replace(/\b(?:rub|zest|juice|mince|glaze|seasoning)\s*$/i, 'sauce');
   const acts = t => { const l = plain(t); return !scrap(t) && !spam(t) && !foodName(t) && (DOING.test(l) || /^(?:zest|glaze|(?:dry )?rub|juice|mince|butter|salt|oil|flour|pepper)\s+(?:the|it|your|both|all|each)\b/i.test(strip(t)) || /^(?:(?:dry )?rub|juice)\s+(?!(?:of|and|or|from|mix|ingredients)\b)\p{L}/iu.test(strip(t)) || /\d\s?\u00b0?\s?[cf]?\b.*\d\s?(?:min|h(?:ou)?r)/i.test(t) || LINKS.test(l) && l.split(/\s+/).length > 4 || /^(?:bbq|barbecue|air ?fry|slow cooker|oven|fridge)\b.*\d|^(?:in(?:to)?|on(?:to)?) the \w+/i.test(l)); };
   const amounts = t => (String(t).replace(/\([^)]*\)/g, '').match(/(?:^|\s)\d[\d.,\/]*(?:\s\d\/\d)?\s?\p{L}/gu) || []).length;
@@ -504,6 +511,6 @@
   function enoughFor(name, ing) {
     const l = makes(name) ? meatIn(ing).filter(i => i.amount) : []; return l.length === 1 ? `Written for ${Calc.amount(l[0], 1)} ${l[0].item}.` : '';
   }
-  const api = {noChat, nameFor, mixOnly, meatFor, forLine, FLESH, spam, amounts, acts, onlyFood, settle, makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
+  const api = {several, isSet, noChat, nameFor, mixOnly, meatFor, forLine, FLESH, spam, amounts, acts, onlyFood, settle, makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);
