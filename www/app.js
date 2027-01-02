@@ -169,7 +169,7 @@ function clean(r) {
     swaps: arr(r.swaps).filter(s => str(s?.from) && str(s?.to)).map(s => ({from: str(s.from), to: str(s.to), how: str(s.how)})),
     gaps: times(r.gaps, {photo: r.steps, kettle: r.versions?.kettle?.steps, oven: r.versions?.oven?.steps, gas: r.versions?.gas?.steps, stove: r.versions?.stove?.steps}),
     typed: r.typed === true, raw: r.typed === true ? {ing: str(r.raw?.ing), steps: str(r.raw?.steps)} : null,
-    from: /^[\w-]{1,80}$/.test(r.from) ? r.from : '', ...(/^https:\/\/[^\s"<>]{4,500}$/.test(r.link) ? {link: r.link} : {}), about: str(r.about), ...(r.checked ? {checked: 1} : {}), ...(str(r.tips) ? {tips: str(r.tips).slice(0, 1500)} : {}), ...(share?.nameOf(r.by) ? {by: share.nameOf(r.by)} : {}),
+    ...(str(r.blurb) ? {blurb: str(r.blurb).replace(/\s+/g, ' ').slice(0, 200)} : {}), from: /^[\w-]{1,80}$/.test(r.from) ? r.from : '', ...(/^https:\/\/[^\s"<>]{4,500}$/.test(r.link) ? {link: r.link} : {}), about: str(r.about), ...(r.checked ? {checked: 1} : {}), ...(str(r.tips) ? {tips: str(r.tips).slice(0, 1500)} : {}), ...(share?.nameOf(r.by) ? {by: share.nameOf(r.by)} : {}),
     unanswered: arr(r.unanswered).map(str).filter(Boolean), warning: str(r.warning)}))));
 }
 const isPic = x => typeof x === 'string' && /^p[\w-]{1,60}$/.test(x);
@@ -1080,12 +1080,21 @@ function wayPanel(r) {
 const hasMark = (id, k) => !!my(id)[k];
 // Something to cook when nobody can decide.
 const pickOne = list => list.length > 1 ? h('button', {class: 'link', onclick: () => { listScroll = scrollY; location.hash = list[Math.floor(Math.random() * list.length)].id; }}, 'Pick one for me') : null;
+// One line about a recipe for someone choosing: their own words, or what the website wrote, or a plain one from what is in it.
+// The website's is left out of a copy that was changed if it names something that is not in it any more.
+let foods = null, foodsOfSize = -1;
+function blurbOf(r) {
+  if (str(r.blurb)) return r.blurb; const t = Calc.spell(share?.blurb(r.id) || ''), wordsOf = x => x.toLowerCase().match(/[a-z]{4,}/g) || []; if (!t) return Sorter.plainLine(r);
+  if (!share.changed(r.id)) return t;
+  if (foodsOfSize !== recipes.size) { foodsOfSize = recipes.size; foods = new Set([...recipes.values()].flatMap(x => x.ingredients.flatMap(i => wordsOf(i.item).map(w => w.replace(/s$/, ''))))); }
+  const here = [r.name, ...r.ingredients.map(i => i.item), ...r.steps].join(' ').toLowerCase(); return wordsOf(t).map(w => w.replace(/s$/, '')).some(w => foods.has(w) && !here.includes(w)) ? Sorter.plainLine(r) : t;
+}
 function row(r, first) {
   const m = my(r.id), bits = [r.type === 'Bread and sweets' ? 'Baking and sweets' : r.type, r.serves && r.type !== 'Rubs' && `serves ${r.servesGuess ? 'about ' : ''}${Math.round(r.serves)}`, (r.prepMin || r.cookMin) && r.type !== 'Rubs' && (r.timesGuess ? 'about ' : '') + mins(Calc.totalMin(r)), Calc.needsFirst(r) && `needs ${Calc.needsFirst(r)} first`, ...Object.keys(MARKS).filter(k => m[k]).map(k => MARKS[k]), r.by && `added by ${r.by}`].filter(Boolean);
   const pic = more.thumb(r), step = more.upTo(r.id); if (step) bits.unshift(`Up to step ${step}`);
-  return h('li', {}, h('button', {class: pic ? 'item haspic' : 'item', onclick: () => { first?.(); listScroll = scrollY; location.hash = r.id; }}, h('span', {}, h('b', {}, r.name), h('span', {class: 'sub'}, bits.join(', '))), pic));
+  return h('li', {}, h('button', {class: pic ? 'item haspic' : 'item', onclick: () => { first?.(); listScroll = scrollY; location.hash = r.id; }}, h('span', {}, h('b', {}, r.name), blurbOf(r) ? h('span', {class: 'blurb'}, blurbOf(r)) : null, h('span', {class: 'sub'}, bits.join(', '))), pic));
 }
-const matches = (r, words) => words.every(w => (r.name + ' ' + r.type + ' ' + (r.by || '') + ' ' + (r.type === 'Bread and sweets' ? 'baking ' : '') + r.ingredients.map(i => i.item).join(' ')).toLowerCase().includes(w));
+const matches = (r, words) => words.every(w => (r.name + ' ' + r.type + ' ' + blurbOf(r) + ' ' + (r.by || '') + ' ' + (r.type === 'Bread and sweets' ? 'baking ' : '') + r.ingredients.map(i => i.item).join(' ')).toLowerCase().includes(w));
 // The first letter aside, a recipe's id starts with the moment it was made.
 const madeAt = r => { const t = parseInt(String(r.id).slice(1, 9), 36); return t > 16e11 && t < Date.now() + 864e5 ? t : 0; }, spanOf = r => Calc.totalMin(r);
 const sortPicker = () => { const s = h('select', {id: 'sortby', onchange: e => { jot('sort', e.target.value); draw(true); $('sortby')?.focus(); }}, [['name', 'A to Z'], ['new', 'Newest first'], ['quick', 'Quickest first']].map(([v, t]) => h('option', {value: v}, t))); s.value = jotted('sort', 'name'); return h('div', {class: 'filters'}, h('label', {}, h('span', {}, 'Sort by'), s)); };
@@ -1216,7 +1225,8 @@ function viewRubs() {
 }
 // What changed, newest first. Add a line here with each new version.
 const NEWS = [
-  ['This version', ['Marinades, sauces and drinks each have their own choice under What do you feel like?', 'Marinades, rubs and sauces no longer show a cooking heat or a meat temperature.']],
+  ['This version', ['Each recipe has a line about what it is like, to help people choose.']],
+  ['Build 130', ['Marinades, sauces and drinks each have their own choice under What do you feel like?', 'Marinades, rubs and sauces no longer show a cooking heat or a meat temperature.']],
   ['Build 129', ['Pictures, links and pasted words with a set of recipes, such as "6 steak dinners", are split into separate recipes. If the app misses one, tap This is more than one recipe.']],
   ['Build 128', ['A photo with several recipes on it now gives you all of them, not only the first. You check and publish each one.']],
   ['Build 126', ['Hashtags and chat from a post, such as "Save this one for later!", no longer end up in the steps. They are taken out of recipes already added too.']],
@@ -1354,7 +1364,7 @@ function viewRecipe(r) {
   const note = h('textarea', {id: 'note', placeholder: 'What worked? What would you change next time?', 'aria-label': 'New note', value: noteDraft[r.id] || '', oninput: e => { noteDraft[r.id] = e.target.value; }});
   const planned = steps.length && planOf(r), hasPlan = steps.length && jobs(r, c), changing = m.ask || askDraft[r.id] || working[r.id], way = wayPanel(r), wayBusy = m.conv || working['way-' + r.id] || asking[r.id];
   const fold = (id, name, open, ...x) => h('details', {id, 'data-jump': '', ...(open ? {open: ''} : {})}, h('summary', {}, name), h('div', {}, x));
-  return [h('h2', {}, r.name), r.by ? h('p', {class: 'sub', id: 'addedby'}, `Added by ${r.by}`) : null, more.cover(r),
+  return [h('h2', {}, r.name), blurbOf(r) && blurbOf(r) !== Sorter.plainLine(r) ? h('p', {id: 'blurb'}, blurbOf(r)) : null, r.by ? h('p', {class: 'sub', id: 'addedby'}, `Added by ${r.by}`) : null, more.cover(r),
     r.link ? h('p', {class: 'sub', id: 'source'}, 'From ', h('a', {href: r.link, target: '_blank', rel: 'noopener noreferrer'}, incoming.host(r.link))) : null,
     more.running(), facts.length ? h('dl', {}, facts.map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', a === 'Serves' ? {id: 'serves'} : a === 'Cook' ? {id: 'cooktime'} : {}, b)))) : null,
     r.timesGuess ? h('p', {class: 'sub', id: 'timesguess', style: 'margin:8px 0 0'}, `The app worked out the ${r.timesGuess === 'c' ? 'cooking time' : r.timesGuess === 'p' ? 'prep time' : 'times'} from the steps. `, h('button', {class: 'link', onclick: () => { location.hash = 'edit-' + r.id; }}, 'Change it')) : null,
@@ -1419,7 +1429,7 @@ const rawOf = r => {
 function draftOf(r) {
   if (!r) return drafts.new ||= {section: 'auto', type: 'Other', times: {}};
   return drafts[r.id] ||= {name: r.name, type: r.type, section: 'keep', serves: r.serves || '', prep: r.prepMin && !aboutTime(r, 'p') ? mins(r.prepMin) : '', cook: r.cookMin && !aboutTime(r, 'c') ? mins(r.cookMin) : '', heat: r.cookTempC || '', core: r.coreTempC || '',
-    tips: str(r.tips), ing: rawOf(r).ing, steps: rawOf(r).steps, times: Object.fromEntries(r.steps.map((s, i) => [s, r.gaps?.photo ? mins(r.gaps.photo[i]) : '']))};
+    tips: str(r.tips), blurb: str(r.blurb), ing: rawOf(r).ing, steps: rawOf(r).steps, times: Object.fromEntries(r.steps.map((s, i) => [s, r.gaps?.photo ? mins(r.gaps.photo[i]) : '']))};
 }
 // Fewer, longer steps. Worth offering only when there are a lot and it would really help.
 const canShorten = steps => { if (steps.length <= 15) return 0; const n = Sorter.group(steps).length; return n <= steps.length * .8 ? n : 0; };
@@ -1580,6 +1590,7 @@ function viewAdd(r) {
     h('p', {class: 'sub', id: 'needs'}, 'It needs a name, and some ingredients or steps. Everything else can be left empty.'), box('name', 'Name (needed)', 'Such as Mum\u2019s meatloaf', {maxlength: 120}),
     area('ing', 'Ingredients, one on each line', '1.5 kg pork shoulder\nRub:\n2 tbsp brown sugar\n1 tsp salt', 7, keepOpen(read, showIng)), h('p', {class: 'sub'}, 'For a heading, put a colon at the end of the line, like Rub: or Sauce:'), read,
     area('steps', 'Steps, one on each line', 'Rub the pork all over.\nCook for 5 hours.\nRest for 30 minutes.', 7, keepOpen(times, showTimes)), times,
+    area('blurb', 'What is it like? (optional)', 'Such as: smoky, sticky ribs with a bit of heat', 2, () => {}), h('p', {class: 'sub'}, share ? 'One line to help people choose. Leave it empty and the app writes one.' : 'One line to help you choose.'),
     area('tips', 'Notes and tips (optional)', 'Such as: this marinade is enough for 500 g of chicken', 2, () => {}), h('p', {class: 'sub'}, share && !r ? 'Shows near the top of the recipe, above the ingredients, and everyone can see it.' : 'Shows near the top of the recipe, above the ingredients.'),
     r || !db ? null : more.newPics(d),
     h('details', {id: 'optional', class: 'optional', ...(r ? {open: ''} : {})}, h('summary', {}, 'People, times, heat and section (optional)'), h('div', {}, pick('section', 'Section', [r ? ['keep', 'Leave it where it is'] : ['auto', 'Choose for me'], ...sections().map(s => [s.id, s.name])]), pick('type', 'Type', TYPES.map(t => [t, t === 'Bread and sweets' ? 'Baking and sweets' : t]), () => { d.chose = true; }),
@@ -1698,10 +1709,10 @@ Answer with only this JSON code block:
 // ---- Recipes saved while the AI was used up, or out of reach. Each one is checked once the AI is back, and everyone gets the better version.
 const aiBack = () => { const t = new Date(); return Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1, 0, 2 + Math.floor(Math.random() * 15)); };      // the free AI starts again at midnight UTC
 const later = (d, e) => { if (e && ['bad', 'off', 'not found'].includes(e.code)) return; if (d.later !== 'spent') d.later = e?.code === 'spent' ? 'spent' : 'net'; };
-const lookKey = r => JSON.stringify([r.name, r.raw?.ing, r.raw?.steps, r.tips || '']);
+const lookKey = r => JSON.stringify([r.name, r.raw?.ing, r.raw?.steps, r.tips || '', ...(r.blurb ? [r.blurb] : [])]);
 let rechecking = false;
 // Whether someone has started changing a saved recipe and not saved it. Only looking at one also makes a draft.
-const editing = r => { const d = drafts[r.id], o = rawOf(r); return !!d && (str(d.name) !== r.name || str(d.ing) !== str(o.ing) || str(d.steps) !== str(o.steps) || str(d.tips) !== str(r.tips)); };
+const editing = r => { const d = drafts[r.id], o = rawOf(r); return !!d && (str(d.name) !== r.name || str(d.ing) !== str(o.ing) || str(d.steps) !== str(o.steps) || str(d.tips) !== str(r.tips) || str(d.blurb) !== str(r.blurb)); };
 async function checkAgain() {
   const all = arr(jotted('again', [])), put = (id, o) => jot('again', arr(jotted('again', [])).flatMap(y => y.id !== id ? [y] : o ? [{...y, ...o}] : []));
   if (rechecking || filling || saving || noting || !share?.work || !navigator.onLine || document.hidden) return; const e = all.find(y => y.at <= Date.now()); if (!e) return;
@@ -1814,7 +1825,7 @@ function viewReview() {
     d.meat && str(d.tips).includes(d.meatLine) ? h('label', {class: 'field', id: 'meatfor', style: 'margin:0 0 20px'}, h('span', {}, 'How much meat is it for?'), h('input', {id: 'add-meat', maxlength: 60, autocomplete: 'off', placeholder: 'Such as 500 g of chicken', value: d.meatSays, onchange: e => {
       const t = e.target.value.trim().replace(/[.]+$/, '').slice(0, 60), line = t ? Sorter.forLine(x.name, d.meat, t) : ''; d.meatSays = t; d.tips = str(d.tips).replace(d.meatLine, line).trim(); d.meatLine = line || d.meatLine; toReview = clean({...x, tips: d.tips}); keepDraft(); draw(true); }}), h('span', {class: 'sub'}, d.meat.guess ? 'The recipe did not say, so the app worked it out from the amounts. Change it if you know better. It goes in the note.' : 'This came from the recipe. It goes in the note.')) : null,
     h('section', {id: 'preview'}, h('h3', {class: 'big'}, x.name), h('p', {class: 'sub', id: 'byline'}, by ? `Added by ${by}` : ''), arr(d.food).length ? more.photoOf(d.food[0], x.name) : null, facts.length ? h('dl', {}, facts.map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b)))) : null,
-      tipsBox(x, 'h4'), x.ingredients.length ? [h('h4', {}, 'Ingredients'), h('ul', {class: 'ing'}, ingredientRows(x, 1))] : null, x.steps.length ? [h('h4', {}, 'Method'), stepList(x, 'photo')] : null),
+      x.blurb ? h('p', {id: 'blurb'}, x.blurb) : share ? h('p', {class: 'sub', id: 'blurbsoon'}, 'The app writes a line about what it is like soon after you publish.') : null, tipsBox(x, 'h4'), x.ingredients.length ? [h('h4', {}, 'Ingredients'), h('ul', {class: 'ing'}, ingredientRows(x, 1))] : null, x.steps.length ? [h('h4', {}, 'Method'), stepList(x, 'photo')] : null),
     h('div', {class: 'cookbar', id: 'reviewbar'}, h('button', {id: 'changeit2', onclick: back}, 'Change it'), h('button', {class: 'main', id: 'publish', disabled: saving, onclick: () => saveTyped(null, true)}, share ? 'Publish' : 'Save recipe'))];
 }
 async function saveTyped(r, publish) {
@@ -1883,7 +1894,7 @@ async function saveTyped(r, publish) {
     if (m) { d.meat = m; d.meatSays = m.text; d.meatLine = Sorter.forLine(name, m, m.text); d.tips = [d.meatLine, str(d.tips)].filter(Boolean).join('\n'); if (!str(d.serves) || d.servesAI === str(d.serves)) d.serves = String(Math.max(1, Math.round(m.grams / 180))); }
     else if (!str(d.tips)) d.tips = Sorter.enoughFor(name, d.ing);
   }
-  const x = clean({...(r || {}), id, name, tips: str(d.tips), typed: true, raw: {ing: d.ing, steps: d.steps}, ...(r ? {} : {link: d.link, ...(byAI(d) ? {about: Sorter.makes(name) ? AI_SAUCE : AI_STEPS} : d.mixed && str(d.steps).includes(d.mixed) ? {about: PLAIN_STEPS} : {})}), type: !r && !d.chose && (d.type === 'Other' || Sorter.makes(name)) ? Sorter.type(name, d.ing) : d.type, serves: d.serves, servesGuess: !!r?.servesGuess && num(d.serves) === r.serves, prepMin: Calc.duration(d.prep) || d.est?.prep, cookMin: Calc.duration(d.cook) || d.est?.cook, timesGuess: (Calc.duration(d.cook) ? '' : 'c') + (Calc.duration(d.prep) ? '' : 'p'), cookTempC: d.heat, coreTempC: d.core,
+  const x = clean({...(r || {}), id, name, blurb: str(d.blurb), tips: str(d.tips), typed: true, raw: {ing: d.ing, steps: d.steps}, ...(r ? {} : {link: d.link, ...(byAI(d) ? {about: Sorter.makes(name) ? AI_SAUCE : AI_STEPS} : d.mixed && str(d.steps).includes(d.mixed) ? {about: PLAIN_STEPS} : {})}), type: !r && !d.chose && (d.type === 'Other' || Sorter.makes(name)) ? Sorter.type(name, d.ing) : d.type, serves: d.serves, servesGuess: !!r?.servesGuess && num(d.serves) === r.serves, prepMin: Calc.duration(d.prep) || d.est?.prep, cookMin: Calc.duration(d.cook) || d.est?.cook, timesGuess: (Calc.duration(d.cook) ? '' : 'c') + (Calc.duration(d.prep) ? '' : 'p'), cookTempC: d.heat, coreTempC: d.core,
     meatGrams: meat ? meat.grams : null, ingredients: ing, steps, gaps: {...(r?.gaps), photo: full ? gaps : null}});
   if (!r && !publish) { toReview = x; keepDraft(); findNote(d); say(''); if (location.hash === '#review') return draw(true); fromForm = true; location.hash = 'review'; return; }
   if (r) { const v = versionsAfter(r, x); if (Object.keys(v).length < Object.values(r.versions).filter(Boolean).length) Object.assign(x, clean({...x, versions: v})); }
@@ -1941,7 +1952,7 @@ function putText(text, link, swap, found) {
 }
 // The address of the shared website. The website itself uses its own, and the Claude page has none.
 let shareState = {};
-const share = WEB && !SITE ? null : window.Sharing({hint, synced: () => more.sendPics(), jot, jotted, h, say, draw, str, arr, count, recipes, my, save, clean, shareText, SITE, HOME: SITE ? '' : 'https://whats-cooking.l-a-h-crafts23.workers.dev',
+const share = WEB && !SITE ? null : window.Sharing({hint, synced: () => more.sendPics(), described: () => { const at = location.hash.slice(1); if ((!at || at === 'recipes' || at.startsWith('s-') || recipes.has(at)) && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { const y = scrollY; draw(true); scrollTo(0, y); } }, jot, jotted, h, say, draw, str, arr, count, recipes, my, save, clean, shareText, SITE, HOME: SITE ? '' : 'https://whats-cooking.l-a-h-crafts23.workers.dev',
   forget: id => { recipes.delete(id); mine.delete(id); more.gone(id); },
   async replaced(r) { const m = {...my(r.id), plan: null, ask: null, own: {}}; if (my(r.id).plan) await setPlan(recipes.get(r.id), null).catch(e => console.error(e)); recipes.set(r.id, r); mine.set(r.id, m); delete drafts[r.id]; delete sizing[r.id]; delete cooker[r.id]; draw(true); }});
 const help = window.Help({h, WEB, SITE, go: to => { location.hash = to; }, menu: () => openMenu()});

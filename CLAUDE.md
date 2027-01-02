@@ -28,3 +28,5 @@ Steps: a line only counts as a step if `Sorter.acts` says it tells you to do som
 Chat: hashtags and lines such as "Save this one for later!" are taken out by `Sorter.noChat`, one sentence at a time. Anything missed, or wrongly taken out, goes in `tests/chat.txt`.
 
 Sets: `Sorter.several` decides if what came in is more than one recipe (by title, or three parts that each have meat). Photos, links and pasted words that are go to `www/pile.js`.
+
+Descriptions: `/api/blurbs` has one line for each shared recipe, written once by the AI on the website (`writeBlurbs`, ten at a time, stops early in the day). A person's own line is `r.blurb`. `blurbOf` in app.js picks which to show, and `Sorter.plainLine` is used until there is one.

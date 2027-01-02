@@ -72,4 +72,5 @@ a.ok(S.lost('500 g chicken\n20 g flour\n30 g whey protein', 'Brown sugar substit
 // a set of recipes is not one recipe, and one recipe with parts is not a set
 for (const t of ['6 Incredible Steak Dinners', 'Top 10 BBQ sides', 'Three ways with mince', '5 easy marinades']) a.ok(S.isSet(t), t); for (const t of ['4 Ingredient Brownies', '3 cheese pasta bake', '30 minute meals', 'Seven layer dip', '6 chicken thighs, diced', '5 spice ribs']) a.ok(!S.isSet(t), t);
 a.ok(S.several('Steak nights\nIngredients\nBites:\n500 g steak\nhoney\nBowls:\n400 g flank steak\nrice\nPasta:\n300 g ribeye steak\npenne')); a.ok(!S.several('Steak and prawn pasta\nIngredients\nSteak:\n2 ribeye steaks\nPrawns:\n400 g prawns\nSauce:\n200 ml cream\nMethod\nFry it all.'));
+a.equal(S.plainLine({name: 'Peri Peri Chicken', ingredients: ['whole chicken', 'red capsicums, cored', 'salt', 'red chillies (Thai)', 'garlic, crushed', 'olive oil'].map(item => ({item}))}), 'With red capsicums, red chillies and garlic.'); a.equal(S.plainLine({name: 'X', ingredients: [{item: 'salt'}]}), '');
 console.log('layouts ok');

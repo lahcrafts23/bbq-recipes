@@ -511,6 +511,13 @@
   function enoughFor(name, ing) {
     const l = makes(name) ? meatIn(ing).filter(i => i.amount) : []; return l.length === 1 ? `Written for ${Calc.amount(l[0], 1)} ${l[0].item}.` : '';
   }
-  const api = {several, isSet, noChat, nameFor, mixOnly, meatFor, forLine, FLESH, spam, amounts, acts, onlyFood, settle, makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
+  // A plain line from what is in it, for a recipe nobody has described yet: "With capsicum, red chilli and lemon."
+  function plainLine(r) {
+    const K = get('Kitchen'), name = str1(r.name), out = [];
+    for (const i of r.ingredients || []) { const t = (K?.plainName ? K.plainName(i.item) : i.item).toLowerCase().replace(/\(.*?\)|[,:;].*$/g, '').replace(/^(?:your )?favourite /, '').replace(/\s+(?:or|and|plus|with|for)\s.*$/, '').replace(/\s+/g, ' ').trim(); if (t.length < 3 || t.length > 26 || /\d|unclear|suggested|\b(?:water|charcoal|briquettes|wood|bottle|foil|spray|roll of|nutrient|enzyme|skewers|paper|optional)\b|^(?:red|green|fresh|white|black|small|large)$/.test(t) || COMMON.test(t) || t.split(' ').some(w => name.includes(w.replace(/s$/, ''))) || out.some(o => o.includes(t) || t.includes(o))) continue; out.push(t); if (out.length === 3) break; }
+    return out.length > 1 ? `With ${out.slice(0, -1).join(', ')} and ${out.at(-1)}.`.replace(/\b(?:italian|chinese|greek|worcestershire|turkish|cajun|dijon|korean|thai|japanese|kiwi|french|english)\b/g, w => w[0].toUpperCase() + w.slice(1)) : '';
+  }
+  const str1 = t => String(t || '').toLowerCase();
+  const api = {plainLine, several, isSet, noChat, nameFor, mixOnly, meatFor, forLine, FLESH, spam, amounts, acts, onlyFood, settle, makes, onlyMaking, enoughFor, scrap, lost, listed, label, type, sentences, titles, separate, parts, show, isTitle, sort, group, suggestions, accept, acceptItem};
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Sorter = api;
 })(typeof self !== 'undefined' ? self : this);

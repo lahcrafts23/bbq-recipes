@@ -3,7 +3,7 @@
 window.Sharing = a => {
   'use strict';
   const {h, say, draw, str, arr, count, recipes, my, save, clean, forget, HOME, SITE} = a, KEY = '_share';
-  const PIC = /^[hs][0-9a-f]{24}$/, ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, fresh = () => ({id: KEY, key: '', rev: 0, on: [], mine: [], wait: [], hid: [], edited: [], redo: [], owner: false, name: '', pics: [], picRev: 0, sent: {}, shy: []});
+  const PIC = /^[hs][0-9a-f]{24}$/, ID = /^(?=.*\d)[a-z][a-z0-9]{7,60}$/, fresh = () => ({id: KEY, key: '', rev: 0, on: [], mine: [], wait: [], hid: [], edited: [], redo: [], owner: false, name: '', pics: [], picRev: 0, blurbs: {}, blurbRev: 0, sent: {}, shy: []});
   let s = fresh(), claimed = true, busy = false, last = 0, trouble = '';
   const has = (k, id) => s[k].includes(id), put = (k, id) => { if (!has(k, id)) s[k] = [...s[k], id]; }, drop = (k, id) => { s[k] = s[k].filter(x => x !== id); };
   const keep = fn => save((r, m, p) => { fn?.(r, m, p); m.put(s); });
@@ -71,6 +71,15 @@ window.Sharing = a => {
     }
     if (got) await keep(); return got || s.pics.length !== was;
   }
+  // One line about each recipe, written once by the website. Asked for again shortly when some are still being written.
+  let soon = 0, tries = 0;
+  async function pullBlurbs() {
+    let got = false, left = 0;
+    for (let more = true, n = 0; more && n < 20; n++) { const d = await ask('/api/blurbs?since=' + s.blurbRev); more = d.more === true; left = Number(d.left) || 0; for (const x of arr(d.blurbs)) if (ID.test(x?.id) && str(x.text)) { s.blurbs = {...s.blurbs, [x.id]: str(x.text).slice(0, 200)}; got = true; } s.blurbRev = Number(d.rev) || s.blurbRev; }
+    if (got) await keep();
+    clearTimeout(soon); if (left && tries++ < 4) soon = setTimeout(async () => { try { if (!document.hidden && await pullBlurbs()) a.described?.(); } catch (e) { console.warn(e.message); } }, 15000);
+    return got;
+  }
   const picsFor = (id, kind = 'h') => s.pics.filter(x => x.recipe === id && x.id[0] === kind && !s.shy.includes(x.id)).sort((x, y) => x.at - y.at).map(x => x.id), picUrl = (id, small) => `${HOME}/api/photos/${id}${small ? '/s' : ''}`;
   const PICWHY = {slow: 'You have shared a lot of photos today. Try again tomorrow.', full: 'There is no room for more photos on this recipe.', gone: 'This recipe is not shared any more, so its photos cannot be.'};
   // pid is this phone's own name for the photo. It is made smaller first, and nothing but the picture goes with it.
@@ -90,9 +99,10 @@ window.Sharing = a => {
     if (busy || document.hidden || !force && Date.now() - last < 60000) return; busy = true; last = Date.now(); const before = recipes.size, waiting = [...s.wait]; better.clear();
     try { await pull(); await push(); await resend(); trouble = ''; } catch (e) { console.warn(e.message); trouble = WHY[e.code] || 'Could not reach the shared recipes. The app will try again.'; }
     let shots = false; try { shots = await pullPics(); } catch (e) { console.warn(e.message); }
+    let lines = false; try { tries = 0; lines = await pullBlurbs(); } catch (e) { console.warn(e.message); }
     if (s.owner) await getMail();
     busy = false; a.synced?.(); const at = location.hash.slice(1), still = !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
-    if (still && (at === 'sharing' || waiting.includes(at) || better.has(at) || shots && (recipes.has(at) || at.startsWith('s-')) || recipes.size !== before && (!at || at === 'recipes' || at.startsWith('meal-') && at !== 'meal-add' || at.startsWith('s-')))) draw();
+    if (still && (at === 'sharing' || waiting.includes(at) || better.has(at) || (shots || lines) && (recipes.has(at) || at.startsWith('s-')) || (lines || recipes.size !== before) && (!at || at === 'recipes' || at.startsWith('meal-') && at !== 'meal-add' || at.startsWith('s-')))) draw();
   }
   // For a new recipe. Sent now, or the next time there is internet.
   async function add(ids) { const l = ids.filter(id => ID.test(id) && !has('on', id)); if (!l.length) return; l.forEach(id => put('wait', id)); await keep(); last = 0; sync(true); }
@@ -180,6 +190,6 @@ window.Sharing = a => {
       part('note', 'From people', 'Nobody\u2019s name is added, so you only know who it was if they said.'), part('crash', 'Crashes', 'The app sends these by itself when something breaks. Send one to Claude to get it fixed.')];
   }
   let asked = 0, opened = null; addEventListener('hashchange', () => { if (location.hash !== '#reports') opened = null; });
-  return {KEY, redo, find, name: () => s.name, setName, badName, nameOf, viewMail, newMail, getMail, report: (text, crash) => post('/api/report', {text, crash: !!crash}), guest, link, look, photos, page, prices: () => ask('/api/prices'), sendPrices: l => post('/api/prices', {key: s.key, prices: l}), receipt: async parts => str((await ask('/api/receipt', {method: 'POST', headers: {'content-type': 'text/plain'}, body: parts}, 90000)).text), pile: async t => str((await ask('/api/read?pile=1', {method: 'POST', headers: {'content-type': 'text/plain'}, body: t}, 90000)).text), read: async parts => str((await ask('/api/read', {method: 'POST', headers: {'content-type': 'text/plain'}, body: parts}, 90000)).text), hear: async sound => str((await ask('/api/hear', {method: 'POST', headers: {'content-type': 'text/plain'}, body: sound}, 60000)).text), work: async (text, light) => str((await post('/api/change', light ? {text, light: true} : {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
+  return {KEY, blurb: id => s.blurbs[id] || '', changed: id => has('edited', id), redo, find, name: () => s.name, setName, badName, nameOf, viewMail, newMail, getMail, report: (text, crash) => post('/api/report', {text, crash: !!crash}), guest, link, look, photos, page, prices: () => ask('/api/prices'), sendPrices: l => post('/api/prices', {key: s.key, prices: l}), receipt: async parts => str((await ask('/api/receipt', {method: 'POST', headers: {'content-type': 'text/plain'}, body: parts}, 90000)).text), pile: async t => str((await ask('/api/read?pile=1', {method: 'POST', headers: {'content-type': 'text/plain'}, body: t}, 90000)).text), read: async parts => str((await ask('/api/read', {method: 'POST', headers: {'content-type': 'text/plain'}, body: parts}, 90000)).text), hear: async sound => str((await ask('/api/hear', {method: 'POST', headers: {'content-type': 'text/plain'}, body: sound}, 60000)).text), work: async (text, light) => str((await post('/api/change', light ? {text, light: true} : {text}, 150000)).text).replace(/\u2011/g, '-').replace(/\u202f/g, ' '), changed: id => has('edited', id), hidden: id => has('hid', id), canShare: id => ID.test(id), news, seen, load, start: () => { sync(true); document.addEventListener('visibilitychange', () => sync()); addEventListener('online', () => sync(true)); setInterval(() => sync(), 5 * 60000); }, add, edited, hide, takeDown, about, view,
     isOwner: () => s.owner, waiting: id => has('wait', id), shared: id => has('on', id), canTakeDown: id => has('on', id) && (s.owner || has('mine', id)), isMine: id => has('mine', id) || has('wait', id) || has('edited', id) || !has('on', id)};
 };
